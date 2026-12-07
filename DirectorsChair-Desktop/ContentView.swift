@@ -409,9 +409,14 @@ struct ContentView: View {
         // open; stopping when none is.
         .onAppear {
             dailiesController.configure(projectViewModel: projectViewModel)
+            EditorWorkspaceHolder.shared.projectChanged(to: projectViewModel.projectPath?.deletingLastPathComponent(),
+                                                        name: projectViewModel.project.name)
         }
         .onChange(of: projectViewModel.projectPath) { _, _ in
             dailiesController.configure(projectViewModel: projectViewModel)
+            // DC-0137: the Editor's agent connection follows the open project.
+            EditorWorkspaceHolder.shared.projectChanged(to: projectViewModel.projectPath?.deletingLastPathComponent(),
+                                                        name: projectViewModel.project.name)
         }
         .focusedValue(\.projectViewModel, projectViewModel)
         .focusedValue(\.appCoordinator, coordinator)

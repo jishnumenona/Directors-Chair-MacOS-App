@@ -272,6 +272,9 @@ struct CentralViewStack: View {
                 onOpenShot: { shot, _ in coordinator.selectShot(shot) }
             )
             .onAppear { debugLog("📱 StoryDesignView appeared") }
+        case .editor:
+            EditorContainer()
+                .onAppear { debugLog("📱 EditorView appeared") }
         case .curation:
             ProductionViewWrapper(
                 project: projectViewModel.project,

@@ -1,0 +1,468 @@
+// DirectorsChairServices/EditorAgent/EditorToolHost.swift
+//
+// DC-0137 Editor: every tool an agent can call, in one place. Document
+// edits go to the session (Core); the tools that need the machine — looking
+// at a frame, importing a file, exporting, measuring loudness, moving the
+// playhead — are implemented here. The MCP server is a thin transport over
+// `specs()` and `call()`, and each call is reported to `onActivity` so the
+// Live tab can show what the agent is doing as it does it.
+
+import AVFoundation
+import DirectorsChairCore
+import Foundation
+
+/// One tool call, as the Live tab shows it.
+public struct EditorToolActivity: Identifiable, Sendable {
+    public let id: Int
+    public let date: Date
+    /// Who called: "claude", "user", or an MCP client's name.
+    public let actor: String
+    public let tool: String
+    public let title: String
+    public let arguments: EditValue
+    public let ok: Bool
+    /// The result (or the refusal) in a sentence.
+    public let summary: String
+    public let seconds: Double
+    /// A picture the tool returned, if any (JPEG).
+    public let image: Data?
+    public let revision: Int
+}
+
+public struct EditorToolOutcome: Sendable {
+    public let text: String
+    public let images: [Data]
+    public let isError: Bool
+}
+
+@MainActor
+public final class EditorToolHost {
+    public let session: EditSession
+    public let engine: EditEngine?
+    public var resources: EditRenderResources
+    public var onActivity: ((EditorToolActivity) -> Void)?
+    /// Runs before a plug-in install or other step the user must approve.
+    public var confirm: ((String) async -> Bool)?
+    private var counter = 0
+
+    public init(session: EditSession, engine: EditEngine? = nil) {
+        self.session = session
+        self.engine = engine
+        self.resources = engine?.resources ?? EditRenderResources()
+        self.resources.projectFolder = session.projectFolder
+    }
+
+    // MARK: Catalogue
+
+    public static let hostSpecs: [EditToolSpec] = [
+        EditToolSpec(id: "timeline_apply_edits", category: "Session", title: "Apply several edits",
+                     summary: "Apply a list of edits as one step: all succeed or none are kept, the preview updates once, and one undo reverses the lot. Prefer this for any change that takes more than one tool. Each edit is {\"tool\": name, \"args\": {...}} using the other editing tools' names and arguments. Ids created by an earlier edit in the same list are only known after the call returns, so build in stages when a later edit needs a new id.",
+                     params: [
+                        EditParamSpec("edits", .list, "The edits, in order: [{\"tool\": \"clip_insert\", \"args\": {...}}, ...].", required: true),
+                        EditParamSpec("label", .string, "What this step does, in a few words, for the undo list and the activity view.")
+                     ], symbol: "square.stack.3d.down.forward"),
+        EditToolSpec(id: "undo", category: "Session", title: "Undo",
+                     summary: "Undo the last change to the timeline (one tool call or one batch).", symbol: "arrow.uturn.backward"),
+        EditToolSpec(id: "redo", category: "Session", title: "Redo",
+                     summary: "Redo the change that was just undone.", symbol: "arrow.uturn.forward"),
+        EditToolSpec(id: "history", category: "Session", title: "Change history",
+                     summary: "List recent changes to the timeline: what was done, by whom, at which revision.",
+                     params: [EditParamSpec("limit", .integer, "How many, newest first.", default: 20, min: 1, max: 200)],
+                     symbol: "clock.arrow.circlepath", readOnly: true),
+        EditToolSpec(id: "render_frame", category: "Look", title: "Look at a frame",
+                     summary: "Render the finished timeline picture at a time and return it as an image, exactly as it will export. Use it to check framing, grades, titles and transitions after you change them.",
+                     params: [
+                        EditParamSpec("time", .seconds, "Timeline time.", required: true, min: 0),
+                        EditParamSpec("width", .integer, "Image width.", default: 960, min: 160, max: 1920, unit: "pixels")
+                     ], symbol: "photo", readOnly: true),
+        EditToolSpec(id: "render_contact_sheet", category: "Look", title: "Look at a contact sheet",
+                     summary: "Render several timeline moments into one labelled image to review a sequence at a glance. Give explicit times, or a range and a count for evenly spaced frames.",
+                     params: [
+                        EditParamSpec("times", .list, "Timeline times in seconds."),
+                        EditParamSpec("from", .seconds, "Start of the range. Default 0.", min: 0),
+                        EditParamSpec("to", .seconds, "End of the range. Default: the end of the timeline.", min: 0),
+                        EditParamSpec("count", .integer, "How many frames across the range.", default: 8, min: 1, max: 24),
+                        EditParamSpec("columns", .integer, "Frames per row.", default: 4, min: 1, max: 8)
+                     ], symbol: "square.grid.3x2", readOnly: true),
+        EditToolSpec(id: "source_view", category: "Look", title: "Look at a source",
+                     summary: "Look at source material before using it: one frame of a video or still at a time, or several evenly spaced frames as a contact sheet. For sound it returns loudness over time.",
+                     params: [
+                        EditParamSpec("sourceId", .string, "The source's id.", required: true),
+                        EditParamSpec("time", .seconds, "Time in the source for a single frame.", min: 0),
+                        EditParamSpec("count", .integer, "Instead of one frame, this many evenly spaced frames.", min: 2, max: 24)
+                     ], symbol: "eye", readOnly: true),
+        EditToolSpec(id: "source_import", category: "Sources", title: "Import a file",
+                     summary: "Add a video, sound or picture file on this Mac to the edit's sources. Files outside the project are copied into it so the project stays self-contained.",
+                     params: [
+                        EditParamSpec("path", .string, "Absolute path of the file.", required: true),
+                        EditParamSpec("role", .choice, "What it is for.", options: ["footage", "generated", "still", "music", "sfx", "voice", "reference"]),
+                        EditParamSpec("name", .string, "A name for the source. Default: the file's name."),
+                        EditParamSpec("copy", .boolean, "Copy into the project.", default: true)
+                     ], symbol: "square.and.arrow.down"),
+        EditToolSpec(id: "audio_measure_loudness", category: "Sound", title: "Measure loudness",
+                     summary: "Measure the finished mix the way delivery specs do: integrated loudness in LUFS (ITU-R BS.1770) and peak level. Web video usually targets about −14 LUFS, broadcast −23 (EBU) or −24 (ATSC); peaks should stay below −1 dBFS.",
+                     symbol: "waveform.badge.magnifyingglass", readOnly: true),
+        EditToolSpec(id: "export_movie", category: "Deliver", title: "Export the movie",
+                     summary: "Render the whole timeline to a movie file. Presets: h264 (MP4 for web and sharing), hevc (smaller MP4), prores422 (MOV for finishing), prores4444 (MOV with transparency), audio (M4A).",
+                     params: [
+                        EditParamSpec("preset", .choice, "Format.", default: "h264", options: EditExportPreset.all.map(\.id)),
+                        EditParamSpec("path", .string, "Where to write it. Default: the project's exports folder.")
+                     ], symbol: "square.and.arrow.up"),
+        EditToolSpec(id: "playhead_set", category: "Session", title: "Move the playhead",
+                     summary: "Move the preview's playhead so the person watching sees a moment you want to show them; optionally start playing from there.",
+                     params: [
+                        EditParamSpec("time", .seconds, "Timeline time.", required: true, min: 0),
+                        EditParamSpec("play", .boolean, "Start playing.", default: false)
+                     ], symbol: "play.circle"),
+        EditToolSpec(id: "editing_guide", category: "Session", title: "Editing guide",
+                     summary: "Read the editor's working method and craft guide: how to build an edit here step by step, how to check your work, and the editorial rules a professional follows. Read it once before a substantial edit.",
+                     symbol: "book", readOnly: true)
+    ]
+
+    /// Every tool exposed to agents.
+    public func specs() -> [EditToolSpec] { EditCatalog.operations + EditorToolHost.hostSpecs }
+
+    // MARK: Calls
+
+    public func call(_ name: String, arguments: EditValue?, actor: String) async -> EditorToolOutcome {
+        let started = Date()
+        var images: [Data] = []
+        var result: EditValue = .null
+        var failure: String?
+        do {
+            result = try await run(name, EditArguments(arguments, tool: name), raw: arguments, actor: actor, images: &images)
+        } catch let error as EditError {
+            failure = error.message
+        } catch {
+            failure = error.localizedDescription
+        }
+        let spec = specs().first { $0.id == name }
+        counter += 1
+        let summary = failure ?? EditorToolHost.summarise(name, result)
+        onActivity?(EditorToolActivity(id: counter, date: started, actor: actor, tool: name, title: spec?.title ?? name,
+                                       arguments: arguments ?? .object([:]), ok: failure == nil, summary: summary,
+                                       seconds: Date().timeIntervalSince(started), image: images.first,
+                                       revision: session.document.revision))
+        if let failure {
+            return EditorToolOutcome(text: failure, images: [], isError: true)
+        }
+        return EditorToolOutcome(text: result.jsonString(), images: images, isError: false)
+    }
+
+    private func resolver() -> (EditSource) -> URL? {
+        let urls = Dictionary(uniqueKeysWithValues: session.document.sources.compactMap { source in
+            session.url(for: source).map { (source.id, $0) }
+        })
+        return { urls[$0.id] }
+    }
+
+    private func run(_ name: String, _ args: EditArguments, raw: EditValue?, actor: String, images: inout [Data]) async throws -> EditValue {
+        switch name {
+        case "timeline_apply_edits":
+            guard let list = args.value("edits")?.arrayValue, !list.isEmpty else {
+                throw EditError.invalid("timeline_apply_edits: \"edits\" must be a list of {\"tool\": name, \"args\": {...}}.")
+            }
+            var edits: [(tool: String, arguments: EditValue?)] = []
+            for (index, entry) in list.enumerated() {
+                guard let tool = entry["tool"]?.stringValue else {
+                    throw EditError.invalid("timeline_apply_edits: edit \(index + 1) has no \"tool\".")
+                }
+                guard EditOperations.handled.contains(tool) else {
+                    throw EditError.invalid("timeline_apply_edits: edit \(index + 1) uses \"\(tool)\", which is not a timeline edit. Only editing tools can be batched; call \(tool) on its own.")
+                }
+                edits.append((tool, entry["args"] ?? entry["arguments"]))
+            }
+            return try session.batch(edits, label: args.string("label") ?? "", actor: actor)
+
+        case "undo":
+            guard let label = session.undo(actor: actor) else { throw EditError.conflict("There is nothing to undo.") }
+            return ["ok": true, "undid": .string(label), "revision": .number(Double(session.document.revision))]
+        case "redo":
+            guard let label = session.redo(actor: actor) else { throw EditError.conflict("There is nothing to redo.") }
+            return ["ok": true, "redid": .string(label), "revision": .number(Double(session.document.revision))]
+        case "history":
+            let limit = args.int("limit") ?? 20
+            return ["changes": .array(session.changes.suffix(limit).reversed().map {
+                ["revision": .number(Double($0.revision)), "label": .string($0.label), "by": .string($0.actor),
+                 "tools": .array($0.tools.map { .string($0) })]
+            })]
+
+        case "render_frame":
+            let time = try args.requireDouble("time")
+            guard session.document.duration > 0 else { throw EditError.conflict("The timeline is empty; add a clip before rendering a frame.") }
+            let image = try await EditRenderer.frame(session.document, at: time, maxWidth: args.int("width") ?? 960,
+                                                     resources: resources, resolve: resolver())
+            images.append(EditRenderer.jpeg(image))
+            return ["time": .number(time), "width": .number(Double(image.width)), "height": .number(Double(image.height)),
+                    "timecode": .string(EditFormat.timecode(EditClock.ticks(seconds: time), rate: session.document.settings.frameRate))]
+
+        case "render_contact_sheet":
+            let document = session.document
+            guard document.duration > 0 else { throw EditError.conflict("The timeline is empty; add a clip first.") }
+            var times = args.value("times")?.arrayValue?.compactMap(\.doubleValue) ?? []
+            if times.isEmpty {
+                let from = args.double("from") ?? 0, to = args.double("to") ?? EditClock.seconds(document.duration)
+                let count = max(1, args.int("count") ?? 8)
+                // Sample the middle of each slice, so cuts on the boundaries are not ambiguous.
+                let slice: Double = (to - from) / Double(count)
+                times = (0..<count).map { (index: Int) -> Double in from + slice * (Double(index) + 0.5) }
+            }
+            guard times.count <= 24 else { throw EditError.invalid("render_contact_sheet: at most 24 frames per sheet.") }
+            let image = try await EditRenderer.contactSheet(document, times: times, columns: args.int("columns") ?? 4,
+                                                            resources: resources, resolve: resolver())
+            images.append(EditRenderer.jpeg(image, quality: 0.75))
+            return ["frames": .number(Double(times.count)), "times": .array(times.map { .number(($0 * 1000).rounded() / 1000) })]
+
+        case "source_view":
+            return try await sourceView(args, images: &images)
+
+        case "source_import":
+            return try await importSource(args, actor: actor)
+
+        case "audio_measure_loudness":
+            let loudness = try await EditRenderer.loudness(session.document, resources: resources, resolve: resolver())
+            if loudness.silent { return ["silent": true, "note": "The mix is silent or there is no sound on the timeline."] }
+            func round1(_ value: Double) -> EditValue { .number((value * 10).rounded() / 10) }
+            return ["integratedLUFS": round1(loudness.integrated), "peakDBFS": round1(loudness.peak),
+                    "seconds": round1(loudness.seconds),
+                    "toReachMinus14": round1(-14 - loudness.integrated), "toReachMinus23": round1(-23 - loudness.integrated),
+                    "clipping": .bool(loudness.peak > -0.1)]
+
+        case "export_movie":
+            guard let preset = EditExportPreset.named(args.string("preset") ?? "h264") else {
+                throw EditError.invalid("export_movie: preset must be one of: \(EditExportPreset.all.map(\.id).joined(separator: ", ")).")
+            }
+            let url: URL
+            if let path = args.string("path") {
+                url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            } else {
+                let folder = session.projectFolder?.appendingPathComponent("exports", isDirectory: true)
+                    ?? FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0].appendingPathComponent("DirectorsChair", isDirectory: true)
+                let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withYear, .withMonth, .withDay, .withTime])
+                let safe = session.document.name.replacingOccurrences(of: "/", with: "-")
+                url = folder.appendingPathComponent("\(safe)-\(stamp).\(preset.fileExtension)")
+            }
+            let warnings = try await EditRenderer.export(session.document, to: url, preset: preset, resources: resources, resolve: resolver())
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+            var out: [String: EditValue] = ["ok": true, "path": .string(url.path), "preset": .string(preset.id),
+                                            "seconds": EditFormat.value(session.document.duration),
+                                            "megabytes": .number((Double(size) / 1_048_576 * 10).rounded() / 10)]
+            if !warnings.isEmpty { out["warnings"] = .array(warnings.map { .string($0) }) }
+            return .object(out)
+
+        case "playhead_set":
+            let time = try args.requireDouble("time")
+            guard let engine else { return ["ok": true, "note": "No preview is open."] }
+            await engine.waitUntilCurrent()
+            engine.seek(to: time)
+            if args.bool("play") ?? false { engine.play() }
+            return ["ok": true, "time": .number(time)]
+
+        case "editing_guide":
+            return ["guide": .string(EditorGuide.full)]
+
+        default:
+            guard EditOperations.handled.contains(name) else {
+                throw EditError.notFound("There is no tool called \"\(name)\".")
+            }
+            return try session.perform(name, raw, actor: actor)
+        }
+    }
+
+    // MARK: Sources
+
+    private func sourceView(_ args: EditArguments, images: inout [Data]) async throws -> EditValue {
+        let source = try session.document.requireSource(try args.requireString("sourceId"))
+        if source.kind == .text { return ["kind": "text", "text": .string(source.text)] }
+        guard let url = session.url(for: source), FileManager.default.fileExists(atPath: url.path) else {
+            throw EditError.conflict("The file for \(source.name) is missing (\(source.path)).")
+        }
+        switch source.kind {
+        case .audio:
+            let peaks = await EditMediaProbe.waveform(for: url, buckets: 40)
+            return ["kind": "audio", "seconds": EditFormat.value(source.duration),
+                    "note": "Peak level in 40 equal slices from start to end (0 = silence, 1 = full scale).",
+                    "peaks": .array(peaks.map { .number((Double($0) * 100).rounded() / 100) })]
+        case .image:
+            guard let image = await EditMediaProbe.thumbnail(for: url, maxSize: 960) else {
+                throw EditError.conflict("Could not read the picture \(source.name).")
+            }
+            images.append(EditRenderer.jpeg(image))
+            return ["kind": "image", "size": .string("\(source.width)x\(source.height)")]
+        case .video:
+            let length = EditClock.seconds(source.duration)
+            let count = args.int("count") ?? 1
+            var times: [Double] = []
+            if count > 1 {
+                let slice: Double = length / Double(count)
+                times = (0..<count).map { (index: Int) -> Double in slice * (Double(index) + 0.5) }
+            } else {
+                let asked: Double = args.double("time") ?? length / 2
+                times = [min(max(0, asked), max(0, length - 0.05))]
+            }
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = count > 1 ? CGSize(width: 480, height: 480) : CGSize(width: 960, height: 960)
+            generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 30)
+            generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 30)
+            var frames: [(Double, CGImage)] = []
+            for time in times {
+                if let image = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image { frames.append((time, image)) }
+            }
+            guard !frames.isEmpty else { throw EditError.conflict("Could not read frames from \(source.name).") }
+            if frames.count == 1 {
+                images.append(EditRenderer.jpeg(frames[0].1))
+            } else {
+                images.append(EditRenderer.jpeg(EditorToolHost.tile(frames), quality: 0.75))
+            }
+            return ["kind": "video", "seconds": .number((length * 1000).rounded() / 1000),
+                    "times": .array(frames.map { .number(($0.0 * 100).rounded() / 100) })]
+        case .text:
+            return .null
+        }
+    }
+
+    /// Tiles frames into one image, left to right then down, labelled with source time.
+    static func tile(_ frames: [(Double, CGImage)], columns: Int = 4) -> CGImage {
+        let width = frames[0].1.width, height = frames[0].1.height
+        let columnCount = min(columns, frames.count), rows = Int(ceil(Double(frames.count) / Double(columnCount)))
+        let label = 20, gap = 4
+        let context = CGContext(data: nil, width: columnCount * (width + gap) + gap, height: rows * (height + label + gap) + gap,
+                                bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        let font = CTFontCreateWithName("Menlo" as CFString, 12, nil)
+        for (index, frame) in frames.enumerated() {
+            let x = gap + (index % columnCount) * (width + gap)
+            let y = context.height - (gap + (index / columnCount + 1) * (height + label + gap)) + gap
+            context.draw(frame.1, in: CGRect(x: x, y: y + label, width: width, height: height))
+            let text = NSAttributedString(string: String(format: "%.2f s", frame.0), attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(srgbRed: 0.85, green: 0.85, blue: 0.85, alpha: 1)])
+            context.textPosition = CGPoint(x: x + 2, y: y + 5)
+            CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        }
+        return context.makeImage()!
+    }
+
+    /// Adds files to the edit's sources, copying outside files into the project.
+    @discardableResult
+    public func importFiles(_ urls: [URL], role: String = "", copy: Bool = true, actor: String = "user") async -> [EditSource] {
+        var added: [EditSource] = []
+        for url in urls {
+            var location = url
+            if copy, let project = session.projectFolder, !url.standardizedFileURL.path.hasPrefix(project.standardizedFileURL.path + "/") {
+                let folder = project.appendingPathComponent("assets/editor/imports", isDirectory: true)
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                var destination = folder.appendingPathComponent(url.lastPathComponent)
+                var suffix = 2
+                while FileManager.default.fileExists(atPath: destination.path),
+                      (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)
+                        != (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber) {
+                    destination = folder.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent)-\(suffix).\(url.pathExtension)")
+                    suffix += 1
+                }
+                if !FileManager.default.fileExists(atPath: destination.path) {
+                    guard (try? FileManager.default.copyItem(at: url, to: destination)) != nil else { continue }
+                }
+                location = destination
+            }
+            if let source = await EditMediaProbe.source(for: location, projectFolder: session.projectFolder, role: role, origin: "import") {
+                added.append(source)
+            }
+        }
+        session.upsertSources(added, actor: actor)
+        // upsert may have kept an existing id for a known path.
+        return added.compactMap { source in session.document.sources.first { $0.path == source.path } }
+    }
+
+    private func importSource(_ args: EditArguments, actor: String) async throws -> EditValue {
+        let path = (try args.requireString("path") as NSString).expandingTildeInPath
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw EditError.notFound("source_import: there is no file at \(path).")
+        }
+        guard EditMediaProbe.kind(of: url) != nil else {
+            throw EditError.invalid("source_import: \(url.lastPathComponent) is not a video, sound or picture file the editor can use.")
+        }
+        let imported = await importFiles([url], role: args.string("role") ?? "", copy: args.bool("copy") ?? true, actor: actor)
+        guard var source = imported.first else { throw EditError.conflict("source_import: could not read \(url.lastPathComponent).") }
+        if let name = args.string("name") {
+            source.name = name
+            session.upsertSources([source], actor: actor)
+        }
+        return ["ok": true, "source": EditOperations.sourceSummary(source, detailed: true)]
+    }
+
+    // MARK: Summaries
+
+    /// A short sentence for the activity view.
+    static func summarise(_ tool: String, _ result: EditValue) -> String {
+        if let note = result["note"]?.stringValue { return note }
+        switch tool {
+        case "timeline_get_state":
+            return "\(result["clipCount"]?.intValue ?? 0) clips, \(result["duration"]?.doubleValue ?? 0) s"
+        case "sources_list": return "\(result["total"]?.intValue ?? 0) sources"
+        case "timeline_check":
+            let count = result["issueCount"]?.intValue ?? 0
+            return count == 0 ? "No problems found" : "\(count) issue\(count == 1 ? "" : "s") found"
+        case "timeline_apply_edits": return "\(result["results"]?.arrayValue?.count ?? 0) edits applied"
+        case "audio_measure_loudness":
+            return result["silent"]?.boolValue == true ? "Silent" : "\(result["integratedLUFS"]?.doubleValue ?? 0) LUFS, peak \(result["peakDBFS"]?.doubleValue ?? 0) dBFS"
+        case "export_movie": return "Exported to \(result["path"]?.stringValue ?? "")"
+        case "render_frame": return "Frame at \(result["time"]?.doubleValue ?? 0) s"
+        case "render_contact_sheet": return "\(result["frames"]?.intValue ?? 0) frames"
+        default:
+            if let start = result["start"]?.doubleValue, let end = result["end"]?.doubleValue { return "\(start) s → \(end) s" }
+            return "Done"
+        }
+    }
+}
+
+/// What the agent is told about working in this editor.
+public enum EditorGuide {
+    /// Sent to every MCP client at connection (kept short: clients truncate long instructions).
+    public static let instructions = """
+    You are operating the Directors Chair Editor, a video editor built for agents. The person is watching the timeline and the preview update live as you work.
+
+    How to work:
+    1. Read first: timeline_get_state (ids, times), sources_list (material; each source has story context such as scene, shot, take, rating). Look at footage with source_view before using it.
+    2. Build with timeline_apply_edits: put related edits in one call so the preview updates once and one undo reverses them. Ids of new clips come back in the result; use them in the next call.
+    3. Look at your work: render_frame and render_contact_sheet return the real composited picture. Check every title, grade, transition and reframing you make. Do not describe a result you have not looked at.
+    4. Before you say you are done: run timeline_check (gaps, flash frames, missing media, sync, shot-length statistics) and audio_measure_loudness, fix what they report, and render a contact sheet of the whole piece.
+
+    Conventions: all times are seconds; timeline times snap to frames. Positions and sizes are fractions of the frame (x 0, y 0 is the centre; scale 1 is fitted). Tools refuse impossible edits and say what to change. Effects and transitions types come from tools_list. Call editing_guide once before a substantial edit for the full method and craft rules.
+    """
+
+    public static let full = instructions + """
+
+
+    The timeline
+    - Tracks: video tracks stack (higher covers lower); audio tracks mix. Clips never overlap on a track.
+    - clip_insert modes: append (after the last clip), overwrite (replace what is there), insert (push everything later down on all unlocked tracks, keeping sync). A video source with sound gets a linked audio clip that moves, trims and cuts with it.
+    - Trims: clip_trim mode normal (use free space / leave a gap), ripple (later clips follow; the edit gets shorter or longer), roll (move the cut; total length unchanged). clip_slip changes which source frames show; clip_slide moves a clip between its neighbours. Results report the spare footage (handles) left on each side.
+    - Transitions need handles: unused source after the outgoing clip's out point and before the incoming clip's in point. Leave 0.25–0.5 s spare when you place clips you intend to dissolve. If there is no spare footage the tool says so; trim back or cut hard.
+    - Any numeric property can be keyframed (keyframe_set): transform.*, opacity, gainDb, effect.<id>.<param>. motion_zoom / motion_pan / motion_tilt / motion_ken_burns write the keyframes for common moves.
+    - Colour: color_grade for primary correction on a clip; an adjustment layer (clip_add_adjustment) with effects grades everything beneath it. Match shots within a scene with effects_copy.
+    - Sound: audio_set_gain, audio_fade, audio_duck (music under voice), crossfade transitions on audio cuts. Measure with audio_measure_loudness.
+
+    Craft (what makes an edit feel professional)
+    - Cut for emotion and story before continuity (Murch: emotion 51%, story 23%, rhythm 10%, eye-trace 7%, two-dimensional plane 5%, three-dimensional space 4%).
+    - Pace: agents under-cut. Contemporary drama averages 3–5 s a shot; action and trailers 1–2.5 s; let a shot run long only when the performance or the reveal earns it. timeline_check reports your shot lengths — read them.
+    - Cut on action, and a few frames before the motion completes. Enter a shot late, leave it early.
+    - J-cuts and L-cuts: let the next shot's sound start before its picture (or the previous sound continue after) — unlink or trim the audio clip a few frames past the picture cut. Hard picture-and-sound cuts on dialogue feel amateur.
+    - Never leave a flash frame (a clip under about 6 frames) or a gap of black unless it is intended.
+    - Transitions carry meaning: a cut is the default; a dissolve signals time passing; a dip to black ends a movement. Use them sparingly; do not decorate.
+    - Music: start it under the first picture, duck it under dialogue (−12 dB is a normal amount), end it with a fade of a second or more or on a musical ending. Cut picture on or just before strong beats.
+    - Dialogue sits around −12 to −6 dBFS peak; music under dialogue 12–18 dB lower. Deliver web video near −14 LUFS integrated with peaks under −1 dBFS.
+    - Titles: keep them inside the central 90% of the frame; hold them long enough to read twice (about 1 s per 3 words, minimum 2 s); white on a soft shadow or a box reads on any picture.
+    - Grade for consistency first (match exposure and white balance across a scene), then for mood. Push looks through an adjustment layer so they can be dialled back in one place.
+    - Open with the strongest image you have; end on a held shot, not a cut to nothing.
+
+    Checking
+    - After assembling: render_contact_sheet across the whole timeline; look for wrong shots, black frames, bad framing.
+    - After each look change: render_frame at a representative time; compare with the neighbouring shots.
+    - Tell the person plainly what you did, what you checked, and anything you could not verify (you cannot hear the mix; you can only measure it).
+    """
+}

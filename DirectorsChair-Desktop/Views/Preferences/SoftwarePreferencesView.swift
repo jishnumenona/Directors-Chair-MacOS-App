@@ -20,6 +20,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
     case timeline = "Timeline"
     case cinematography = "Cinematography"
     case ai = "AI Services"
+    case claude = "Connect to Claude"
     case export = "Export"
     case shortcuts = "Shortcuts"
     case advanced = "Advanced"
@@ -33,6 +34,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .timeline: return "timeline.selection"
         case .cinematography: return "camera.aperture"
         case .ai: return "sparkles"
+        case .claude: return "link"
         case .export: return "square.and.arrow.up"
         case .shortcuts: return "keyboard"
         case .advanced: return "wrench.and.screwdriver"
@@ -53,6 +55,8 @@ struct SoftwarePreferencesView: View {
     /// "change it in Settings" (the project AI panel) set this before
     /// opening the window, so they land on the right pane, not General.
     nonisolated(unsafe) static var requestedSection: PreferenceSection?
+    /// Posted after `requestedSection` is set, for a window that is already showing.
+    static let sectionRequested = Notification.Name("SoftwarePreferencesSectionRequested")
     @State private var showResetAlert = false
 
     // §2.18 remappable shortcuts.
@@ -78,6 +82,13 @@ struct SoftwarePreferencesView: View {
                 .frame(width: 180)
                 .onAppear {
                     // Consume a pending deep link (DC-0058).
+                    if let requested = Self.requestedSection {
+                        selectedSection = requested
+                        Self.requestedSection = nil
+                    }
+                }
+                // DC-0137: the same deep link when the window is already open.
+                .onReceive(NotificationCenter.default.publisher(for: Self.sectionRequested)) { _ in
                     if let requested = Self.requestedSection {
                         selectedSection = requested
                         Self.requestedSection = nil
@@ -181,6 +192,9 @@ struct SoftwarePreferencesView: View {
             cinematographySection
         case .ai:
             aiSection
+        case .claude:
+            // DC-0137: the Editor is operated by the Claude Code on this Mac.
+            ClaudeConnectionSettingsView()
         case .export:
             exportSection
         case .shortcuts:

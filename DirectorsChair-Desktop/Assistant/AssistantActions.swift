@@ -151,7 +151,7 @@ final class NavigateAction: ProjectAssistantAction, AssistantAction {
         "overview": .overview, "script": .script, "bubble": .bubble,
         "scenes": .scenes, "assets": .assets, "visionBoard": .visionBoard,
         "shotList": .shotList, "production": .production,
-        "storyDesign": .storyDesign, "curation": .curation,
+        "storyDesign": .storyDesign, "editor": .editor, "curation": .curation,
         "playback": .playback, "settings": .settings, "projects": .projects,
     ]
 

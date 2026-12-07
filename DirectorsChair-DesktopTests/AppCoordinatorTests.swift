@@ -172,7 +172,10 @@ final class AppCoordinatorTests: XCTestCase {
 
     func testAppViewAllCases() {
         let allViews = AppView.allCases
-        XCTAssertEqual(allViews.count, 13)
+        XCTAssertEqual(allViews.count, 14)   // DC-0137 added the Editor
+        XCTAssertTrue(allViews.contains(.editor))
+        XCTAssertTrue(AppView.editor.requiresProject)
+        XCTAssertEqual(AppView.editor.requiredTier, .free, "the Editor is in the Free plan (owner decision 2026-12-07)")
     }
 
     func testAppViewRequiredTier() {

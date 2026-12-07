@@ -254,6 +254,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // a 2 s stall on every clean quit and a lock left behind that made
         // the next launch report a crash that never happened.
         CrashTelemetry.shared.endSessionCleanlyNow()
+        // DC-0137: do not leave a Claude Code child process or an open port behind.
+        MainActor.assumeIsolated { EditorWorkspaceHolder.shared.shutdown() }
     }
 
     func applicationWillResignActive(_ notification: Notification) {

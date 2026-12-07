@@ -127,6 +127,8 @@ class AppCoordinator: ObservableObject {
         var shotId: String?
         var sceneId: String?
         var sceneDetailId: String?
+        /// DC-0137: the Editor tab last shown (live, sources, tools).
+        var editorTab: String?
     }
 
     @Published var surfaceMemory = SurfaceMemory() {
@@ -676,6 +678,7 @@ enum AppView: String, CaseIterable, Identifiable {
     case visionBoard = "Vision Board"
     case production = "Production"
     case storyDesign = "Story Design"
+    case editor = "Editor"
     case curation = "Curation"
     case playback = "Playback"
     case settings = "Settings"
@@ -695,6 +698,7 @@ enum AppView: String, CaseIterable, Identifiable {
         case .shotList: return "camera"
         case .production: return "theatermasks"
         case .storyDesign: return "book"
+        case .editor: return "scissors"
         case .curation: return "film.stack"
         case .playback: return "play.rectangle.fill"
         case .settings: return "gear"
