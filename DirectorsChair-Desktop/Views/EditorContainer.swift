@@ -35,10 +35,11 @@ final class EditorWorkspaceHolder: ObservableObject {
     /// Called when a project opens or closes, so the Editor's agent connection
     /// is up for the open project even before the Editor has been shown —
     /// a Claude Code session in Terminal can reach it straight away.
-    func projectChanged(to projectFolder: URL?, name: String) {
+    func projectChanged(to projectFolder: URL?, name: String, project: (@MainActor () -> Project?)? = nil) {
         guard !TestMode.isTestHost else { return }
         guard let projectFolder else { shutdown(); return }
-        _ = workspace(for: projectFolder, projectName: name)
+        // DC-0141: the agent can ask for the project's media to be read again (sources_rescan).
+        workspace(for: projectFolder, projectName: name).host.currentProject = project
     }
 
     func shutdown() {

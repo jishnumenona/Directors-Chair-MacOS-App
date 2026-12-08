@@ -79,6 +79,16 @@ public enum EditSourceScanner {
                 add(image, role: "still", origin: "location", name: location.name, context: ["location": location.name])
             }
         }
+        // DC-0141: Story Design pictures — what a person or a thing looks
+        // like. They are references for generating a missing picture
+        // (picture_generate), and can be cut in like any still.
+        for character in project.characters {
+            add(character.representativeImage, role: "reference", origin: "character", name: character.name,
+                context: ["character": character.name])
+        }
+        for prop in project.props {
+            add(prop.thumbnail, role: "reference", origin: "prop", name: prop.name, context: ["prop": prop.name])
+        }
         for track in project.soundtracks {
             add(track.audioFilePath, role: "music", origin: "soundtrack", name: track.name, context: [:])
         }

@@ -43,6 +43,8 @@ public final class EditorToolHost {
     public var onActivity: ((EditorToolActivity) -> Void)?
     /// Runs before a plug-in install or other step the user must approve.
     public var confirm: ((String) async -> Bool)?
+    /// The open project, for reading its media again (sources_rescan).
+    public var currentProject: (@MainActor () -> Project?)?
     private var counter = 0
 
     public init(session: EditSession, engine: EditEngine? = nil) {
@@ -99,6 +101,19 @@ public final class EditorToolHost {
                         EditParamSpec("name", .string, "A name for the source. Default: the file's name."),
                         EditParamSpec("copy", .boolean, "Copy into the project.", default: true)
                      ], symbol: "square.and.arrow.down"),
+        EditToolSpec(id: "sources_rescan", category: "Sources", title: "Read the project's media again",
+                     summary: "Look through the open project again and add anything new to the sources: takes, generated shots, stills, voice, music, the script, and the Story Design pictures of characters, places and props (role \"reference\"). Existing sources keep their ids.",
+                     symbol: "arrow.clockwise"),
+        EditToolSpec(id: "picture_generate", category: "Sources", title: "Generate a picture",
+                     summary: "Make a new still picture from a description, optionally using project pictures as references so the same people, places and things appear in it. References are source ids from sources_list: character and prop pictures have role \"reference\", place pictures and shot stills have role \"still\". The picture is saved in the project, added to the sources (role \"generated\") and returned for you to look at. It uses the image service chosen in Settings unless you name one: comfyui (the user's own ComfyUI on this Mac), device (the built-in picture model on this Mac) or online. Local services take up to 3 or 4 references; the result says how many were used. A picture can take a minute or more.",
+                     params: [
+                        EditParamSpec("prompt", .string, "What the picture shows: subject, action, place, light, framing.", required: true),
+                        EditParamSpec("references", .list, "Source ids of pictures to use as references, most important first.", default: .array([])),
+                        EditParamSpec("aspect", .choice, "Shape of the picture.", default: "16:9", options: ["16:9", "9:16", "1:1", "4:3", "3:4"]),
+                        EditParamSpec("service", .choice, "Which image service makes it.", default: "default",
+                                      options: ["default", "comfyui", "device", "online"]),
+                        EditParamSpec("name", .string, "A name for the new source.")
+                     ], symbol: "photo.badge.plus"),
         EditToolSpec(id: "clip_stabilize", category: "Time", title: "Stabilise",
                      summary: "Steady a shaky shot. Reads the clip's frames once to measure the camera's path, then removes the shake and keeps the intended move, zooming in slightly to hide the edges. Takes a few seconds per ten seconds of footage. Look at the result with render_contact_sheet; tune with clip_stabilize_adjust.",
                      params: [
@@ -226,6 +241,21 @@ public final class EditorToolHost {
 
         case "source_import":
             return try await importSource(args, actor: actor)
+
+        case "picture_generate":
+            return try await generatePicture(args, actor: actor, images: &images)
+
+        case "sources_rescan":
+            guard let project = currentProject?(), let folder = session.projectFolder else {
+                throw EditError.conflict("sources_rescan: no project is open in the app.")
+            }
+            let before = session.document.sources.count
+            session.upsertSources(await EditSourceScanner.scan(project: project, projectFolder: folder), actor: actor)
+            var roles: [String: Int] = [:]
+            for source in session.document.sources { roles[source.role, default: 0] += 1 }
+            return ["ok": true, "total": .number(Double(session.document.sources.count)),
+                    "added": .number(Double(session.document.sources.count - before)),
+                    "byRole": .object(roles.mapValues { .number(Double($0)) })]
 
         case "clip_stabilize":
             let clipId = try args.requireString("clipId")
@@ -430,6 +460,92 @@ public final class EditorToolHost {
         return ["ok": true, "source": EditOperations.sourceSummary(source, detailed: true)]
     }
 
+    // MARK: Generating a picture (DC-0141)
+
+    /// The reference label the image services understand ("character:Name",
+    /// "location:Name", "prop:Name", "shot:Name") for a project picture.
+    static func referenceLabel(for source: EditSource) -> String {
+        switch source.origin {
+        case "character": return "character:\(source.context["character"] ?? source.name)"
+        case "prop": return "prop:\(source.context["prop"] ?? source.name)"
+        case "location": return "location:\(source.context["location"] ?? source.name)"
+        case "shot", "keyframe", "scene": return "shot:\(source.name)"
+        default: return ""
+        }
+    }
+
+    private func generatePicture(_ args: EditArguments, actor: String, images: inout [Data]) async throws -> EditValue {
+        let prompt = try args.requireString("prompt")
+        let provider: AIProvider
+        switch args.string("service") ?? "default" {
+        case "comfyui": provider = .comfyUI
+        case "device": provider = .onDevice
+        case "online":
+            let chosen = AIProviderSelection.shared.provider(for: .image)
+            provider = chosen.runsLocally ? .defaultImageProvider : chosen
+        default: provider = AIProviderSelection.shared.provider(for: .image)
+        }
+        var references: [ReferenceImage] = []
+        var named: [EditValue] = []
+        for id in args.strings("references") {
+            let source = try session.document.requireSource(id)
+            guard source.kind == .image, let url = session.url(for: source), let data = try? Data(contentsOf: url) else {
+                throw EditError.invalid("picture_generate: \(source.name) (\(id)) is not a picture that can be read.")
+            }
+            let label = Self.referenceLabel(for: source)
+            references.append(ReferenceImage(base64: data.base64EncodedString(), label: label))
+            named.append(["id": .string(id), "name": .string(source.name), "as": .string(label)])
+        }
+        let request = ImageGenerationRequest(prompt: prompt, provider: provider, aspectRatio: args.string("aspect") ?? "16:9",
+                                             referenceImages: references.isEmpty ? nil : references,
+                                             brief: VisualBrief(purpose: .shot, subject: prompt))
+        // How many of the references the service will actually take.
+        var used = references.count
+        var workflow = ""
+        if provider == .comfyUI {
+            let settings = ComfySettings()
+            if let plan = try? ComfyImageEngine.plan(for: request, settings: settings, entries: ComfyLibrary.workflows(in: settings)) {
+                used = plan.pictures.count
+                workflow = plan.entry.fileName
+            }
+        } else if provider == .onDevice {
+            used = AIServiceClient.onDeviceReferences(for: request).pictures.count
+        }
+        let started = Date()
+        let response: ImageGenerationResponse
+        do {
+            response = try await AIServiceClient.shared.generateImage(request)
+        } catch {
+            throw EditError.conflict("picture_generate: \(error.localizedDescription)")
+        }
+        guard let picture = response.images.first, let project = session.projectFolder else {
+            throw EditError.conflict("picture_generate: the image service returned no picture.")
+        }
+        let folder = project.appendingPathComponent("assets/editor/generated", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = Int(Date().timeIntervalSince1970)
+        let file = folder.appendingPathComponent("picture-\(stamp).png")
+        try picture.write(to: file)
+        let imported = await importFiles([file], role: "generated", copy: false, actor: actor)
+        guard var source = imported.first else { throw EditError.conflict("picture_generate: the new picture could not be added to the sources.") }
+        source.name = args.string("name") ?? "Generated picture \(stamp)"
+        source.origin = "generated"
+        source.context["prompt"] = String(prompt.prefix(300))
+        session.upsertSources([source], actor: actor)
+        if let image = await EditMediaProbe.thumbnail(for: file, maxSize: 1024) { images.append(EditRenderer.jpeg(image)) }
+        var result: [String: EditValue] = [
+            "ok": true, "source": EditOperations.sourceSummary(source, detailed: true),
+            "service": .string(response.provider.rawValue), "model": .string(response.model),
+            "seconds": .number(Date().timeIntervalSince(started).rounded()),
+            "referencesGiven": .array(named), "referencesUsed": .number(Double(used))
+        ]
+        if !workflow.isEmpty { result["workflow"] = .string(workflow) }
+        if used < references.count {
+            result["note"] = .string("Only the first \(used) of \(references.count) references were used: that is all this service takes.")
+        }
+        return .object(result)
+    }
+
     // MARK: Summaries
 
     /// A short sentence for the activity view.
@@ -445,6 +561,8 @@ public final class EditorToolHost {
         case "timeline_apply_edits": return "\(result["results"]?.arrayValue?.count ?? 0) edits applied"
         case "audio_measure_loudness":
             return result["silent"]?.boolValue == true ? "Silent" : "\(result["integratedLUFS"]?.doubleValue ?? 0) LUFS, peak \(result["peakDBFS"]?.doubleValue ?? 0) dBFS"
+        case "picture_generate":
+            return "Picture made with \(result["model"]?.stringValue ?? "") from \(result["referencesUsed"]?.intValue ?? 0) reference(s)"
         case "export_movie": return "Exported to \(result["path"]?.stringValue ?? "")"
         case "render_frame": return "Frame at \(result["time"]?.doubleValue ?? 0) s"
         case "render_contact_sheet": return "\(result["frames"]?.intValue ?? 0) frames"
