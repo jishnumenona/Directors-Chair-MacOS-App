@@ -468,7 +468,7 @@ struct ShotPreviewSection: View {
             forShot: shot, in: scene, characters: characters, locations: locations, props: props, projectDirectory: projDir)
         let continuity = ContinuityReferences.referenceImages(for: shot, allShots: allShots, projectDirectory: projDir)
         refs = ContinuityReferences.merged(continuity: continuity, others: refs,
-                                           onDevice: AIProviderSelection.shared.provider(for: .image) == .onDevice)
+                                           onDevice: AIProviderSelection.shared.provider(for: .image).runsLocally)
         return refs.compactMap { ref in
             guard let data = Data(base64Encoded: ref.base64), let image = NSImage(data: data) else { return nil }
             let parts = ref.label.split(separator: ":", maxSplits: 1).map(String.init)
@@ -1253,7 +1253,7 @@ struct ShotPreviewSection: View {
                     let continuity = ContinuityReferences.referenceImages(for: shot, allShots: allShots, projectDirectory: projDir)
                     refs = ContinuityReferences.merged(
                         continuity: continuity, others: refs,
-                        onDevice: AIProviderSelection.shared.provider(for: .image) == .onDevice)
+                        onDevice: AIProviderSelection.shared.provider(for: .image).runsLocally)
                 }
 
                 // Prepend reference image instructions to the prompt

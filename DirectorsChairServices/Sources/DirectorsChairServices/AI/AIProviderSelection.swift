@@ -90,12 +90,17 @@ public struct AIServiceOption: Equatable, Identifiable, Sendable {
     /// gated on that engine being able to actually draw (weights on disk
     /// AND the diffusion core present), the same never-assume-fine rule.
     public let requiresStoryboardModel: Bool
+    /// DC-0138: true when the option runs on the user's own ComfyUI —
+    /// available once a usable workflow is set up in Settings.
+    public let requiresComfyUI: Bool
 
     public var id: String { wireId }
 
     public init(wireId: String, displayName: String, healthKey: String?,
                 requiresLocalModel: Bool = false,
-                requiresStoryboardModel: Bool = false) {
+                requiresStoryboardModel: Bool = false,
+                requiresComfyUI: Bool = false) {
+        self.requiresComfyUI = requiresComfyUI
         self.wireId = wireId
         self.displayName = displayName
         self.healthKey = healthKey
@@ -143,6 +148,11 @@ public enum AIProviderCatalog {
                 // deliberately sketch-only (Product-Versions v1.8 §3.7).
                 AIServiceOption(wireId: "device", displayName: "On-device",
                                 healthKey: nil, requiresStoryboardModel: true),
+                // DC-0138: the user's own ComfyUI and the models they
+                // installed for it — free, on this Mac, set up in the
+                // ComfyUI card of Settings.
+                AIServiceOption(wireId: "comfyui", displayName: "ComfyUI",
+                                healthKey: nil, requiresComfyUI: true),
             ]
         case .video:
             // Veo is the only provider the wire can address (server spec

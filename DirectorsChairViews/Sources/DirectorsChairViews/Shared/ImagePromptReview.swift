@@ -99,6 +99,12 @@ public struct ImagePromptReviewSheet: View {
 
     private var providerLine: String {
         if isOnDevice { return "On this Mac · \(LocalImageEngine.model.displayName)" }
+        if request.provider == .comfyUI {
+            let settings = ComfySettings()
+            let kind: ComfyWorkflowKind = request.isEditOfExistingImage ? .edit : .generate
+            let name = ComfyLibrary.chosen(kind, in: settings)?.workflow.modelName
+            return "ComfyUI on this Mac" + (name.map { " · \($0)" } ?? "")
+        }
         let model = request.model ?? AIProviderSelection.shared.modelId(for: .image) ?? "server default model"
         let provider = AIProviderCatalog.options(for: .image)
             .first { $0.wireId == request.provider.rawValue }?.displayName ?? request.provider.rawValue

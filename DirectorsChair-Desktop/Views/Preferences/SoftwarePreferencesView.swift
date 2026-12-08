@@ -49,6 +49,8 @@ struct SoftwarePreferencesView: View {
     // DC-0056: what the server can actually serve, per /health, plus the
     // on-device insights engine's state — drives the AI Services pane.
     @StateObject private var serviceHealth = ServiceHealthModel()
+    /// DC-0138: the user's own ComfyUI — its card and its service chip share this.
+    @StateObject private var comfy = ComfySetupModel()
     @State private var selectedSection: PreferenceSection = .general
 
     /// DC-0058: a one-shot deep link — surfaces that tell the user to
@@ -866,6 +868,7 @@ struct SoftwarePreferencesView: View {
                             health: serviceHealth.health,
                             localModel: serviceHealth.insightsAvailability,
                             storyboardModel: serviceHealth.storyboardGenerationAvailability,
+                            comfyReady: comfy.isConfigured,
                             selection: providerBinding(for: function)
                         )
                     }
@@ -881,6 +884,11 @@ struct SoftwarePreferencesView: View {
             // choice; scene/shot surfaces deep-link here for consent.
             PrefCard(title: "STORYBOARD MODEL", icon: "pencil.and.outline") {
                 storyboardEngineRow
+            }
+
+            // ComfyUI (DC-0138): the user's own installation and models.
+            PrefCard(title: "COMFYUI ON THIS MAC", icon: "square.stack.3d.up") {
+                ComfyUISettingsView(model: comfy)
             }
 
             // Generation Parameters
@@ -1484,6 +1492,8 @@ private struct PrefServiceRow: View {
     /// requiresStoryboardModel options on can-actually-render, not on
     /// the download alone.
     var storyboardModel: InsightAvailability?
+    /// DC-0138: a usable ComfyUI workflow is set up — gates requiresComfyUI options.
+    var comfyReady = false
     @Binding var selection: String
 
     private let columns = [GridItem(.adaptive(minimum: 96), spacing: 6)]
@@ -1493,6 +1503,7 @@ private struct PrefServiceRow: View {
     }
 
     private func isAvailable(_ option: AIServiceOption) -> Bool {
+        if option.requiresComfyUI { return comfyReady }
         if option.requiresStoryboardModel {
             // Selectable only when the sketch engine can genuinely draw.
             if case .ready = storyboardModel { return true }
@@ -1509,6 +1520,9 @@ private struct PrefServiceRow: View {
     }
 
     private func unavailableHint(_ option: AIServiceOption) -> String {
+        if option.requiresComfyUI {
+            return "choose your ComfyUI and workflows folders in the ComfyUI card below"
+        }
         if option.requiresStoryboardModel {
             switch storyboardModel {
             case .needsDownload:
@@ -1555,7 +1569,7 @@ private struct PrefServiceRow: View {
                         selection = option.wireId
                     } label: {
                         HStack(spacing: 4) {
-                            if health != nil || option.requiresLocalModel {
+                            if health != nil || option.requiresLocalModel || option.requiresComfyUI {
                                 Circle()
                                     .fill(available ? Color.green : Color.secondary.opacity(0.4))
                                     .frame(width: 5, height: 5)

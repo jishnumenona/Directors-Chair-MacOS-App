@@ -23,6 +23,12 @@ public enum AIProvider: String, Sendable, CaseIterable {
     /// the wire — generateText routes it to the on-device engine before
     /// any network code runs.
     case onDevice = "device"
+    /// DC-0138: the user's own ComfyUI on this Mac. Never sent to the
+    /// gateway — generateImage routes it to the ComfyUI engine.
+    case comfyUI = "comfyui"
+
+    /// True for services that run on this Mac and need no gateway.
+    public var runsLocally: Bool { self == .onDevice || self == .comfyUI }
 
     /// Default provider for text generation
     public static var defaultTextProvider: AIProvider { .deepseek }
@@ -592,9 +598,11 @@ public actor AIServiceClient {
     nonisolated(unsafe) public static var onDeviceImageEngine: any StoryboardEngine
         = LocalImageEngine.shared
 
-    /// The frame sizes the on-device sketch engine draws per requested
-    /// aspect ratio (multiples of 16 for the latent grid; 512–768-class,
-    /// where the 8-step model is fastest).
+    /// DC-0138: the engine behind `.comfyUI` image requests (tests
+    /// substitute a scripted one).
+    nonisolated(unsafe) public static var comfyImageEngine: any ComfyImageGenerating
+        = ComfyImageEngine.shared
+
     /// DC-0090: the picture at the request's target size. A local repaint
     /// of a marked-up source keeps the source's untouched pixels exactly
     /// (DC-0069) by merging the repaint into the source inside the marks;
@@ -877,7 +885,7 @@ public actor AIServiceClient {
     /// engine needs no server at all (DC-0066 — a sketch must work on a
     /// train), every other provider needs the gateway reachable.
     public func imageServiceReachable() async -> Bool {
-        if AIProviderSelection.shared.provider(for: .image) == .onDevice { return true }
+        if AIProviderSelection.shared.provider(for: .image).runsLocally { return true }
         return await testConnection()
     }
 
@@ -893,7 +901,7 @@ public actor AIServiceClient {
             throw AIClientError.invalidConfiguration("There is no picture to edit — generate one first, then mark it up.")
         }
         let chosen = provider ?? AIProviderSelection.shared.provider(for: .image)
-        if chosen != .onDevice, !(await imageServiceReachable()) {
+        if !chosen.runsLocally, !(await imageServiceReachable()) {
             throw AIClientError.serverUnavailable("Could not reach the image service — check the connection and try again.")
         }
         // DC-0075: on-device, several pins are several passes — each pin's
@@ -973,6 +981,19 @@ public actor AIServiceClient {
                 images: [Self.delivered(frame, for: request, source: references.first)],
                 provider: .onDevice,
                 model: LocalImageEngine.model.id)   // on-device = $0
+        }
+        // DC-0138: the user's own ComfyUI — also local, also free, and the
+        // picture is whatever their workflow makes from the cloud wording.
+        if request.provider == .comfyUI {
+            let drawn: (picture: Data, model: String)
+            do {
+                drawn = try await Self.comfyImageEngine.generate(request)
+            } catch let error as ComfyError {
+                throw AIClientError.generationFailed(error.localizedDescription)
+            }
+            return ImageGenerationResponse(
+                images: [Self.delivered(drawn.picture, for: request, source: nil)],
+                provider: .comfyUI, model: drawn.model)
         }
         let url = baseURL.appendingPathComponent("generate/image")
         var urlRequest = URLRequest(url: url)

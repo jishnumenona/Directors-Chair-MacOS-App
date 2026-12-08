@@ -23,9 +23,11 @@ extension ProjectSettingsView {
     }
 
     func chosenServiceDetail(for function: AIFunction) -> String {
-        AIProviderSelection.shared.wireId(for: function) == "device"
-            ? "runs on this Mac — free, offline"
-            : "server default model"
+        switch AIProviderSelection.shared.wireId(for: function) {
+        case "device": return "runs on this Mac — free, offline"
+        case "comfyui": return "your own ComfyUI on this Mac — free"
+        default: return "server default model"
+        }
     }
 
     // MARK: - AI Server Section
