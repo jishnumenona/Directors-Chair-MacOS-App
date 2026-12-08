@@ -287,6 +287,80 @@ final class ComfyWorkflowTests: XCTestCase {
         XCTAssertEqual(ComfyImageEngine.legend(for: [""]), "")
     }
 
+    // MARK: New pictures from an editing workflow
+
+    func testAReferenceLatentWorkflowMakesANewPictureFromTextAlone() throws {
+        let workflow = Fixture.workflow(Fixture.edit)
+        XCTAssertTrue(workflow.makesNewPictures)
+        let filled = try workflow.filled(prompt: "a harbour at dawn", seed: 3, width: 1344, height: 768, images: [])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: filled) as? [String: Any])
+        func kinds() -> [String] { object.values.compactMap { ($0 as? [String: Any])?["class_type"] as? String } }
+        XCTAssertFalse(kinds().contains("LoadImage"), "no picture goes in")
+        XCTAssertFalse(kinds().contains("ReferenceLatent"))
+        XCTAssertFalse(kinds().contains("VAEEncode"))
+        XCTAssertFalse(kinds().contains("GetImageSize"))
+        // The guider reads the text conditioning directly.
+        XCTAssertEqual((Fixture.inputs(filled, "19")["positive"] as? [Any])?.first as? String, "11")
+        XCTAssertEqual((Fixture.inputs(filled, "19")["negative"] as? [Any])?.first as? String, "12")
+        XCTAssertEqual(Fixture.inputs(filled, "15")["width"] as? Int, 1344)
+        XCTAssertEqual(Fixture.inputs(filled, "15")["height"] as? Int, 768)
+        XCTAssertEqual(Fixture.inputs(filled, "8")["value"] as? String, "a harbour at dawn")
+        XCTAssertEqual(Fixture.inputs(filled, "9")["value"] as? String, "keep everything else", "the user's style line stays")
+        XCTAssertNotNil(object["22"], "the picture is still saved")
+    }
+
+    func testAMultiReferenceEncoderWorkflowMakesANewPictureFromTextAlone() throws {
+        let workflow = Fixture.workflow(Fixture.multiReference)
+        XCTAssertTrue(workflow.makesNewPictures)
+        let filled = try workflow.filled(prompt: "p", seed: 1, width: 1024, height: 576, images: [])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: filled) as? [String: Any])
+        let encoder = Fixture.inputs(filled, "11")
+        XCTAssertNil(encoder["image1"]); XCTAssertNil(encoder["image2"]); XCTAssertNil(encoder["image3"])
+        XCTAssertEqual(encoder["prompt"] as? String, "p")
+        let start = try XCTUnwrap((Fixture.inputs(filled, "13")["latent_image"] as? [Any])?.first as? String)
+        XCTAssertEqual((object[start] as? [String: Any])?["class_type"] as? String, "EmptySD3LatentImage")
+        XCTAssertEqual(Fixture.inputs(filled, start)["width"] as? Int, 1024)
+        XCTAssertFalse(object.values.contains { ($0 as? [String: Any])?["class_type"] as? String == "LoadImage" })
+    }
+
+    func testAMultiLatentWorkflowGetsAnEmptyPictureOfTheAskedSize() throws {
+        let text = """
+        {"1":{"class_type":"UNETLoader","inputs":{"unet_name":"flux3-image-klein-bf16.safetensors"}},
+         "4":{"class_type":"LoadImage","inputs":{"image":"a.png"}},
+         "8":{"class_type":"CLIPTextEncode","inputs":{"text":"old"}},
+         "9":{"class_type":"ConditioningZeroOut","inputs":{"conditioning":["8",0]}},
+         "10":{"class_type":"ReferenceMultiLatent","inputs":{"resolution":"resize","resolution.megapixels":1.0,"images.image0":["4",0],"positive":["8",0],"negative":["9",0]}},
+         "11":{"class_type":"KSampler","inputs":{"seed":1,"denoise":1.0,"model":["1",0],"positive":["10",0],"negative":["10",1],"latent_image":["10",2]}},
+         "12":{"class_type":"VAEDecode","inputs":{"samples":["11",0]}},
+         "13":{"class_type":"SaveImage","inputs":{"images":["12",0]}}}
+        """
+        let workflow = Fixture.workflow(text)
+        XCTAssertTrue(workflow.makesNewPictures)
+        XCTAssertEqual(workflow.modelPriority, 1)
+        for images in [[String](), ["place.png", "noor.png"]] {
+            let filled = try workflow.filled(prompt: "p", seed: 1, width: 768, height: 1344, images: images, compose: true)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: filled) as? [String: Any])
+            let start = try XCTUnwrap((Fixture.inputs(filled, "11")["latent_image"] as? [Any])?.first as? String)
+            XCTAssertEqual((object[start] as? [String: Any])?["class_type"] as? String, "EmptyLatentImage", "\(images.count) pictures")
+            XCTAssertEqual(Fixture.inputs(filled, start)["height"] as? Int, 1344)
+            XCTAssertEqual(Fixture.inputs(filled, "10")["images.image0"] == nil, images.isEmpty)
+            XCTAssertEqual((Fixture.inputs(filled, "11")["positive"] as? [Any])?.first as? String, "10")
+        }
+    }
+
+    func testAWorkflowThatOnlyTransformsAPictureDoesNotMakeNewOnes() {
+        XCTAssertFalse(Fixture.workflow(Fixture.upscale).makesNewPictures)
+        XCTAssertTrue(Fixture.workflow(Fixture.generate).makesNewPictures)
+        // Edit then refine: the first stage can start from text, the second refines its result.
+        XCTAssertTrue(Fixture.workflow(Fixture.twoStage).makesNewPictures)
+    }
+
+    func testFluxTwoThenFluxThreeComeFirst() {
+        XCTAssertEqual(Fixture.workflow(Fixture.edit).modelPriority, 0)
+        XCTAssertEqual(Fixture.workflow(Fixture.generate).modelPriority, 2)
+        XCTAssertEqual(Fixture.workflow(Fixture.multiReference).modelPriority, 2)
+    }
+
     func testWorkflowsTheAppCannotRunSayWhy() {
         XCTAssertEqual(Fixture.workflow(Fixture.upscale).kind, .enhance)
         let editor = Fixture.workflow("{\"nodes\":[{\"id\":1,\"type\":\"KSampler\"}],\"links\":[]}")
@@ -392,6 +466,12 @@ final class ComfySettingsTests: XCTestCase {
         settings.installFolder = ""
         settings.editWorkflow = "qwen_multiref_api.json"
         XCTAssertEqual(ComfyLibrary.chosen(.edit, in: settings)?.fileName, "qwen_multiref_api.json")
+        // New pictures: every workflow that works from text is offered, FLUX 2 first.
+        XCTAssertEqual(ComfyLibrary.choices(.generate, from: ComfyLibrary.workflows(in: settings)).map(\.fileName),
+                       ["klein_edit_api.json", "zimage_api.json", "qwen_multiref_api.json"])
+        XCTAssertEqual(ComfyLibrary.chosen(.generate, in: settings)?.fileName, "klein_edit_api.json")
+        // The user's own choice wins over the order.
+        settings.generateWorkflow = "zimage_api.json"
         XCTAssertEqual(ComfyLibrary.chosen(.generate, in: settings)?.fileName, "zimage_api.json")
     }
 
@@ -439,10 +519,14 @@ final class ComfyPlanTests: XCTestCase {
         let entries = ComfyLibrary.workflows(in: settings)
         let plan = try ComfyImageEngine.plan(for: ImageGenerationRequest(prompt: "a harbour", provider: .comfyUI),
                                              settings: settings, entries: entries)
-        XCTAssertEqual(plan.entry.fileName, "zimage_api.json")
+        XCTAssertEqual(plan.entry.fileName, "klein_edit_api.json", "FLUX 2 is preferred unless the user chose otherwise")
         XCTAssertEqual(plan.width, 1344)
         XCTAssertEqual(plan.height, 768)
         XCTAssertTrue(plan.pictures.isEmpty)
+        var chosen = settings
+        chosen.generateWorkflow = "zimage_api.json"
+        XCTAssertEqual(try ComfyImageEngine.plan(for: ImageGenerationRequest(prompt: "a harbour", provider: .comfyUI),
+                                                 settings: chosen, entries: entries).entry.fileName, "zimage_api.json")
     }
 
     func testSizesKeepTheShapeInMultiplesOfSixtyFour() {
@@ -473,7 +557,7 @@ final class ComfyPlanTests: XCTestCase {
 
         settings.useReferencePictures = false
         let without = try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
-        XCTAssertEqual(without.entry.fileName, "zimage_api.json")
+        XCTAssertEqual(without.entry.fileName, "klein_edit_api.json")
         XCTAssertTrue(without.pictures.isEmpty)
     }
 
@@ -590,15 +674,17 @@ final class ComfyEngineTests: XCTestCase {
         let sandbox = try ComfySandbox()
         healthyServer()
         let drawn = try await engine(sandbox).generate(ImageGenerationRequest(prompt: "a harbour at dawn", provider: .comfyUI))
-        XCTAssertEqual(drawn.model, "z_image_turbo_bf16")
-        XCTAssertTrue(String(decoding: drawn.picture, as: UTF8.self).contains("zimage_00001_.png"))
-        XCTAssertEqual(ComfyStub.paths(), ["/system_stats", "/prompt", "/history/run-1", "/view", "/free"])
+        XCTAssertEqual(drawn.model, "flux-2-klein-4b")
+        XCTAssertTrue(String(decoding: drawn.picture, as: UTF8.self).contains("klein_00001_.png"))
+        XCTAssertEqual(ComfyStub.paths(), ["/system_stats", "/prompt", "/history/run-1", "/view", "/free"],
+                       "a new picture uploads nothing")
 
         let sent = try XCTUnwrap(ComfyStub.body(of: "/prompt"))
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: sent) as? [String: Any])
         let graph = try XCTUnwrap(body["prompt"] as? [String: Any])
-        let text = ((graph["5"] as? [String: Any])?["inputs"] as? [String: Any])?["text"] as? String
+        let text = ((graph["8"] as? [String: Any])?["inputs"] as? [String: Any])?["value"] as? String
         XCTAssertEqual(text, "a harbour at dawn")
+        XCTAssertNil(graph["4"], "the picture input is gone")
         XCTAssertNotNil(body["client_id"] as? String)
     }
 
@@ -769,6 +855,10 @@ final class ComfyLiveTests: XCTestCase {
         print("DREW with \(drawn.model) in \(Int(Date().timeIntervalSince(started))) s, \(drawn.picture.count) bytes")
         try drawn.picture.write(to: out.appendingPathComponent("comfy-live-draw.png"))
         XCTAssertGreaterThan(drawn.picture.count, 50_000)
+        if environment["DC_COMFY_LIVE_ONLY_DRAW"] != nil {
+            try drawn.picture.write(to: out.appendingPathComponent("comfy-live-draw-\(drawn.model).png"))
+            return
+        }
 
         started = Date()
         let edited = try await engine.generate(ImageGenerationRequest(
@@ -794,6 +884,75 @@ final class ComfyLiveTests: XCTestCase {
         try composed.picture.write(to: out.appendingPathComponent("comfy-live-compose.png"))
         XCTAssertGreaterThan(composed.picture.count, 50_000)
         print("STARTED HERE \(await ComfyServer.shared.startedHere)")
+        await ComfyServer.shared.stop()
+    }
+}
+
+/// Opt-in (DC_COMFY_LIVE): asks the real ComfyUI whether it accepts every
+/// workflow in its from-text form and its several-references form. Each
+/// accepted run is cancelled at once, so this checks the wiring, not the
+/// pictures, in seconds.
+final class ComfyLiveAcceptanceTests: XCTestCase {
+    func testEveryWorkflowIsAcceptedInEachForm() async throws {
+        guard let path = ProcessInfo.processInfo.environment["DC_COMFY_LIVE"] else {
+            throw XCTSkip("Set DC_COMFY_LIVE to a folder holding ComfyUI and its workflows.")
+        }
+        let suite = "comfy-accept-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let found = ComfySettings.locate(from: URL(fileURLWithPath: path))
+        var settings = ComfySettings(defaults: defaults)
+        settings.installFolder = try XCTUnwrap(found.install).path
+        settings.workflowsFolder = try XCTUnwrap(found.workflows).path
+        try await ComfyServer.shared.ensureRunning(settings)
+        let base = try XCTUnwrap(settings.baseURL)
+        let client = ComfyClient(base: base)
+        // A small grey picture stands in for every reference.
+        let pixel = try XCTUnwrap(ImageResampler.resample(
+            Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!,
+            to: ImageTargetSize(width: 256, height: 256)))
+        let name = try await client.upload(pixel, name: "dc-acceptance.png")
+
+        func accepted(_ graph: Data) async -> String {
+            do {
+                let id = try await client.queue(graph)
+                var request = URLRequest(url: base.appendingPathComponent("queue"))
+                request.httpMethod = "POST"
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = try JSONSerialization.data(withJSONObject: ["delete": [id]])
+                _ = try? await URLSession.shared.data(for: request)
+                await client.interrupt()
+                return "accepted"
+            } catch {
+                return "REFUSED: \(error.localizedDescription)"
+            }
+        }
+        var refused = 0
+        for entry in ComfyLibrary.workflows(in: settings) where entry.isUsable {
+            let workflow = entry.workflow
+            var lines: [String] = []
+            if workflow.makesNewPictures {
+                let outcome = await accepted(try workflow.filled(prompt: "a lighthouse", seed: 1, width: 1024, height: 576, images: []))
+                lines.append("from text: \(outcome)")
+                if outcome != "accepted" { refused += 1 }
+            }
+            if workflow.kind == .edit {
+                let pictures = Array(repeating: name, count: workflow.pictureSlots)
+                let edit = await accepted(try workflow.filled(prompt: "make it red", seed: 1, width: nil, height: nil, images: [name]))
+                let compose = await accepted(try workflow.filled(prompt: "a lighthouse", seed: 1, width: 1024, height: 576,
+                                                                 images: pictures, compose: true))
+                lines.append("edit: \(edit)")
+                lines.append("\(pictures.count) references: \(compose)")
+                if edit != "accepted" { refused += 1 }
+                if compose != "accepted" { refused += 1 }
+            }
+            print("ACCEPT \(entry.fileName) [priority \(workflow.modelPriority)] | " + lines.joined(separator: " | "))
+        }
+        await client.interrupt()
+        await client.releaseMemory()
+        print("NEW PICTURE ORDER " + ComfyLibrary.choices(.generate, from: ComfyLibrary.workflows(in: settings)).map(\.fileName).joined(separator: ", "))
+        print("EDIT ORDER " + ComfyLibrary.choices(.edit, from: ComfyLibrary.workflows(in: settings)).map(\.fileName).joined(separator: ", "))
+        XCTAssertEqual(refused, 0)
         await ComfyServer.shared.stop()
     }
 }

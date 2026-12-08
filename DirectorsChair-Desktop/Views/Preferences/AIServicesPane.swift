@@ -210,7 +210,7 @@ struct AIServicesPane: View {
         case .localText: return LocalModelCatalog.options.first { $0.id == health.selectedLocalModelId }?.displayName ?? ""
         case .storyboard: return LocalImageEngine.model.displayName
         case .comfyUI:
-            let count = comfy.generateChoices.count + comfy.editChoices.count
+            let count = comfy.entries.filter(\.isUsable).count
             return count == 0 ? "" : "\(count) workflow\(count == 1 ? "" : "s") ready"
         case .systemVoice: return "macOS"
         }

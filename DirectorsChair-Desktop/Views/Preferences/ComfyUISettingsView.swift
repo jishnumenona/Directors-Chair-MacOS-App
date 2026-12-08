@@ -22,8 +22,9 @@ final class ComfySetupModel: ObservableObject {
     /// True once a usable workflow exists — what the ComfyUI chip is gated on.
     var isConfigured: Bool { entries.contains(where: \.isUsable) }
 
-    var generateChoices: [ComfyWorkflowEntry] { entries.filter { $0.workflow.kind == .generate && $0.isUsable } }
-    var editChoices: [ComfyWorkflowEntry] { entries.filter { $0.workflow.kind == .edit && $0.isUsable } }
+    /// Every workflow that can make a new picture from text, FLUX 2 and FLUX 3 first.
+    var generateChoices: [ComfyWorkflowEntry] { ComfyLibrary.choices(.generate, from: entries) }
+    var editChoices: [ComfyWorkflowEntry] { ComfyLibrary.choices(.edit, from: entries) }
     var unused: [ComfyWorkflowEntry] { entries.filter { !$0.isUsable } }
 
     func chosen(_ kind: ComfyWorkflowKind) -> String {

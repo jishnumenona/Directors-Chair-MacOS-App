@@ -94,7 +94,7 @@ public struct ComfySettings: Equatable, Sendable {
     /// True when at least one usable workflow is set up — what the
     /// "ComfyUI" choice in Settings is gated on.
     public var isConfigured: Bool {
-        ComfyLibrary.workflows(in: self).contains { $0.workflow.kind == .generate || $0.workflow.kind == .edit }
+        ComfyLibrary.workflows(in: self).contains(where: \.isUsable)
     }
 
     // MARK: Finding an installation
@@ -154,7 +154,7 @@ public struct ComfyWorkflowEntry: Identifiable, Sendable, Equatable {
         case .generate: return "New pictures from text · \(workflow.modelName)"
         case .edit:
             let pictures = workflow.pictureSlots == 1 ? "1 picture" : "up to \(workflow.pictureSlots) reference pictures"
-            return "Edits, and new pictures from \(pictures) · \(workflow.modelName)"
+            return "Edits, and new pictures from \(pictures)\(workflow.makesNewPictures ? " or from text alone" : "") · \(workflow.modelName)"
         default: return ""
         }
     }
@@ -199,11 +199,27 @@ public enum ComfyLibrary {
         }
     }
 
-    /// The workflow used for a kind: the chosen file when it still fits,
-    /// otherwise the first usable one.
+    /// The workflows that can serve a kind of request, best first: FLUX 2
+    /// models, then FLUX 3, then the rest; for the same model, the workflow
+    /// made for the job and then the plainer one. New pictures (.generate)
+    /// can come from any workflow that works from text alone, editing
+    /// workflows included.
+    public static func choices(_ kind: ComfyWorkflowKind, from entries: [ComfyWorkflowEntry]) -> [ComfyWorkflowEntry] {
+        let fitting = entries.filter { entry in
+            guard entry.isUsable else { return false }
+            return kind == .generate ? entry.workflow.makesNewPictures : entry.workflow.kind == kind
+        }
+        func rank(_ entry: ComfyWorkflowEntry) -> (Int, Int, Int, String) {
+            (entry.workflow.modelPriority, entry.workflow.kind == kind ? 0 : 1, entry.workflow.nodeCount, entry.fileName)
+        }
+        return fitting.sorted { rank($0) < rank($1) }
+    }
+
+    /// The workflow used for a kind: the user's choice when it still fits,
+    /// otherwise the best by the order above.
     public static func chosen(_ kind: ComfyWorkflowKind, in settings: ComfySettings,
                               from entries: [ComfyWorkflowEntry]? = nil) -> ComfyWorkflowEntry? {
-        let usable = (entries ?? workflows(in: settings)).filter { $0.workflow.kind == kind && $0.isUsable }
+        let usable = choices(kind, from: entries ?? workflows(in: settings))
         let wanted = kind == .generate ? settings.generateWorkflow : settings.editWorkflow
         return usable.first { $0.fileName == wanted } ?? usable.first
     }

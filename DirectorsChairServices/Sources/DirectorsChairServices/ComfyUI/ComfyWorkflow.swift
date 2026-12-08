@@ -53,6 +53,26 @@ public struct ComfyWorkflow: Sendable, Equatable {
     /// built on a known reference mechanism takes more: the app adds the
     /// extra inputs when it fills the workflow in (see `Expansion`).
     public let pictureSlots: Int
+    /// True when the workflow can make a new picture from text alone: a
+    /// text-to-picture workflow, or an editing workflow whose input
+    /// picture the app can leave out (see `withoutPictures`).
+    public let makesNewPictures: Bool
+
+    /// 0 for FLUX 2 models, 1 for FLUX 3, 2 for everything else — the
+    /// order workflows are preferred in when the user has not chosen one
+    /// (owner 2026-12-08: FLUX 2 and FLUX 3 first for local pictures).
+    public var modelPriority: Int {
+        let name = modelName.lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "")
+        if name.contains("flux2") { return 0 }
+        if name.contains("flux3") { return 1 }
+        return 2
+    }
+
+    /// How many nodes the workflow has; the plainer of two workflows for
+    /// the same model is preferred.
+    public var nodeCount: Int {
+        ((try? JSONSerialization.jsonObject(with: json)) as? [String: Any])?.count ?? 0
+    }
 
     /// The main model's file name without its extension, for labels.
     public var modelName: String {
@@ -140,14 +160,21 @@ public struct ComfyWorkflow: Sendable, Equatable {
             kind = images.isEmpty ? .generate : .edit
         }
         let slots = images.count == 1 ? (Self.expansion(in: object, first: images[0])?.capacity ?? 1) : images.count
+        var fromText = kind == .generate
+        if kind == .edit {
+            var trial = object
+            fromText = Self.withoutPictures(&trial, width: 1024, height: 1024)
+        }
         self.init(json: json, kind: kind, problem: problem, promptSlots: prompts, seedSlots: seeds,
-                  sizeNodes: sizes, imageNodes: images, outputNode: output, modelFiles: files, pictureSlots: slots)
+                  sizeNodes: sizes, imageNodes: images, outputNode: output, modelFiles: files, pictureSlots: slots,
+                  makesNewPictures: fromText)
     }
 
     private init(json: Data, kind: ComfyWorkflowKind, problem: String?, promptSlots: [Slot], seedSlots: [Slot],
                  sizeNodes: [String], imageNodes: [String], outputNode: String?, modelFiles: [String],
-                 pictureSlots: Int = 0) {
+                 pictureSlots: Int = 0, makesNewPictures: Bool = false) {
         self.pictureSlots = pictureSlots
+        self.makesNewPictures = makesNewPictures
         self.json = json
         self.kind = kind
         self.problem = problem
@@ -190,6 +217,14 @@ public struct ComfyWorkflow: Sendable, Equatable {
         for slot in seedSlots { update(slot.node) { $0[slot.input] = Int(seed) } }
         if let width, let height {
             for id in sizeNodes { update(id) { $0["width"] = width; $0["height"] = height } }
+        }
+        // A new picture from text through an editing workflow: the input
+        // picture and everything that only served it are taken out.
+        if images.isEmpty, !imageNodes.isEmpty {
+            guard let width, let height, Self.withoutPictures(&object, width: width, height: height) else {
+                throw ComfyError.workflow("This workflow needs a picture to start from.")
+            }
+            return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         }
         if imageNodes.count == 1, images.count > 1, let expansion = Self.expansion(in: object, first: imageNodes[0]) {
             Self.expand(&object, with: expansion, first: imageNodes[0],
@@ -335,12 +370,77 @@ public struct ComfyWorkflow: Sendable, Equatable {
         }
     }
 
+    // MARK: An editing workflow without its picture
+
+    /// The node and output a value links to.
+    private static func linkPair(_ value: Any?) -> (node: String, output: Int)? {
+        guard let node = link(value), let pair = value as? [Any], let output = pair[1] as? NSNumber else { return nil }
+        return (node, output.intValue)
+    }
+
+    /// Rewrites the workflow to make a picture from text alone, at
+    /// `width` × `height`: reference pictures are detached from the
+    /// conditioning, the size stops following the picture, and nodes that
+    /// no longer lead to a saved picture are dropped. False when a picture
+    /// input is still needed afterwards (the workflow is left partly changed).
+    @discardableResult
+    static func withoutPictures(_ object: inout [String: Any], width: Int, height: Int) -> Bool {
+        func set(_ id: String, _ key: String, _ value: Any?) {
+            guard var node = object[id] as? [String: Any], var values = node["inputs"] as? [String: Any] else { return }
+            values[key] = value
+            node["inputs"] = values
+            object[id] = node
+        }
+        let graph = nodes(in: object)
+        let loads = Set(graph.keys.filter { graph[$0]?.type == "LoadImage" })
+        func fromPicture(_ id: String) -> Bool { loads.contains(id) || !ancestors(of: id, in: graph).isDisjoint(with: loads) }
+
+        // ReferenceLatent: whatever read it reads the conditioning it was given.
+        var passThrough: [String: Any] = [:]
+        for (id, node) in graph where node.type == "ReferenceLatent" {
+            if let latent = link(node.inputs["latent"]), fromPicture(latent), let conditioning = node.inputs["conditioning"] {
+                passThrough[id] = conditioning
+            }
+        }
+        func resolved(_ value: Any) -> Any {
+            var value = value
+            var steps = 0
+            while let target = link(value), let next = passThrough[target], steps < 16 { value = next; steps += 1 }
+            return value
+        }
+        for (id, node) in graph {
+            for (key, value) in node.inputs {
+                if let target = link(value), passThrough[target] != nil { set(id, key, resolved(value)) }
+                // Picture inputs of a text encoder (Qwen) or a multi-reference node (FLUX 3) are optional.
+                let name = key.split(separator: ".").last.map(String.init) ?? key
+                if name.hasPrefix("image"), Int(name.dropFirst(5)) != nil, let source = link(value), fromPicture(source) {
+                    set(id, key, nil)
+                }
+            }
+        }
+        setOutputSize(&object, width: width, height: height, pictures: loads)
+
+        // Keep only what still leads to a saved picture.
+        let after = nodes(in: object)
+        let outputs = after.keys.filter { (after[$0]?.type ?? "").hasPrefix("SaveImage") }
+        var keep = Set(outputs)
+        for output in outputs { keep.formUnion(ancestors(of: output, in: after)) }
+        for id in after.keys where !keep.contains(id) { object[id] = nil }
+        return !outputs.isEmpty && !keep.contains { after[$0]?.type == "LoadImage" }
+    }
+
     /// Makes the result `width` × `height` where the workflow took its size
     /// from the first picture: sizes wired to a GetImageSize node become
     /// numbers, and a sampler that started from the encoded picture at full
     /// strength starts from an empty picture of that size.
-    private static func setOutputSize(_ object: inout [String: Any], width: Int, height: Int) {
+    /// A multi-reference node's own empty picture (always square, or the
+    /// first picture's shape) is replaced by one of the asked size too.
+    /// `pictures`: when given, a sampler that started from one of these
+    /// pictures at less than full strength cannot be freed from it and is
+    /// left alone.
+    private static func setOutputSize(_ object: inout [String: Any], width: Int, height: Int, pictures: Set<String>? = nil) {
         var next = (object.keys.compactMap { Int($0) }.max() ?? 0) + 1
+        var multiEmpty: String?
         for id in Array(object.keys) {
             guard var node = object[id] as? [String: Any], var values = node["inputs"] as? [String: Any] else { continue }
             var changed = false
@@ -351,12 +451,23 @@ public struct ComfyWorkflow: Sendable, Equatable {
                 changed = true
             }
             if let start = link(values["latent_image"]), type(object, start) == "VAEEncode",
-               (values["denoise"] as? NSNumber)?.doubleValue == 1 {
+               ((values["denoise"] as? NSNumber)?.doubleValue ?? 1) == 1 {
                 let empty = String(next)
                 next += 1
                 object[empty] = ["class_type": "EmptySD3LatentImage",
                                  "inputs": ["width": width, "height": height, "batch_size": 1]]
                 values["latent_image"] = [empty, 0]
+                changed = true
+            }
+            for (key, value) in values {
+                guard let from = linkPair(value), from.output == 2, type(object, from.node) == "ReferenceMultiLatent" else { continue }
+                if multiEmpty == nil {
+                    multiEmpty = String(next)
+                    next += 1
+                    object[multiEmpty!] = ["class_type": "EmptyLatentImage",
+                                           "inputs": ["width": width, "height": height, "batch_size": 1]]
+                }
+                values[key] = [multiEmpty!, 0]
                 changed = true
             }
             if changed {
