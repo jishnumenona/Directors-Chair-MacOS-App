@@ -112,6 +112,8 @@ public final class EditorWorkspace: ObservableObject {
             session = EditSession(document: EditDocument(name: projectName.isEmpty ? "Edit" : projectName))
         }
         engine = EditEngine(session: session)
+        // Reversed and two-channel copies not used for a month are cleared.
+        Task.detached(priority: .utility) { EditProxyStore.prune() }
         host = EditorToolHost(session: session, engine: engine)
         server = EditorMCPServer(host: host, token: EditorMCPConfiguration.storedToken())
         plugins.reload(into: engine.resources)

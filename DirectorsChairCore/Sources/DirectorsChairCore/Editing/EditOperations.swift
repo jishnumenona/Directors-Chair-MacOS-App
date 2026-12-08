@@ -46,6 +46,9 @@ public enum EditOperations {
         case "clip_slip": return try clipSlip(&doc, args)
         case "clip_slide": return try clipSlide(&doc, args)
         case "clip_set_speed": return try clipSetSpeed(&doc, args)
+        case "clip_speed_ramp": return try clipSpeedRamp(&doc, args)
+        case "clip_reverse": return try clipReverse(&doc, args)
+        case "clip_stabilize_adjust": return try clipStabilizeAdjust(&doc, args)
         case "clip_freeze_frame": return try clipHoldLength(&doc, args)
         // Framing and motion
         case "transform_resize", "transform_position", "transform_rotate", "transform_crop",
@@ -69,6 +72,7 @@ public enum EditOperations {
         case "transition_remove": return try transitionRemove(&doc, args)
         // Sound
         case "audio_set_gain": return try audioSetGain(&doc, args)
+        case "audio_pan": return try audioPan(&doc, args)
         case "audio_fade": return try audioFade(&doc, args)
         case "audio_duck": return try audioDuck(&doc, args)
         default:
@@ -92,7 +96,10 @@ public enum EditOperations {
                 out["sourceOut"] = sec(clip.sourceOut)
             }
         }
-        if clip.speed != 1 { out["speed"] = .number(clip.speed) }
+        if clip.speed != 1 { out["speed"] = .number((clip.speed * 1000).rounded() / 1000) }
+        if clip.isRamped { out["speedRamp"] = true }
+        if clip.isReversed { out["reversed"] = true }
+        if clip.stabilization != nil { out["stabilized"] = true }
         if !clip.enabled { out["enabled"] = false }
         if let link = clip.linkId { out["link"] = .string(link) }
         if !clip.effects.isEmpty { out["effects"] = .array(clip.effects.map { .string($0.type) }) }
@@ -132,6 +139,15 @@ public enum EditOperations {
             out["title"] = value
         }
         if clip.kind == .solid { out["color"] = .string(clip.color) }
+        if clip.isRamped {
+            out["speedRamp"] = .array(clip.speedCurve.map {
+                ["time": sec($0.time), "speed": .number((clip.speed(at: $0.time) * 1000).rounded() / 1000),
+                 "interpolation": .string($0.interpolation.rawValue)]
+            })
+        }
+        if let steady = clip.stabilization {
+            out["stabilization"] = ["strength": .number(steady.strength), "smoothing": .number(steady.smoothing), "zoom": .number(steady.zoom)]
+        }
         if !clip.notes.isEmpty { out["notes"] = .string(clip.notes) }
         if !clip.label.isEmpty { out["label"] = .string(clip.label) }
         out["transitions"] = .array(track.transitions.filter { $0.fromClipId == clip.id || $0.toClipId == clip.id }.map(transitionSummary))
@@ -175,7 +191,8 @@ public enum EditOperations {
             "name": .string(doc.name), "revision": .number(Double(doc.revision)),
             "settings": ["width": .number(Double(doc.settings.width)), "height": .number(Double(doc.settings.height)),
                          "fps": .number((doc.settings.frameRate.fps * 1000).rounded() / 1000),
-                         "backgroundColor": .string(doc.settings.backgroundColor)],
+                         "backgroundColor": .string(doc.settings.backgroundColor),
+                         "dynamicRange": .string(doc.settings.range)],
             "duration": sec(doc.duration), "clipCount": .number(Double(doc.clipCount)),
             "sourceCount": .number(Double(doc.sources.count)),
             "tracks": .array(tracks)
@@ -375,6 +392,12 @@ public enum EditOperations {
             }
         }
         if let color = args.string("backgroundColor") { doc.settings.backgroundColor = color }
+        if let range = args.string("dynamicRange") {
+            guard ["sdr", "hlg", "pq"].contains(range) else {
+                throw EditError.invalid("timeline_set_settings: dynamicRange must be sdr, hlg or pq.")
+            }
+            doc.settings.dynamicRange = range == "sdr" ? nil : range
+        }
         if let name = args.string("name") { doc.name = name }
         if let brief = args.string("brief") { doc.brief = brief }
         return ["ok": true, "settings": state(doc, EditArguments(nil, tool: "timeline_get_state"))["settings"] ?? .null]
@@ -1056,6 +1079,116 @@ public enum EditOperations {
         return .object(out)
     }
 
+    static func clipSpeedRamp(_ doc: inout EditDocument, _ args: EditArguments) throws -> EditValue {
+        let clipId = try args.requireString("clipId")
+        _ = try doc.requireClip(clipId)
+        let raw = args.value("points")?.arrayValue ?? []
+        var points: [(time: Double, speed: Double, interpolation: EditInterpolation)] = []
+        for item in raw {
+            guard let time = item["time"]?.doubleValue, let speed = item["speed"]?.doubleValue else {
+                throw EditError.invalid("clip_speed_ramp: every point needs \"time\" (seconds from the clip's start) and \"speed\" (1 = normal).")
+            }
+            guard speed >= 0.05, speed <= 20 else { throw EditError.invalid("clip_speed_ramp: each speed must be between 0.05 and 20.") }
+            let interpolation = item["interpolation"]?.stringValue.flatMap(EditInterpolation.init(rawValue:)) ?? .easeInOut
+            points.append((max(0, time), speed, interpolation))
+        }
+        guard raw.isEmpty || points.count >= 2 else {
+            throw EditError.invalid("clip_speed_ramp: give at least two points, or an empty list to remove the ramp.")
+        }
+        points.sort { $0.time < $1.time }
+        var out: [String: EditValue] = ["ok": true, "clipId": .string(clipId)]
+        for id in doc.linkedClipIds(clipId) {
+            guard let place = doc.locate(clip: id) else { continue }
+            try doc.requireUnlocked(place.track)
+            var clip = doc.tracks[place.track].clips[place.clip]
+            guard let limit = doc.sourceLimit(for: clip) else {
+                if id == clipId { throw EditError.invalid("clip_speed_ramp: \(clip.name) has no running time to ramp.") }
+                continue
+            }
+            if points.isEmpty {
+                clip.keyframes["speed"] = nil
+            } else {
+                var trial = clip
+                trial.keyframes["speed"] = points.map {
+                    EditKeyframe(time: min(clip.duration, EditClock.ticks(seconds: $0.time)), value: $0.speed, interpolation: $0.interpolation)
+                }
+                // With absolute speeds the average is the mean of the curve.
+                trial.speed = 1
+                let step = EditClock.timescale / 60
+                var area = 0.0, time: EditTicks = 0
+                while time < trial.duration {
+                    let next = min(trial.duration, time + step)
+                    let a = EditCurve.value(of: trial.speedCurve, at: time) ?? 1, b = EditCurve.value(of: trial.speedCurve, at: next) ?? 1
+                    area += (a + b) / 2 * Double(next - time)
+                    time = next
+                }
+                trial.speed = max(0.0001, area / Double(max(1, trial.duration)))
+                if trial.sourceOut > limit {
+                    let have = EditClock.seconds(limit - trial.sourceIn), need = EditClock.seconds(trial.sourceDuration)
+                    throw EditError.invalid(String(format: "clip_speed_ramp: this ramp plays %.2f s of %@ but only %.2f s is left after its in point. Use lower speeds, shorten the clip, or slip it earlier with clip_slip.", need, clip.name, have))
+                }
+                clip = trial
+            }
+            doc.tracks[place.track].clips[place.clip] = clip
+            if id == clipId {
+                out["averageSpeed"] = .number((clip.speed * 1000).rounded() / 1000)
+                out["sourceIn"] = sec(clip.sourceIn); out["sourceOut"] = sec(clip.sourceOut)
+                out["ramped"] = .bool(clip.isRamped)
+            }
+        }
+        return .object(out)
+    }
+
+    static func clipReverse(_ doc: inout EditDocument, _ args: EditArguments) throws -> EditValue {
+        let clipId = try args.requireString("clipId")
+        _ = try doc.requireClip(clipId)
+        var result = false
+        for id in doc.linkedClipIds(clipId) {
+            guard let place = doc.locate(clip: id) else { continue }
+            try doc.requireUnlocked(place.track)
+            var clip = doc.tracks[place.track].clips[place.clip]
+            guard let limit = doc.sourceLimit(for: clip) else {
+                if id == clipId { throw EditError.invalid("clip_reverse: \(clip.name) is not running footage or sound, so there is nothing to play backwards.") }
+                continue
+            }
+            let wanted = args.bool("reversed") ?? !clip.isReversed
+            if wanted != clip.isReversed {
+                // The same stretch of source, read from the other end.
+                clip.sourceIn = max(0, limit - clip.sourceOut)
+                clip.reversed = wanted ? true : nil
+                if clip.isRamped {
+                    clip.keyframes["speed"] = clip.speedCurve.reversed().map {
+                        EditKeyframe(time: clip.duration - $0.time, value: $0.value, interpolation: $0.interpolation, bezier: $0.bezier)
+                    }
+                }
+            }
+            doc.tracks[place.track].clips[place.clip] = clip
+            if id == clipId { result = clip.isReversed }
+        }
+        return ["ok": true, "clipId": .string(clipId), "reversed": .bool(result)]
+    }
+
+    static func clipStabilizeAdjust(_ doc: inout EditDocument, _ args: EditArguments) throws -> EditValue {
+        let place = try doc.requireClip(try args.requireString("clipId"))
+        try doc.requireUnlocked(place.track)
+        var clip = doc.tracks[place.track].clips[place.clip]
+        if args.bool("remove") == true {
+            clip.stabilization = nil
+        } else {
+            // clip_stabilize passes the analysis it has just made.
+            if let analysisId = args.string("analysisId") { clip.stabilization = EditStabilization(analysisId: analysisId) }
+            guard var steady = clip.stabilization else {
+                throw EditError.invalid("clip_stabilize_adjust: \(clip.name) has not been analysed. Call clip_stabilize first.")
+            }
+            if let value = args.double("strength") { steady.strength = min(1, max(0, value)) }
+            if let value = args.double("smoothing") { steady.smoothing = min(5, max(0.1, value)) }
+            if let value = args.double("zoom") { steady.zoom = min(2, max(0, value)) }
+            clip.stabilization = steady
+        }
+        doc.tracks[place.track].clips[place.clip] = clip
+        return ["ok": true, "clipId": .string(clip.id), "stabilized": .bool(clip.stabilization != nil)]
+    }
+
     static func clipHoldLength(_ doc: inout EditDocument, _ args: EditArguments) throws -> EditValue {
         let place = try doc.requireClip(try args.requireString("clipId"))
         try doc.requireUnlocked(place.track)
@@ -1503,6 +1636,15 @@ public enum EditOperations {
         doc.tracks[place.track].clips[place.clip].gainDb = min(24, max(-96, try args.requireDouble("gainDb")))
         if let muted = args.bool("muted") { doc.tracks[place.track].clips[place.clip].muted = muted }
         return ["ok": true, "clipId": .string(doc.tracks[place.track].clips[place.clip].id)]
+    }
+
+    static func audioPan(_ doc: inout EditDocument, _ args: EditArguments) throws -> EditValue {
+        let place = try doc.requireClip(try args.requireString("clipId"))
+        try doc.requireUnlocked(place.track)
+        let pan = min(1, max(-1, try args.requireDouble("pan")))
+        doc.tracks[place.track].clips[place.clip].pan = pan
+        doc.tracks[place.track].clips[place.clip].keyframes["pan"] = nil
+        return ["ok": true, "clipId": .string(doc.tracks[place.track].clips[place.clip].id), "pan": .number(pan)]
     }
 
     static func audioFade(_ doc: inout EditDocument, _ args: EditArguments) throws -> EditValue {

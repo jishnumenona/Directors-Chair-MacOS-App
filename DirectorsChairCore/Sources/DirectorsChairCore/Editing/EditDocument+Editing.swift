@@ -102,12 +102,21 @@ extension EditDocument {
     public mutating func split(track trackIndex: Int, clip clipIndex: Int, at time: EditTicks) -> String? {
         var left = tracks[trackIndex].clips[clipIndex]
         guard time > left.start, time < left.end else { return nil }
+        let ramped = left.isRamped && left.kind == .media
+        let span = left.sourceDuration
+        let consumed = ramped ? left.sourceOffset(at: time - left.start) : 0
         var right = left
         right.id = EditID.make("clip")
         EditDocument.retimeStart(&right, to: time)
         right.fadeIn = 0
         left.duration = time - left.start
         left.fadeOut = 0
+        if ramped {
+            // Each half keeps the stretch of source the ramp had given it.
+            left.speed = max(0.0001, Double(consumed) / Double(max(1, left.duration)))
+            right.sourceIn = left.sourceIn + consumed
+            right.speed = max(0.0001, Double(span - consumed) / Double(max(1, right.duration)))
+        }
         tracks[trackIndex].clips[clipIndex] = left
         tracks[trackIndex].clips.insert(right, at: clipIndex + 1)
         // A transition leaving the old clip now leaves its right half.

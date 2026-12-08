@@ -25,6 +25,8 @@ public struct EditRenderClip: @unchecked Sendable {
     public var preferredTransform: CGAffineTransform
     /// File for still images.
     public var imageURL: URL?
+    /// Steadying for this clip, when it has been analysed.
+    public var steady: EditSteadyPath?
 
     public init(clip: EditClip, trackID: Int32 = 0, preferredTransform: CGAffineTransform = .identity, imageURL: URL? = nil) {
         self.clip = clip
@@ -66,6 +68,7 @@ public final class EditRenderResources: @unchecked Sendable {
     private var images: [URL: CIImage] = [:]
     private var titles: [String: CIImage] = [:]
     private var luts: [String: EditLUT] = [:]
+    private var analyses: [String: EditStabilizationAnalysis] = [:]
     /// Folders searched for a LUT given by name.
     public var lutFolders: [URL] = []
     public var projectFolder: URL?
@@ -116,9 +119,19 @@ public final class EditRenderResources: @unchecked Sendable {
         return lut
     }
 
+    public func stabilization(_ id: String) -> EditStabilizationAnalysis? {
+        lock.lock()
+        if let cached = analyses[id] { lock.unlock(); return cached }
+        lock.unlock()
+        guard let loaded = EditStabilizationAnalysis.load(id: id, projectFolder: projectFolder) else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        analyses[id] = loaded
+        return loaded
+    }
+
     public func forgetCaches() {
         lock.lock(); defer { lock.unlock() }
-        images.removeAll(); titles.removeAll(); luts.removeAll()
+        images.removeAll(); titles.removeAll(); luts.removeAll(); analyses.removeAll()
     }
 }
 
@@ -140,7 +153,10 @@ public enum EditFrameRenderer {
     public static func render(layers: [EditRenderLayer], at time: EditTicks, settings: EditSettings, renderSize: CGSize,
                               resources: EditRenderResources, source: (EditRenderClip) -> CIImage?) -> CIImage {
         let canvas = CGRect(origin: .zero, size: renderSize)
-        var frame = EditColor.image(settings.backgroundColor, extent: canvas)
+        // In an HDR edit, ordinary (SDR) pictures sit at reference white, not peak.
+        let lift = EditHDR.sdrGain(settings)
+        func lifted(_ image: CIImage) -> CIImage { lift == 1 ? image : EditHDR.gain(image, lift) }
+        var frame = lifted(EditColor.image(settings.backgroundColor, extent: canvas))
         let seconds = EditClock.seconds(time)
 
         func effectContext() -> EditEffectContext {
@@ -159,9 +175,10 @@ public enum EditFrameRenderer {
             case .media:
                 if let url = item.imageURL {
                     guard let still = resources.image(at: url) else { return nil }
-                    image = still
+                    image = lifted(still)
                 } else {
-                    guard let frame = source(item) else { return nil }
+                    guard var frame = source(item) else { return nil }
+                    if let steady = item.steady { frame = steady.apply(to: frame, at: local) }
                     image = orient(frame, item.preferredTransform)
                 }
             case .title:
@@ -170,10 +187,10 @@ public enum EditFrameRenderer {
                 live.fontSize = clip.value("title.fontSize", at: local, fallback: title.fontSize)
                 live.tracking = clip.value("title.tracking", at: local, fallback: title.tracking)
                 guard let text = resources.title(live, canvas: renderSize) else { return nil }
-                image = text
+                image = lifted(text)
                 fit = .none
             case .solid:
-                image = EditColor.image(clip.color, extent: canvas)
+                image = lifted(EditColor.image(clip.color, extent: canvas))
                 fit = .stretch
             case .adjustment:
                 return nil

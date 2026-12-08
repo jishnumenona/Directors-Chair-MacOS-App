@@ -90,6 +90,7 @@ public enum EditCatalog {
                         EditParamSpec("height", .integer, "Frame height.", min: 64, max: 8192, unit: "pixels"),
                         EditParamSpec("fps", .number, "Frame rate: 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60.", min: 1, max: 120),
                         EditParamSpec("backgroundColor", .color, "Shown where no clip covers the frame."),
+                        EditParamSpec("dynamicRange", .choice, "sdr = Rec. 709 (default). hlg or pq = Rec. 2020 HDR: the edit is worked and exported in 10-bit HDR.", options: ["sdr", "hlg", "pq"]),
                         EditParamSpec("name", .string, "The edit's name."),
                         EditParamSpec("brief", .string, "What this edit is for, in the user's words.")
                      ], symbol: "gearshape"),
@@ -238,6 +239,27 @@ public enum EditCatalog {
                         EditParamSpec("speed", .number, "Playback rate.", required: true, min: 0.05, max: 20),
                         EditParamSpec("ripple", .boolean, "Later clips follow the new length.", default: true)
                      ], symbol: "speedometer"),
+        EditToolSpec(id: "clip_speed_ramp", category: "Time", title: "Speed ramp",
+                     summary: "Change a clip's speed over time — a ramp into slow motion, a speed-up, a whip. Give points of {time, speed}: time in seconds from the clip's start, speed 1 = normal, 0.25 = quarter speed, 4 = four times. The clip keeps its place and length on the timeline; how much source it plays changes. An empty list removes the ramp. Linked sound follows.",
+                     params: [
+                        .clip(),
+                        EditParamSpec("points", .list, "Two or more {time, speed, interpolation} objects. interpolation: linear, hold, easeIn, easeOut or easeInOut (default).", required: true)
+                     ], symbol: "waveform.path.ecg"),
+        EditToolSpec(id: "clip_reverse", category: "Time", title: "Reverse",
+                     summary: "Play a clip backwards, picture and linked sound. The clip shows the same stretch of source, last frame first. Call again (or reversed false) to play forwards.",
+                     params: [
+                        .clip(),
+                        EditParamSpec("reversed", .boolean, "true = backwards, false = forwards. Omit to switch.")
+                     ], symbol: "backward"),
+        EditToolSpec(id: "clip_stabilize_adjust", category: "Time", title: "Adjust stabilisation",
+                     summary: "Tune or remove the steadying that clip_stabilize added. More smoothing = steadier but more of the edges cropped.",
+                     params: [
+                        .clip(),
+                        EditParamSpec("strength", .number, "0 = untouched, 1 = fully steadied.", min: 0, max: 1),
+                        EditParamSpec("smoothing", .seconds, "How long a stretch of movement is averaged.", min: 0.1, max: 5),
+                        EditParamSpec("zoom", .number, "Zoom that hides the moving edges, e.g. 1.08. 0 = automatic.", min: 0, max: 2),
+                        EditParamSpec("remove", .boolean, "Take the stabilisation off.")
+                     ], symbol: "scope"),
         EditToolSpec(id: "clip_freeze_frame", category: "Time", title: "Hold length",
                      summary: "Set how long a still, title, colour or adjustment clip lasts.",
                      params: [
@@ -462,6 +484,12 @@ public enum EditCatalog {
                         EditParamSpec("gainDb", .number, "Volume.", required: true, min: -96, max: 24, unit: "dB"),
                         EditParamSpec("muted", .boolean, "Silence the clip.")
                      ], symbol: "speaker.wave.2"),
+        EditToolSpec(id: "audio_pan", category: "Sound", title: "Pan",
+                     summary: "Place a clip's sound between the left and right speakers. -1 = left, 0 = centre, 1 = right. To move a sound across the frame over time, keyframe the property \"pan\" with keyframe_set.",
+                     params: [
+                        .clip(),
+                        EditParamSpec("pan", .number, "Position.", required: true, min: -1, max: 1)
+                     ], symbol: "arrow.left.and.right"),
         EditToolSpec(id: "audio_fade", category: "Sound", title: "Fade sound",
                      summary: "Fade a clip's sound in at its start and out at its end.",
                      params: [

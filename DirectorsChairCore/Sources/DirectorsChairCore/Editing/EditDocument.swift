@@ -71,6 +71,8 @@ public struct EditSettings: Codable, Equatable, Sendable {
     public var sampleRate: Int
     /// "#RRGGBB" — what shows where no clip covers the frame.
     public var backgroundColor: String
+    /// "sdr" (Rec. 709, the default), "hlg" or "pq" (Rec. 2020 HDR, 10-bit).
+    public var dynamicRange: String?
 
     public init(width: Int = 1920, height: Int = 1080, frameRate: EditFrameRate = EditFrameRate(numerator: 24),
                 sampleRate: Int = 48_000, backgroundColor: String = "#000000") {
@@ -82,6 +84,8 @@ public struct EditSettings: Codable, Equatable, Sendable {
     }
 
     public var aspect: Double { Double(width) / Double(max(1, height)) }
+    public var range: String { dynamicRange ?? "sdr" }
+    public var isHDR: Bool { range == "hlg" || range == "pq" }
 }
 
 // MARK: - Sources
@@ -241,6 +245,26 @@ public struct EditKeyframe: Codable, Equatable, Sendable {
     }
 }
 
+/// Steadying for one clip. The measured camera path lives in a file beside
+/// the edit (`analysis/<id>.json`); the clip only says how to use it.
+public struct EditStabilization: Codable, Equatable, Sendable {
+    /// Name of the analysis file, without extension.
+    public var analysisId: String
+    /// 0 = untouched, 1 = as steady as the analysis allows.
+    public var strength: Double
+    /// How long a stretch of movement is averaged, in seconds: longer = steadier, more crop.
+    public var smoothing: Double
+    /// Extra zoom that hides the moving edges; 0 = worked out from the path.
+    public var zoom: Double
+
+    public init(analysisId: String, strength: Double = 1, smoothing: Double = 1, zoom: Double = 0) {
+        self.analysisId = analysisId
+        self.strength = strength
+        self.smoothing = smoothing
+        self.zoom = zoom
+    }
+}
+
 public enum EditClipKind: String, Codable, CaseIterable, Sendable {
     case media, title, solid, adjustment
 }
@@ -278,6 +302,11 @@ public struct EditClip: Codable, Equatable, Identifiable, Sendable {
     public var keyframes: [String: [EditKeyframe]]
     public var notes: String
     public var label: String
+    /// Plays its source backwards. `sourceIn` is then measured from the
+    /// source's END (reversed source time), so every trim rule still holds.
+    public var reversed: Bool?
+    /// Which stabilisation analysis steadies this clip, if any.
+    public var stabilization: EditStabilization?
 
     public init(id: String = EditID.make("clip"), kind: EditClipKind = .media, sourceId: String? = nil,
                 name: String = "", start: EditTicks = 0, duration: EditTicks = 0, sourceIn: EditTicks = 0,
@@ -309,6 +338,7 @@ public struct EditClip: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var end: EditTicks { start + duration }
+    public var isReversed: Bool { reversed ?? false }
 
     /// How much source time the clip consumes.
     public var sourceDuration: EditTicks { EditTicks((Double(duration) * speed).rounded()) }

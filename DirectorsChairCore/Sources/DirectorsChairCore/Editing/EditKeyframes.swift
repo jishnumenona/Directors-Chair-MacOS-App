@@ -176,6 +176,69 @@ extension EditClip {
         return resolved
     }
 
+    // MARK: Speed ramps
+
+    /// The shape of a speed ramp: relative rates over the clip's time. The
+    /// clip's `speed` stays the AVERAGE rate, so its source range — and every
+    /// trim rule built on it — is the same with or without a ramp.
+    public var speedCurve: [EditKeyframe] { keyframes["speed"] ?? [] }
+    public var isRamped: Bool { speedCurve.count > 1 }
+
+    /// (clip time, source ticks consumed since the clip's start) at regular
+    /// steps from 0 to the clip's end. Always starts at (0, 0) and ends at
+    /// (duration, sourceDuration).
+    public func speedTable(step: EditTicks) -> [(local: EditTicks, offset: EditTicks)] {
+        let total = sourceDuration
+        guard isRamped, duration > 0, step > 0 else { return [(0, 0), (duration, total)] }
+        let curve = speedCurve
+        func rate(_ time: EditTicks) -> Double { max(0.0001, EditCurve.value(of: curve, at: time) ?? 1) }
+        // Integrate with four trapezoids per step.
+        let fine = max(1, step / 4)
+        var locals: [EditTicks] = [0], areas: [Double] = [0]
+        var time: EditTicks = 0, area = 0.0, previous = rate(0), sinceMark: EditTicks = 0
+        while time < duration {
+            let next = min(duration, time + fine)
+            let current = rate(next)
+            area += (previous + current) / 2 * Double(next - time)
+            sinceMark += next - time
+            previous = current
+            time = next
+            if sinceMark >= step || time == duration {
+                locals.append(time); areas.append(area); sinceMark = 0
+            }
+        }
+        guard area > 0 else { return [(0, 0), (duration, total)] }
+        var table: [(local: EditTicks, offset: EditTicks)] = []
+        for index in locals.indices {
+            var offset = EditTicks((areas[index] / area * Double(total)).rounded())
+            if let last = table.last { offset = max(offset, last.offset) }
+            table.append((locals[index], offset))
+        }
+        table[table.count - 1].offset = total
+        return table
+    }
+
+    /// Source ticks consumed from the clip's start to a moment inside it.
+    public func sourceOffset(at localTime: EditTicks) -> EditTicks {
+        let local = min(max(0, localTime), duration)
+        guard isRamped else { return EditTicks((Double(local) * speed).rounded()) }
+        let table = speedTable(step: EditClock.timescale / 60)
+        guard let upper = table.firstIndex(where: { $0.local >= local }) else { return sourceDuration }
+        if upper == 0 { return 0 }
+        let a = table[upper - 1], b = table[upper]
+        let progress = b.local > a.local ? Double(local - a.local) / Double(b.local - a.local) : 1
+        return a.offset + EditTicks((Double(b.offset - a.offset) * progress).rounded())
+    }
+
+    /// The actual playback rate at a moment (average speed × the ramp's shape).
+    public func speed(at localTime: EditTicks) -> Double {
+        guard isRamped, duration > 0 else { return speed }
+        let window = max(1, EditClock.timescale / 60)
+        let a = max(0, min(localTime, duration - window)), b = min(duration, a + window)
+        guard b > a else { return speed }
+        return max(0.0001, Double(sourceOffset(at: b) - sourceOffset(at: a)) / Double(b - a))
+    }
+
     /// Linear gain 0…n at a moment: clip gain (or its keyframes) × fades.
     public func audioGain(at localTime: EditTicks) -> Double {
         guard !muted else { return 0 }

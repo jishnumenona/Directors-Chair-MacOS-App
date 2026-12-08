@@ -68,7 +68,7 @@ final class ClaudeCodeConnectionTests: XCTestCase {
         setenv("ANTHROPIC_API_KEY", "sk-test", 1)
         defer { unsetenv("ANTHROPIC_API_KEY") }
         let environment = ClaudeCodeLocator.environment(path: "/custom/bin:/usr/bin")
-        XCTAssertNil(environment["ANTHROPIC_API_KEY"], "an API key in the environment would override the user's login")
+        XCTAssertEqual(environment["ANTHROPIC_API_KEY"], "sk-test", "the user's own sign-in method must not be removed")
         XCTAssertNil(environment["CLAUDECODE"])
         XCTAssertEqual(environment["PATH"], "/custom/bin:/usr/bin")
     }

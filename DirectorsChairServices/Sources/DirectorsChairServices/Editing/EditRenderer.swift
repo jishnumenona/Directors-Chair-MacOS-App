@@ -7,6 +7,7 @@
 // through the same compositor as the on-screen preview.
 
 import AVFoundation
+import VideoToolbox
 import CoreImage
 import DirectorsChairCore
 import Foundation
@@ -56,10 +57,22 @@ public enum EditRenderer {
         let last = max(0, CMTimeGetSeconds(compiled.duration) - CMTimeGetSeconds(compiled.videoComposition.frameDuration))
         let time = CMTime(seconds: min(max(0, seconds), last), preferredTimescale: CMTimeScale(EditClock.timescale))
         do {
-            return try await generator.image(at: time).image
+            return viewable(try await generator.image(at: time).image, range: compiled.dynamicRange)
         } catch {
             throw EditRenderError.failed("Could not render the frame at \(seconds) s: \(error.localizedDescription)")
         }
+    }
+
+    /// A frame from an HDR edit as an ordinary sRGB picture (for the app's
+    /// lists and for an agent to look at): HDR reference white becomes
+    /// white, brighter highlights clip.
+    static func viewable(_ image: CGImage, range: String) -> CGImage {
+        guard range != "sdr" else { return image }
+        var source = CIImage(cgImage: image)
+        // The image generator hands HLG back as scene light, where reference white is 26.5 %.
+        if range == "hlg" { source = EditHDR.gain(source, 1 / 0.2646) }
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        return EditFrameRenderer.context.createCGImage(source, from: source.extent, format: .RGBA8, colorSpace: srgb) ?? image
     }
 
     /// Compiles at a preview size and renders one frame.
@@ -130,6 +143,14 @@ public enum EditRenderer {
                               progress: (@Sendable (Double) -> Void)? = nil) async throws -> [String] {
         guard document.duration > 0 else { throw EditRenderError.emptyTimeline }
         let compiled = try await EditCompiler.compile(document, resources: resources, resolve: resolve)
+        // Apple's HEVC preset writes 8 bits; an HDR edit needs 10, so it is written directly.
+        if document.settings.isHDR, preset.id == "hevc" {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: url)
+            try await exportHDR(compiled, document: document, to: url, fileType: preset.fileType, progress: progress)
+            progress?(1)
+            return compiled.warnings
+        }
         guard let session = AVAssetExportSession(asset: compiled.composition, presetName: preset.avPreset) else {
             throw EditRenderError.failed("This Mac cannot export with the \(preset.title) preset.")
         }
@@ -153,6 +174,87 @@ public enum EditRenderer {
         }
         progress?(1)
         return compiled.warnings
+    }
+
+    /// HEVC Main 10 with the edit's HDR colour, read frame by frame from the
+    /// same compositor and audio mix as every other render.
+    private static func exportHDR(_ compiled: EditCompiled, document: EditDocument, to url: URL, fileType: AVFileType,
+                                  progress: (@Sendable (Double) -> Void)?) async throws {
+        let reader = try AVAssetReader(asset: compiled.composition)
+        let end = CMTime(ticks: document.duration)
+        reader.timeRange = CMTimeRange(start: .zero, duration: end)
+        let videoTracks = try await compiled.composition.loadTracks(withMediaType: .video)
+        let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+        ])
+        videoOutput.videoComposition = compiled.videoComposition
+        videoOutput.alwaysCopiesSampleData = false
+        reader.add(videoOutput)
+        let audioTracks = try await compiled.composition.loadTracks(withMediaType: .audio)
+        var audioOutput: AVAssetReaderAudioMixOutput?
+        if !audioTracks.isEmpty {
+            let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false,
+                AVLinearPCMIsBigEndianKey: false
+            ])
+            output.audioMix = compiled.audioMix
+            reader.add(output)
+            audioOutput = output
+        }
+        let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
+        let pixels = compiled.renderSize.width * compiled.renderSize.height
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: Int(compiled.renderSize.width), AVVideoHeightKey: Int(compiled.renderSize.height),
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
+                AVVideoTransferFunctionKey: document.settings.range == "pq" ? AVVideoTransferFunction_SMPTE_ST_2084_PQ : AVVideoTransferFunction_ITU_R_2100_HLG,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020
+            ],
+            AVVideoCompressionPropertiesKey: [
+                AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
+                AVVideoAverageBitRateKey: max(2_000_000, Int(pixels * 12))
+            ]
+        ])
+        videoInput.expectsMediaDataInRealTime = false
+        writer.add(videoInput)
+        var audioInput: AVAssetWriterInput?
+        if audioOutput != nil {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000
+            ])
+            input.expectsMediaDataInRealTime = false
+            writer.add(input)
+            audioInput = input
+        }
+        guard reader.startReading() else {
+            throw EditRenderError.failed("The export could not read the edit: \(reader.error?.localizedDescription ?? "unknown reason").")
+        }
+        guard writer.startWriting() else {
+            throw EditRenderError.failed("The export could not start: \(writer.error?.localizedDescription ?? "unknown reason").")
+        }
+        writer.startSession(atSourceTime: .zero)
+        let total = max(0.001, CMTimeGetSeconds(end))
+        while let sample = videoOutput.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            while !videoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            guard videoInput.append(sample) else { break }
+            progress?(min(0.95, CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample)) / total))
+        }
+        videoInput.markAsFinished()
+        if let audioOutput, let audioInput {
+            while let sample = audioOutput.copyNextSampleBuffer() {
+                while !audioInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+                guard audioInput.append(sample) else { break }
+            }
+            audioInput.markAsFinished()
+        }
+        await writer.finishWriting()
+        guard writer.status == .completed, reader.status != .failed else {
+            let reason = writer.error?.localizedDescription ?? reader.error?.localizedDescription ?? "unknown reason"
+            throw EditRenderError.failed("The export failed: \(reason).")
+        }
     }
 
     // MARK: Loudness

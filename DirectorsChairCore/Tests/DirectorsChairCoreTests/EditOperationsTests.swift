@@ -453,4 +453,129 @@ final class EditOperationsTests: XCTestCase {
         XCTAssertEqual(reopened.document, session.document)
         XCTAssertEqual(reopened.url(for: reopened.document.sources[0])?.path, folder.appendingPathComponent("assets/a.mov").path)
     }
+    // MARK: Speed ramps, reverse, pan, HDR setting
+
+    func testSpeedRampKeepsTheClipInPlaceAndRedistributesItsSource() throws {
+        let session = makeSession()
+        try insert(session, "a", ["sourceIn": 0, "duration": 4])
+        let id = video(session)[0].id
+        // Normal for a second, then down to quarter speed.
+        let result = try session.perform("clip_speed_ramp", ["clipId": .string(id), "points": [
+            ["time": 0, "speed": 1, "interpolation": "linear"], ["time": 1, "speed": 1, "interpolation": "linear"],
+            ["time": 2, "speed": 0.25, "interpolation": "linear"], ["time": 4, "speed": 0.25]
+        ]])
+        let clip = video(session)[0]
+        XCTAssertEqual(clip.start, 0)
+        XCTAssertEqual(clip.duration, ticks(4))
+        XCTAssertTrue(clip.isRamped)
+        // 1 s at 1x + 1 s from 1x to 0.25x (0.625) + 2 s at 0.25x (0.5) = 2.125 s of source.
+        XCTAssertEqual(EditClock.seconds(clip.sourceDuration), 2.125, accuracy: 0.01)
+        XCTAssertEqual(result["averageSpeed"]?.doubleValue ?? 0, 2.125 / 4, accuracy: 0.005)
+        XCTAssertEqual(EditClock.seconds(clip.sourceOffset(at: ticks(1))), 1.0, accuracy: 0.01)
+        XCTAssertEqual(EditClock.seconds(clip.sourceOffset(at: ticks(2))), 1.625, accuracy: 0.01)
+        XCTAssertEqual(clip.speed(at: ticks(0.5)), 1, accuracy: 0.02)
+        XCTAssertEqual(clip.speed(at: ticks(3)), 0.25, accuracy: 0.02)
+        // The linked sound follows.
+        XCTAssertTrue(session.document.audioTracks[0].clips[0].isRamped)
+        // The table is monotonic and ends exactly on the source range.
+        let table = clip.speedTable(step: ticks(0.1))
+        XCTAssertEqual(table.first?.offset, 0)
+        XCTAssertEqual(table.last?.local, clip.duration)
+        XCTAssertEqual(table.last?.offset, clip.sourceDuration)
+        XCTAssertTrue(zip(table, table.dropFirst()).allSatisfy { $0.offset <= $1.offset && $0.local < $1.local })
+    }
+
+    func testSplittingARampedClipDoesNotJump() throws {
+        let session = makeSession()
+        try insert(session, "a", ["sourceIn": 0, "duration": 4])
+        let id = video(session)[0].id
+        try session.perform("clip_speed_ramp", ["clipId": .string(id), "points": [
+            ["time": 0, "speed": 2, "interpolation": "linear"], ["time": 4, "speed": 0.5]
+        ]])
+        let whole = video(session)[0]
+        let at = whole.sourceOffset(at: ticks(1.5))
+        let later = whole.sourceOffset(at: ticks(3))
+        try session.perform("clip_split", ["clipId": .string(id), "at": 1.5])
+        let left = video(session)[0], right = video(session)[1]
+        XCTAssertEqual(left.sourceOut, right.sourceIn)
+        XCTAssertEqual(right.sourceIn - whole.sourceIn, at)
+        XCTAssertEqual(right.sourceOut, whole.sourceOut)
+        // A moment inside the right half still shows the same source frame.
+        let drift = abs((right.sourceIn + right.sourceOffset(at: ticks(1.5))) - (whole.sourceIn + later))
+        XCTAssertLessThan(EditClock.seconds(drift), 0.02)
+    }
+
+    func testSpeedRampIsRefusedWhenTheSourceRunsOut() throws {
+        let session = makeSession()
+        try insert(session, "a", ["sourceIn": 6, "duration": 4])
+        let id = video(session)[0].id
+        XCTAssertThrowsError(try session.perform("clip_speed_ramp", ["clipId": .string(id), "points": [
+            ["time": 0, "speed": 1], ["time": 4, "speed": 4]
+        ]])) { error in
+            XCTAssertTrue((error as? EditError)?.message.contains("only 4.00 s is left") ?? false, "\(error)")
+        }
+        XCTAssertFalse(video(session)[0].isRamped)
+        // An empty list removes a ramp.
+        try session.perform("clip_speed_ramp", ["clipId": .string(id), "points": [["time": 0, "speed": 1], ["time": 4, "speed": 0.5]]])
+        try session.perform("clip_speed_ramp", ["clipId": .string(id), "points": []])
+        XCTAssertFalse(video(session)[0].isRamped)
+    }
+
+    func testReverseShowsTheSameStretchFromTheOtherEnd() throws {
+        let session = makeSession()
+        try insert(session, "a", ["sourceIn": 2, "sourceOut": 5])
+        let id = video(session)[0].id
+        let result = try session.perform("clip_reverse", ["clipId": .string(id)])
+        XCTAssertEqual(result["reversed"]?.boolValue, true)
+        var clip = video(session)[0]
+        XCTAssertTrue(clip.isReversed)
+        // Source is 10 s: [2, 5] forwards is [5, 8] counted from the end.
+        XCTAssertEqual(clip.sourceIn, ticks(5))
+        XCTAssertEqual(clip.sourceOut, ticks(8))
+        XCTAssertTrue(session.document.audioTracks[0].clips[0].isReversed)
+        // Handles follow the reversed reading: 5 s before, 2 s after.
+        let detail = try session.perform("clip_get", ["clipId": .string(id)])
+        XCTAssertEqual(detail["handles"]?["tail"]?.doubleValue, 2)
+        XCTAssertEqual(detail["reversed"]?.boolValue, true)
+        try session.perform("clip_reverse", ["clipId": .string(id)])
+        clip = video(session)[0]
+        XCTAssertFalse(clip.isReversed)
+        XCTAssertEqual(clip.sourceIn, ticks(2))
+        XCTAssertThrowsError(try { () throws -> Void in
+            try self.insert(session, "s", ["duration": 2])
+            try session.perform("clip_reverse", ["clipId": .string(self.video(session)[1].id)])
+        }())
+    }
+
+    func testPanIsSetClampedAndKeyframable() throws {
+        let session = makeSession()
+        try insert(session, "a", ["duration": 4])
+        let sound = session.document.audioTracks[0].clips[0].id
+        try session.perform("audio_pan", ["clipId": .string(sound), "pan": -3])
+        XCTAssertEqual(session.document.clip(sound)?.pan, -1)
+        try session.perform("keyframe_set", ["clipId": .string(sound), "property": "pan", "time": 0, "value": -1])
+        try session.perform("keyframe_set", ["clipId": .string(sound), "property": "pan", "time": 4, "value": 1])
+        XCTAssertEqual(session.document.clip(sound)?.value("pan", at: ticks(2)) ?? 9, 0, accuracy: 0.001)
+    }
+
+    func testDynamicRangeSettingAndOldDocumentsStillOpen() throws {
+        let session = makeSession()
+        XCTAssertFalse(session.document.settings.isHDR)
+        let result = try session.perform("timeline_set_settings", ["dynamicRange": "hlg"])
+        XCTAssertEqual(result["settings"]?["dynamicRange"]?.stringValue, "hlg")
+        XCTAssertTrue(session.document.settings.isHDR)
+        XCTAssertThrowsError(try session.perform("timeline_set_settings", ["dynamicRange": "dolby"]))
+        // A document written before these fields existed decodes with the defaults.
+        try insert(session, "a", ["duration": 2])
+        var value = try EditValue.parse(JSONEncoder().encode(session.document))
+        if case .object(var root) = value, case .object(var settings)? = root["settings"] {
+            settings["dynamicRange"] = nil
+            root["settings"] = .object(settings)
+            value = .object(root)
+        }
+        let old = try JSONDecoder().decode(EditDocument.self, from: value.data())
+        XCTAssertEqual(old.settings.range, "sdr")
+        XCTAssertFalse(old.allClips[0].isReversed)
+        XCTAssertNil(old.allClips[0].stabilization)
+    }
 }

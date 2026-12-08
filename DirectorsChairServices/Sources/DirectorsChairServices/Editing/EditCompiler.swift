@@ -21,6 +21,8 @@ public struct EditCompiled: @unchecked Sendable {
     public let warnings: [String]
     /// Changes when clips, sources or timing change — not when only looks do.
     public let structure: String
+    /// "sdr", "hlg" or "pq".
+    public var dynamicRange: String = "sdr"
 }
 
 public enum EditCompileError: Error, LocalizedError {
@@ -45,11 +47,14 @@ public extension CMTime {
 public enum EditCompiler {
     /// A signature of everything that decides the composition's structure.
     public static func structure(of document: EditDocument) -> String {
-        var parts: [String] = ["\(document.settings.frameRate.numerator)/\(document.settings.frameRate.denominator)"]
+        var parts: [String] = ["\(document.settings.frameRate.numerator)/\(document.settings.frameRate.denominator)", document.settings.range]
         for track in document.tracks {
             parts.append("T\(track.id):\(track.kind.rawValue):\(track.enabled):\(track.muted):\(track.solo)")
             for clip in track.clips {
-                parts.append("\(clip.id):\(clip.kind.rawValue):\(clip.sourceId ?? "-"):\(clip.start):\(clip.duration):\(clip.sourceIn):\(clip.speed):\(clip.enabled)")
+                parts.append("\(clip.id):\(clip.kind.rawValue):\(clip.sourceId ?? "-"):\(clip.start):\(clip.duration):\(clip.sourceIn):\(clip.speed):\(clip.enabled):\(clip.isReversed):\(clip.pan)")
+                if let ramp = clip.keyframes["speed"], !ramp.isEmpty { parts.append(ramp.map { "\($0.time)=\($0.value)\($0.interpolation.rawValue)" }.joined(separator: ",")) }
+                if let pan = clip.keyframes["pan"], !pan.isEmpty { parts.append("P" + pan.map { "\($0.time)=\($0.value)" }.joined(separator: ",")) }
+                if let steady = clip.stabilization { parts.append("Z\(steady.analysisId):\(steady.strength):\(steady.smoothing):\(steady.zoom)") }
             }
             for transition in track.transitions {
                 parts.append("X\(transition.id):\(transition.fromClipId ?? "-"):\(transition.toClipId ?? "-"):\(transition.duration)")
@@ -106,29 +111,65 @@ public enum EditCompiler {
         struct Placement { var trackID: Int32; var transform: CGAffineTransform }
         var placements: [String: Placement] = [:]
         var imageURLs: [String: URL] = [:]
+        var steadies: [String: EditSteadyPath] = [:]
 
-        /// Inserts [sourceIn − head, sourceOut + tail] of a clip at [start − head, end + tail].
-        func insert(_ clip: EditClip, track: EditTrack, source assetTrack: AVAssetTrack, into target: AVMutableCompositionTrack,
-                    sourceDuration: EditTicks) throws {
+        /// Where a clip's frames or samples are read from. `offset` turns the
+        /// clip's source time into the file's time; `lower…upper` is the
+        /// stretch of source time the file can supply.
+        struct Feed { var track: AVAssetTrack?; var offset: EditTicks; var lower: EditTicks; var upper: EditTicks }
+
+        /// The stretch of source time a clip reads, transitions included.
+        func reach(of clip: EditClip, on track: EditTrack, limit: EditTicks) -> (start: EditTicks, end: EditTicks) {
             let ext = extensions(for: clip, on: track)
-            let speed = max(0.0001, clip.speed)
-            var sourceStart = clip.sourceIn - EditTicks(Double(ext.head) * speed)
-            var sourceEnd = clip.sourceOut + EditTicks(Double(ext.tail) * speed)
-            var timelineStart = clip.start - ext.head
-            var timelineEnd = clip.end + ext.tail
-            // Never read outside the source; give the shortfall back to the timeline side.
-            if sourceStart < 0 { timelineStart += EditTicks(Double(-sourceStart) / speed); sourceStart = 0 }
-            if sourceDuration > 0, sourceEnd > sourceDuration {
-                timelineEnd -= EditTicks(Double(sourceEnd - sourceDuration) / speed); sourceEnd = sourceDuration
+            let start = clip.sourceIn - EditTicks(Double(ext.head) * clip.speed(at: 0))
+            let end = clip.sourceOut + EditTicks(Double(ext.tail) * clip.speed(at: clip.duration))
+            return (max(0, start), limit > 0 ? min(limit, end) : end)
+        }
+
+        /// Places a clip on a composition track: one piece at constant speed,
+        /// many short pieces when its speed ramps, plus the extra media a
+        /// transition needs before and after.
+        func insert(_ clip: EditClip, track: EditTrack, feed: Feed, into target: AVMutableCompositionTrack) throws {
+            let ext = extensions(for: clip, on: track)
+            var pieces: [(t0: EditTicks, t1: EditTicks, s0: EditTicks, s1: EditTicks)] = []
+            if ext.head > 0 {
+                pieces.append((clip.start - ext.head, clip.start,
+                               clip.sourceIn - EditTicks(Double(ext.head) * clip.speed(at: 0)), clip.sourceIn))
             }
-            guard sourceEnd > sourceStart, timelineEnd > timelineStart else { return }
-            let sourceRange = CMTimeRange(start: CMTime(ticks: sourceStart), duration: CMTime(ticks: sourceEnd - sourceStart))
-            let at = CMTime(ticks: timelineStart)
-            try target.insertTimeRange(sourceRange, of: assetTrack, at: at)
-            let wanted = CMTime(ticks: timelineEnd - timelineStart)
-            if wanted != sourceRange.duration {
-                target.scaleTimeRange(CMTimeRange(start: at, duration: sourceRange.duration), toDuration: wanted)
+            let table = clip.speedTable(step: frame * 2)
+            for index in table.indices.dropLast() {
+                pieces.append((clip.start + table[index].local, clip.start + table[index + 1].local,
+                               clip.sourceIn + table[index].offset, clip.sourceIn + table[index + 1].offset))
             }
+            if ext.tail > 0 {
+                pieces.append((clip.end, clip.end + ext.tail, clip.sourceOut,
+                               clip.sourceOut + EditTicks(Double(ext.tail) * clip.speed(at: clip.duration))))
+            }
+            guard let feedTrack = feed.track else { return }
+            for var piece in pieces {
+                // Never read outside what the file has; give the shortfall back to the timeline side.
+                let speed = max(0.0001, Double(piece.s1 - piece.s0) / Double(max(1, piece.t1 - piece.t0)))
+                if piece.s0 < feed.lower { piece.t0 += EditTicks(Double(feed.lower - piece.s0) / speed); piece.s0 = feed.lower }
+                if feed.upper > 0, piece.s1 > feed.upper { piece.t1 -= EditTicks(Double(piece.s1 - feed.upper) / speed); piece.s1 = feed.upper }
+                guard piece.s1 > piece.s0, piece.t1 > piece.t0 else { continue }
+                let sourceRange = CMTimeRange(start: CMTime(ticks: piece.s0 + feed.offset), duration: CMTime(ticks: piece.s1 - piece.s0))
+                let at = CMTime(ticks: piece.t0)
+                try target.insertTimeRange(sourceRange, of: feedTrack, at: at)
+                let wanted = CMTime(ticks: piece.t1 - piece.t0)
+                if wanted != sourceRange.duration {
+                    target.scaleTimeRange(CMTimeRange(start: at, duration: sourceRange.duration), toDuration: wanted)
+                }
+            }
+        }
+
+        /// A reversed clip reads a reversed copy of the stretch it uses.
+        /// Source time here counts from the file's end, so the copy's time
+        /// is that minus where the copy begins.
+        func reversedStretch(_ clip: EditClip, on track: EditTrack, source: EditSource) -> (realStart: EditTicks, realEnd: EditTicks, feedOffset: EditTicks, lower: EditTicks, upper: EditTicks) {
+            let needed = reach(of: clip, on: track, limit: source.duration)
+            let padded = EditProxyStore.padded(source.duration - needed.end, source.duration - needed.start, limit: source.duration)
+            let lower = source.duration - padded.end
+            return (padded.start, padded.end, -lower, lower, source.duration - padded.start)
         }
 
         let videoTracks = document.videoTracks.filter(\.enabled)
@@ -146,9 +187,22 @@ public enum EditCompiler {
                 guard source.kind == .video, let media = asset(for: source) else {
                     warnings.append("Missing file for \(source.name)."); continue
                 }
-                guard let assetTrack = try? await media.loadTracks(withMediaType: .video).first else {
+                var feedAsset = media
+                var feed = Feed(track: nil, offset: 0, lower: 0, upper: source.duration)
+                if clip.isReversed, source.duration > 0 {
+                    let stretch = reversedStretch(clip, on: track, source: source)
+                    do {
+                        let copy = try await EditProxyStore.reversedVideo(of: media.url, start: stretch.realStart, end: stretch.realEnd)
+                        feedAsset = AVURLAsset(url: copy, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+                        feed.offset = stretch.feedOffset; feed.lower = stretch.lower; feed.upper = stretch.upper
+                    } catch {
+                        warnings.append("Could not reverse \(clip.name): \(error.localizedDescription)"); continue
+                    }
+                }
+                guard let assetTrack = try? await feedAsset.loadTracks(withMediaType: .video).first else {
                     warnings.append("\(source.name) has no readable picture."); continue
                 }
+                feed.track = assetTrack
                 while pair.count < 2 {
                     guard let created = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { break }
                     pair.append(created)
@@ -156,9 +210,14 @@ public enum EditCompiler {
                 guard pair.count == 2 else { continue }
                 let target = pair[index % 2]
                 do {
-                    try insert(clip, track: track, source: assetTrack, into: target, sourceDuration: source.duration)
+                    try insert(clip, track: track, feed: feed, into: target)
                     let transform = (try? await assetTrack.load(.preferredTransform)) ?? .identity
                     placements[clip.id] = Placement(trackID: target.trackID, transform: transform)
+                    if let steady = clip.stabilization, let analysis = resources.stabilization(steady.analysisId) {
+                        steadies[clip.id] = EditSteadyPath(analysis: analysis, settings: steady, clip: clip, sourceDuration: source.duration)
+                    } else if clip.stabilization != nil {
+                        warnings.append("The stabilisation analysis for \(clip.name) is missing; run clip_stabilize again.")
+                    }
                 } catch {
                     warnings.append("Could not place \(clip.name): \(error.localizedDescription)")
                 }
@@ -171,18 +230,38 @@ public enum EditCompiler {
         for track in document.audioTracks where track.enabled && !track.muted && (!soloing || track.solo) {
             var pair: [AVMutableCompositionTrack] = []
             var envelopes: [[(EditTicks, Float)]] = [[], []]
+            var pans: [[(EditTicks, Float)]] = [[], []]
             let trackGain = track.gainDb <= -96 ? 0 : pow(10, track.gainDb / 20)
+            // Pan needs two channels all the way along the track.
+            let panned = track.clips.contains { $0.enabled && $0.kind == .media && EditAudioPan.isPanned($0) }
             for (index, clip) in track.clips.enumerated() where clip.enabled && clip.kind == .media {
                 guard let source = document.source(clip.sourceId), source.hasAudio, let media = asset(for: source) else { continue }
-                guard let assetTrack = try? await media.loadTracks(withMediaType: .audio).first else { continue }
+                var feedAsset = media
+                var feed = Feed(track: nil, offset: 0, lower: 0, upper: source.duration)
+                do {
+                    if clip.isReversed, source.duration > 0 {
+                        let stretch = reversedStretch(clip, on: track, source: source)
+                        let copy = try await EditProxyStore.stereoAudio(of: media.url, start: stretch.realStart, end: stretch.realEnd, reversed: true)
+                        feedAsset = AVURLAsset(url: copy, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+                        feed.offset = stretch.feedOffset; feed.lower = stretch.lower; feed.upper = stretch.upper
+                    } else if panned, source.audioChannels != 2 {
+                        let copy = try await EditProxyStore.stereoAudio(of: media.url)
+                        feedAsset = AVURLAsset(url: copy, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+                    }
+                } catch {
+                    warnings.append("Could not prepare the sound of \(clip.name): \(error.localizedDescription)"); continue
+                }
+                guard let assetTrack = try? await feedAsset.loadTracks(withMediaType: .audio).first else { continue }
+                feed.track = assetTrack
                 while pair.count < 2 {
                     guard let created = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { break }
                     pair.append(created)
                 }
                 guard pair.count == 2 else { continue }
                 do {
-                    try insert(clip, track: track, source: assetTrack, into: pair[index % 2], sourceDuration: source.duration)
+                    try insert(clip, track: track, feed: feed, into: pair[index % 2])
                     envelopes[index % 2] += envelope(for: clip, on: track, trackGain: trackGain, frame: frame)
+                    if panned { pans[index % 2] += EditAudioPan.envelope(for: clip, frame: frame) }
                 } catch {
                     warnings.append("Could not place the sound of \(clip.name): \(error.localizedDescription)")
                 }
@@ -197,6 +276,13 @@ public enum EditCompiler {
                     parameters.setVolumeRamp(fromStartVolume: a.1, toEndVolume: b.1,
                                              timeRange: CMTimeRange(start: CMTime(ticks: a.0), end: CMTime(ticks: b.0)))
                 }
+                if pans[slot].contains(where: { $0.1 != 0 }) {
+                    if let tap = EditAudioPan.tap(for: EditPanEnvelope(points: pans[slot])) {
+                        parameters.audioTapProcessor = tap
+                    } else {
+                        warnings.append("Pan could not be applied on track \(track.name).")
+                    }
+                }
                 mixInputs.append(parameters)
             }
         }
@@ -208,8 +294,10 @@ public enum EditCompiler {
 
         // ---- Instructions: one per stretch where the layer stack is constant --
         func renderClip(_ clip: EditClip) -> EditRenderClip {
-            EditRenderClip(clip: clip, trackID: placements[clip.id]?.trackID ?? 0,
-                           preferredTransform: placements[clip.id]?.transform ?? .identity, imageURL: imageURLs[clip.id])
+            var item = EditRenderClip(clip: clip, trackID: placements[clip.id]?.trackID ?? 0,
+                                      preferredTransform: placements[clip.id]?.transform ?? .identity, imageURL: imageURLs[clip.id])
+            item.steady = steadies[clip.id]
+            return item
         }
         let total = max(timelineEnd, composition.duration.editTicks)
         var cuts: Set<EditTicks> = [0, total]
@@ -256,17 +344,24 @@ public enum EditCompiler {
         }
 
         let videoComposition = AVMutableVideoComposition()
-        videoComposition.customVideoCompositorClass = EditVideoCompositor.self
+        videoComposition.customVideoCompositorClass = document.settings.isHDR ? EditHDRVideoCompositor.self : EditVideoCompositor.self
         videoComposition.renderSize = size
         videoComposition.frameDuration = CMTime(value: CMTimeValue(rate.denominator), timescale: CMTimeScale(rate.numerator))
         videoComposition.instructions = instructions
-        videoComposition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
-        videoComposition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
-        videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+        if document.settings.isHDR {
+            videoComposition.colorPrimaries = AVVideoColorPrimaries_ITU_R_2020
+            videoComposition.colorTransferFunction = document.settings.range == "pq"
+                ? AVVideoTransferFunction_SMPTE_ST_2084_PQ : AVVideoTransferFunction_ITU_R_2100_HLG
+            videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_2020
+        } else {
+            videoComposition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+            videoComposition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+            videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+        }
 
         return EditCompiled(composition: composition, videoComposition: videoComposition, audioMix: audioMix,
                             duration: composition.duration, renderSize: size, warnings: warnings,
-                            structure: structure(of: document))
+                            structure: structure(of: document), dynamicRange: document.settings.range)
     }
 
     /// Volume over time for one audio clip, as (timeline time, linear gain)

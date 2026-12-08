@@ -100,12 +100,15 @@ public enum ClaudeCodeLocator {
     }
 
     /// The environment a Claude Code child runs in: the login shell's PATH,
-    /// and no API-key variables, so the user's own login is what is used.
+    /// and the user's own sign-in settings left exactly as they are. Anthropic's
+    /// terms say a product that runs Claude Code may not remove or restrict any
+    /// of its sign-in methods, so an API key the user has set stays set. Only
+    /// the markers of a parent Claude Code session are cleared, so this child
+    /// starts as a session of its own.
     public static func environment(path: String) -> [String: String] {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = path
-        for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
-                    "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"] {
+        for key in ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"] {
             environment[key] = nil
         }
         return environment

@@ -99,11 +99,19 @@ public final class EditorToolHost {
                         EditParamSpec("name", .string, "A name for the source. Default: the file's name."),
                         EditParamSpec("copy", .boolean, "Copy into the project.", default: true)
                      ], symbol: "square.and.arrow.down"),
+        EditToolSpec(id: "clip_stabilize", category: "Time", title: "Stabilise",
+                     summary: "Steady a shaky shot. Reads the clip's frames once to measure the camera's path, then removes the shake and keeps the intended move, zooming in slightly to hide the edges. Takes a few seconds per ten seconds of footage. Look at the result with render_contact_sheet; tune with clip_stabilize_adjust.",
+                     params: [
+                        .clip(),
+                        EditParamSpec("strength", .number, "0 = untouched, 1 = fully steadied.", default: 1, min: 0, max: 1),
+                        EditParamSpec("smoothing", .seconds, "How long a stretch of movement is averaged. 1 keeps pans and removes shake; 3 or more makes a near-locked shot.", default: 1, min: 0.1, max: 5),
+                        EditParamSpec("zoom", .number, "Zoom that hides the moving edges, e.g. 1.08. 0 = automatic.", default: 0, min: 0, max: 2)
+                     ], symbol: "scope"),
         EditToolSpec(id: "audio_measure_loudness", category: "Sound", title: "Measure loudness",
                      summary: "Measure the finished mix the way delivery specs do: integrated loudness in LUFS (ITU-R BS.1770) and peak level. Web video usually targets about −14 LUFS, broadcast −23 (EBU) or −24 (ATSC); peaks should stay below −1 dBFS.",
                      symbol: "waveform.badge.magnifyingglass", readOnly: true),
         EditToolSpec(id: "export_movie", category: "Deliver", title: "Export the movie",
-                     summary: "Render the whole timeline to a movie file. Presets: h264 (MP4 for web and sharing), hevc (smaller MP4), prores422 (MOV for finishing), prores4444 (MOV with transparency), audio (M4A).",
+                     summary: "Render the whole timeline to a movie file. Presets: h264 (MP4 for web and sharing), hevc (smaller MP4), prores422 (MOV for finishing), prores4444 (MOV with transparency), audio (M4A). An HDR edit (dynamicRange hlg or pq) exports as 10-bit HDR with hevc or prores; h264 gives an SDR version.",
                      params: [
                         EditParamSpec("preset", .choice, "Format.", default: "h264", options: EditExportPreset.all.map(\.id)),
                         EditParamSpec("path", .string, "Where to write it. Default: the project's exports folder.")
@@ -218,6 +226,33 @@ public final class EditorToolHost {
 
         case "source_import":
             return try await importSource(args, actor: actor)
+
+        case "clip_stabilize":
+            let clipId = try args.requireString("clipId")
+            guard let clip = session.document.clip(clipId) else {
+                throw EditError.notFound("No clip has the id \"\(clipId)\". Call timeline_get_state for the current ids.")
+            }
+            guard clip.kind == .media, let source = session.document.source(clip.sourceId), source.kind == .video,
+                  let url = session.url(for: source), FileManager.default.fileExists(atPath: url.path) else {
+                throw EditError.invalid("clip_stabilize: \(clip.name) is not a video clip with a file on this Mac.")
+            }
+            // The stretch of the file the clip shows, with half a second either side for the smoothing.
+            var from = clip.sourceIn, to = clip.sourceOut
+            if clip.isReversed { from = source.duration - clip.sourceOut; to = source.duration - clip.sourceIn }
+            let start = max(0, EditClock.seconds(from) - 0.5), end = EditClock.seconds(to) + 0.5
+            let analysis = try await EditStabilizer.analyze(url, start: start, end: end)
+            let id = EditID.make("steady")
+            try analysis.save(id: id, projectFolder: session.projectFolder)
+            var edit: [String: EditValue] = ["clipId": .string(clipId), "analysisId": .string(id)]
+            for key in ["strength", "smoothing", "zoom"] { if let value = args.double(key) { edit[key] = .number(value) } }
+            _ = try session.perform("clip_stabilize_adjust", .object(edit), actor: actor)
+            var zoom = 1.0
+            if let steady = session.document.clip(clipId)?.stabilization, let now = session.document.clip(clipId) {
+                zoom = EditSteadyPath(analysis: analysis, settings: steady, clip: now, sourceDuration: source.duration).zoom
+            }
+            return ["ok": true, "clipId": .string(clipId), "framesAnalysed": .number(Double(analysis.times.count)),
+                    "zoom": .number((zoom * 1000).rounded() / 1000),
+                    "note": "Steadied. The picture is zoomed by the amount shown to hide the edges; lower smoothing or strength for less crop."]
 
         case "audio_measure_loudness":
             let loudness = try await EditRenderer.loudness(session.document, resources: resources, resolve: resolver())
@@ -445,7 +480,10 @@ public enum EditorGuide {
     - Transitions need handles: unused source after the outgoing clip's out point and before the incoming clip's in point. Leave 0.25–0.5 s spare when you place clips you intend to dissolve. If there is no spare footage the tool says so; trim back or cut hard.
     - Any numeric property can be keyframed (keyframe_set): transform.*, opacity, gainDb, effect.<id>.<param>. motion_zoom / motion_pan / motion_tilt / motion_ken_burns write the keyframes for common moves.
     - Colour: color_grade for primary correction on a clip; an adjustment layer (clip_add_adjustment) with effects grades everything beneath it. Match shots within a scene with effects_copy.
-    - Sound: audio_set_gain, audio_fade, audio_duck (music under voice), crossfade transitions on audio cuts. Measure with audio_measure_loudness.
+    - Time: clip_set_speed for a constant rate; clip_speed_ramp for a rate that changes inside the clip (ramp into slow motion, speed up through a move); clip_reverse plays a clip backwards. The first render after reversing takes a moment while a reversed copy is made.
+    - Shaky footage: clip_stabilize measures the camera path and steadies the clip; check the result and the crop with render_contact_sheet, tune with clip_stabilize_adjust.
+    - HDR: timeline_set_settings dynamicRange hlg or pq makes the edit HDR (Rec. 2020, 10-bit). HDR sources keep their highlights; ordinary pictures, titles and colours sit at reference white. Frames you render for checking are shown in SDR.
+    - Sound: audio_set_gain, audio_pan (left-right placement; keyframe "pan" to move a sound), audio_fade, audio_duck (music under voice), crossfade transitions on audio cuts. Measure with audio_measure_loudness.
 
     Craft (what makes an edit feel professional)
     - Cut for emotion and story before continuity (Murch: emotion 51%, story 23%, rhythm 10%, eye-trace 7%, two-dimensional plane 5%, three-dimensional space 4%).
