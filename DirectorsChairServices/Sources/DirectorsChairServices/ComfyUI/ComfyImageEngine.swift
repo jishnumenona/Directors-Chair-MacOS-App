@@ -36,6 +36,31 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         var pictures: [Data]
         var width: Int?
         var height: Int?
+        /// The pictures are references for a new picture, not a picture being edited.
+        var compose = false
+        /// The request's prompt, with what each reference picture is when composing.
+        var prompt = ""
+    }
+
+    /// What each reference picture is, for a model that sees only pictures
+    /// in order: "The first picture is the location Harbour: keep …".
+    static func legend(for labels: [String]) -> String {
+        let sentences = labels.enumerated().compactMap { index, label -> String? in
+            let parts = label.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            let name = parts.dropFirst().joined(separator: ":")
+            let ordinal = StoryboardPromptStyler.ordinal(index + 1)
+            switch parts.first?.lowercased() ?? "" {
+            case "location": return "The \(ordinal) picture is the location\(name.isEmpty ? "" : " \(name)"): keep its architecture, layout and details."
+            case "character": return "The \(ordinal) picture is \(name.isEmpty ? "a character" : name): keep this person's face, hair, skin and build exactly."
+            case "costume": return "The \(ordinal) picture is a costume\(name.isEmpty ? "" : " (\(name.replacingOccurrences(of: ":", with: ", ")))"): keep these garments."
+            case "prop": return "The \(ordinal) picture is the prop\(name.isEmpty ? "" : " \(name)"): keep its exact design."
+            case "shot": return "The \(ordinal) picture is \(name.isEmpty ? "another shot" : name) of the same scene: keep the same place, light, cast and wardrobe, from a new angle."
+            default: return label.isEmpty ? nil : "The \(ordinal) picture shows \(label)."
+            }
+        }
+        guard !sentences.isEmpty else { return "" }
+        return "Use the attached pictures only for likeness and make one new picture of the scene described above. "
+            + sentences.joined(separator: " ")
     }
 
     /// The size ComfyUI draws for a shape: the chosen area, sides in
@@ -58,10 +83,18 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
     /// exists, and is otherwise drawn from the text alone.
     static func plan(for request: ImageGenerationRequest, settings: ComfySettings,
                      entries: [ComfyWorkflowEntry]) throws -> Plan {
-        let pictures = AIServiceClient.onDeviceReferences(for: request).pictures
+        let size = Self.size(aspect: aspect(of: request), area: settings.pictureSize.area)
+        let references = AIServiceClient.onDeviceReferences(for: request)
+        let pictures = references.pictures
+        /// A new picture drawn from reference pictures, at the requested shape.
+        func composing(with edit: ComfyWorkflowEntry) -> Plan {
+            let count = min(pictures.count, edit.workflow.pictureSlots)
+            let legend = Self.legend(for: Array(references.labels.prefix(count)))
+            return Plan(entry: edit, pictures: Array(pictures.prefix(count)), width: size.width, height: size.height,
+                        compose: true, prompt: legend.isEmpty ? request.prompt : request.prompt + "\n\n" + legend)
+        }
         let generate = ComfyLibrary.chosen(.generate, in: settings, from: entries)
         let edit = ComfyLibrary.chosen(.edit, in: settings, from: entries)
-        let size = Self.size(aspect: aspect(of: request), area: settings.pictureSize.area)
 
         if request.isEditOfExistingImage {
             guard !pictures.isEmpty else {
@@ -70,16 +103,16 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
             guard let edit else {
                 throw ComfyError.notConfigured("No ComfyUI workflow that edits a picture is set up. Add one in Settings › AI Services › ComfyUI, or pick another image service for edits.")
             }
-            return Plan(entry: edit, pictures: Array(pictures.prefix(edit.workflow.pictureSlots)))
+            return Plan(entry: edit, pictures: Array(pictures.prefix(edit.workflow.pictureSlots)), prompt: request.prompt)
         }
         if !pictures.isEmpty, settings.useReferencePictures, let edit {
-            return Plan(entry: edit, pictures: Array(pictures.prefix(edit.workflow.pictureSlots)))
+            return composing(with: edit)
         }
         if let generate {
-            return Plan(entry: generate, pictures: [], width: size.width, height: size.height)
+            return Plan(entry: generate, pictures: [], width: size.width, height: size.height, prompt: request.prompt)
         }
         if !pictures.isEmpty, let edit {
-            return Plan(entry: edit, pictures: Array(pictures.prefix(edit.workflow.pictureSlots)))
+            return composing(with: edit)
         }
         if edit != nil {
             throw ComfyError.notConfigured("The ComfyUI workflows set up here all need a picture to start from. Add a text-to-picture workflow in Settings › AI Services › ComfyUI.")
@@ -102,8 +135,8 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
             names.append(try await client.upload(picture, name: "dc-\(run)-\(index + 1).png"))
         }
         let workflow = plan.entry.workflow
-        let graph = try workflow.filled(prompt: request.prompt, seed: UInt32.random(in: 1...UInt32.max),
-                                        width: plan.width, height: plan.height, images: names)
+        let graph = try workflow.filled(prompt: plan.prompt, seed: UInt32.random(in: 1...UInt32.max),
+                                        width: plan.width, height: plan.height, images: names, compose: plan.compose)
         let id = try await client.queue(graph)
         let picture: Data
         do {

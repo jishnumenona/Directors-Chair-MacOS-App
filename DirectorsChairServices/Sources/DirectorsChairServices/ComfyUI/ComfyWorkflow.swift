@@ -49,7 +49,10 @@ public struct ComfyWorkflow: Sendable, Equatable {
     /// Model files the workflow names (weights, encoders, LoRAs).
     public let modelFiles: [String]
 
-    public var pictureSlots: Int { imageNodes.count }
+    /// How many pictures a run can take. A workflow with one picture input
+    /// built on a known reference mechanism takes more: the app adds the
+    /// extra inputs when it fills the workflow in (see `Expansion`).
+    public let pictureSlots: Int
 
     /// The main model's file name without its extension, for labels.
     public var modelName: String {
@@ -136,12 +139,15 @@ public struct ComfyWorkflow: Sendable, Equatable {
         } else {
             kind = images.isEmpty ? .generate : .edit
         }
+        let slots = images.count == 1 ? (Self.expansion(in: object, first: images[0])?.capacity ?? 1) : images.count
         self.init(json: json, kind: kind, problem: problem, promptSlots: prompts, seedSlots: seeds,
-                  sizeNodes: sizes, imageNodes: images, outputNode: output, modelFiles: files)
+                  sizeNodes: sizes, imageNodes: images, outputNode: output, modelFiles: files, pictureSlots: slots)
     }
 
     private init(json: Data, kind: ComfyWorkflowKind, problem: String?, promptSlots: [Slot], seedSlots: [Slot],
-                 sizeNodes: [String], imageNodes: [String], outputNode: String?, modelFiles: [String]) {
+                 sizeNodes: [String], imageNodes: [String], outputNode: String?, modelFiles: [String],
+                 pictureSlots: Int = 0) {
+        self.pictureSlots = pictureSlots
         self.json = json
         self.kind = kind
         self.problem = problem
@@ -165,7 +171,12 @@ public struct ComfyWorkflow: Sendable, Equatable {
     /// names ComfyUI gave the uploads, in order. Picture slots with no
     /// picture are disconnected where the node allows it, and otherwise
     /// given the first picture again.
-    public func filled(prompt: String, seed: UInt32, width: Int?, height: Int?, images: [String]) throws -> Data {
+    ///
+    /// `compose` = the pictures are references for a new picture (a place,
+    /// people, props), not a picture being edited: the result is then drawn
+    /// at `width` × `height` instead of at the first picture's shape.
+    public func filled(prompt: String, seed: UInt32, width: Int?, height: Int?, images: [String],
+                       compose: Bool = false) throws -> Data {
         guard var object = try JSONSerialization.jsonObject(with: json) as? [String: Any] else {
             throw ComfyError.workflow("The workflow file could not be read.")
         }
@@ -180,6 +191,13 @@ public struct ComfyWorkflow: Sendable, Equatable {
         if let width, let height {
             for id in sizeNodes { update(id) { $0["width"] = width; $0["height"] = height } }
         }
+        if imageNodes.count == 1, images.count > 1, let expansion = Self.expansion(in: object, first: imageNodes[0]) {
+            Self.expand(&object, with: expansion, first: imageNodes[0],
+                        extra: Array(images.dropFirst().prefix(expansion.capacity - 1)))
+        }
+        if compose, let width, let height, !images.isEmpty {
+            Self.setOutputSize(&object, width: width, height: height)
+        }
         for (index, id) in imageNodes.enumerated() {
             if index < images.count {
                 update(id) { $0["image"] = images[index] }
@@ -192,6 +210,160 @@ public struct ComfyWorkflow: Sendable, Equatable {
             }
         }
         return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
+    // MARK: More pictures than the workflow was drawn with
+
+    /// How a one-picture workflow can be given more pictures.
+    enum Expansion: Equatable {
+        /// FLUX.2 klein, Kontext, OmniGen2: each picture is encoded and
+        /// attached to the conditioning by a ReferenceLatent node; more
+        /// pictures are more ReferenceLatent nodes in a chain.
+        case referenceLatent(encode: String, references: [String], path: [String])
+        /// Qwen-Image-Edit: the text encoder takes image1, image2, image3.
+        case qwenEncoder(encoders: [String], path: [String])
+        /// FLUX 3 Klein: one node takes images.image0, image1, …
+        case multiLatent(node: String, path: [String])
+
+        var capacity: Int {
+            switch self {
+            case .referenceLatent, .multiLatent: return 4
+            case .qwenEncoder: return 3
+            }
+        }
+    }
+
+    private static func inputs(_ object: [String: Any], _ id: String) -> [String: Any] {
+        (object[id] as? [String: Any])?["inputs"] as? [String: Any] ?? [:]
+    }
+
+    private static func type(_ object: [String: Any], _ id: String) -> String {
+        (object[id] as? [String: Any])?["class_type"] as? String ?? ""
+    }
+
+    /// The picture-processing nodes between `source` and the LoadImage
+    /// `first` (nearest the LoadImage last); nil when `source` does not
+    /// come from it by a plain chain.
+    private static func path(from source: String, to first: String, in object: [String: Any]) -> [String]? {
+        var chain: [String] = []
+        var current = source
+        while current != first {
+            guard chain.count < 8, !chain.contains(current) else { return nil }
+            chain.append(current)
+            let node = inputs(object, current)
+            guard let next = link(node["image"]) ?? link(node["pixels"]) ?? link(node["images"]) else { return nil }
+            current = next
+        }
+        return chain
+    }
+
+    static func expansion(in object: [String: Any], first: String) -> Expansion? {
+        let ids = object.keys.sorted(by: inOrder)
+        for id in ids where type(object, id) == "ReferenceMultiLatent" {
+            let node = inputs(object, id)
+            if node["images.image1"] == nil, let source = link(node["images.image0"]),
+               let chain = path(from: source, to: first, in: object) {
+                return .multiLatent(node: id, path: chain)
+            }
+        }
+        let encoders = ids.filter { link(inputs(object, $0)["image1"]) != nil && inputs(object, $0)["image2"] == nil }
+        if let one = encoders.first, let source = link(inputs(object, one)["image1"]),
+           let chain = path(from: source, to: first, in: object),
+           encoders.allSatisfy({ link(inputs(object, $0)["image1"]) == source }) {
+            return .qwenEncoder(encoders: encoders, path: chain)
+        }
+        let references = ids.filter { type(object, $0) == "ReferenceLatent" }
+        if let encode = references.compactMap({ link(inputs(object, $0)["latent"]) }).first,
+           type(object, encode) == "VAEEncode", let source = link(inputs(object, encode)["pixels"]),
+           let chain = path(from: source, to: first, in: object) {
+            let attached = references.filter { link(inputs(object, $0)["latent"]) == encode }
+            return .referenceLatent(encode: encode, references: attached, path: chain)
+        }
+        return nil
+    }
+
+    private static func expand(_ object: inout [String: Any], with expansion: Expansion, first: String, extra: [String]) {
+        var next = (object.keys.compactMap { Int($0) }.max() ?? 0) + 1
+        var created: Set<String> = []
+        func add(_ type: String, _ inputs: [String: Any]) -> String {
+            let id = String(next)
+            next += 1
+            object[id] = ["class_type": type, "inputs": inputs]
+            created.insert(id)
+            return id
+        }
+        /// A new LoadImage and a copy of the scaling nodes after it; returns the last node.
+        func load(_ name: String, path: [String]) -> String {
+            var tail = add("LoadImage", ["image": name])
+            for id in path.reversed() {
+                var copy = inputs(object, id)
+                for key in ["image", "pixels", "images"] where link(copy[key]) != nil { copy[key] = [tail, 0] }
+                tail = add(type(object, id), copy)
+            }
+            return tail
+        }
+        func set(_ id: String, _ key: String, _ value: Any) {
+            guard var node = object[id] as? [String: Any], var values = node["inputs"] as? [String: Any] else { return }
+            values[key] = value
+            node["inputs"] = values
+            object[id] = node
+        }
+        switch expansion {
+        case .multiLatent(let node, let path):
+            for (index, name) in extra.enumerated() { set(node, "images.image\(index + 1)", [load(name, path: path), 0]) }
+        case .qwenEncoder(let encoders, let path):
+            for (index, name) in extra.enumerated() {
+                let picture = load(name, path: path)
+                for encoder in encoders { set(encoder, "image\(index + 2)", [picture, 0]) }
+            }
+        case .referenceLatent(let encode, let references, let path):
+            var tails = Dictionary(uniqueKeysWithValues: references.map { ($0, $0) })
+            for name in extra {
+                var encoder = inputs(object, encode)
+                encoder["pixels"] = [load(name, path: path), 0]
+                let latent = add("VAEEncode", encoder)
+                for reference in references {
+                    tails[reference] = add("ReferenceLatent", ["conditioning": [tails[reference]!, 0], "latent": [latent, 0]])
+                }
+            }
+            // Whatever read the original ReferenceLatent now reads the end of its chain.
+            for id in Array(object.keys) where !created.contains(id) {
+                for (key, value) in inputs(object, id) {
+                    if let target = link(value), let tail = tails[target], tail != target { set(id, key, [tail, 0]) }
+                }
+            }
+        }
+    }
+
+    /// Makes the result `width` × `height` where the workflow took its size
+    /// from the first picture: sizes wired to a GetImageSize node become
+    /// numbers, and a sampler that started from the encoded picture at full
+    /// strength starts from an empty picture of that size.
+    private static func setOutputSize(_ object: inout [String: Any], width: Int, height: Int) {
+        var next = (object.keys.compactMap { Int($0) }.max() ?? 0) + 1
+        for id in Array(object.keys) {
+            guard var node = object[id] as? [String: Any], var values = node["inputs"] as? [String: Any] else { continue }
+            var changed = false
+            if let w = link(values["width"]), let h = link(values["height"]),
+               type(object, w) == "GetImageSize", type(object, h) == "GetImageSize" {
+                values["width"] = width
+                values["height"] = height
+                changed = true
+            }
+            if let start = link(values["latent_image"]), type(object, start) == "VAEEncode",
+               (values["denoise"] as? NSNumber)?.doubleValue == 1 {
+                let empty = String(next)
+                next += 1
+                object[empty] = ["class_type": "EmptySD3LatentImage",
+                                 "inputs": ["width": width, "height": height, "batch_size": 1]]
+                values["latent_image"] = [empty, 0]
+                changed = true
+            }
+            if changed {
+                node["inputs"] = values
+                object[id] = node
+            }
+        }
     }
 
     /// Removes every link to a LoadImage node when all of them are optional

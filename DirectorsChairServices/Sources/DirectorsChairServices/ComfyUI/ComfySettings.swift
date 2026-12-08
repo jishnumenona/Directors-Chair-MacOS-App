@@ -153,8 +153,8 @@ public struct ComfyWorkflowEntry: Identifiable, Sendable, Equatable {
         switch workflow.kind {
         case .generate: return "New pictures from text · \(workflow.modelName)"
         case .edit:
-            let pictures = workflow.pictureSlots == 1 ? "1 picture" : "up to \(workflow.pictureSlots) pictures"
-            return "Edits and reference pictures (\(pictures)) · \(workflow.modelName)"
+            let pictures = workflow.pictureSlots == 1 ? "1 picture" : "up to \(workflow.pictureSlots) reference pictures"
+            return "Edits, and new pictures from \(pictures) · \(workflow.modelName)"
         default: return ""
         }
     }

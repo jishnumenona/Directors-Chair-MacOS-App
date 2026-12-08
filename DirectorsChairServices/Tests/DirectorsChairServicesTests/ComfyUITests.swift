@@ -117,7 +117,7 @@ final class ComfyWorkflowTests: XCTestCase {
     func testAnEditKeepsItsStyleLineAndLeavesTheSizeToThePicture() throws {
         let workflow = Fixture.workflow(Fixture.edit)
         XCTAssertEqual(workflow.kind, .edit)
-        XCTAssertEqual(workflow.pictureSlots, 1)
+        XCTAssertEqual(workflow.imageNodes, ["4"])
         XCTAssertEqual(workflow.promptSlots, [.init(node: "8", input: "value")])
         XCTAssertEqual(workflow.seedSlots, [.init(node: "18", input: "noise_seed")])
         XCTAssertTrue(workflow.sizeNodes.isEmpty, "a size wired to the picture is not a size the app sets")
@@ -173,6 +173,118 @@ final class ComfyWorkflowTests: XCTestCase {
             .replacingOccurrences(of: "\"CFGGuider\"", with: "\"BasicGuider\"")
             .replacingOccurrences(of: "\"positive\":[\"13\",0],\"negative\":[\"14\",0]", with: "\"conditioning\":[\"13\",0]")
         XCTAssertEqual(Fixture.workflow(basic).kind, .edit)
+    }
+
+    // MARK: Reference pictures beyond the one input the workflow was drawn with
+
+    func testAReferenceLatentWorkflowTakesFourPicturesByChaining() throws {
+        let workflow = Fixture.workflow(Fixture.edit)
+        XCTAssertEqual(workflow.pictureSlots, 4)
+        let filled = try workflow.filled(prompt: "p", seed: 1, width: 1344, height: 768,
+                                         images: ["place.png", "noor.png", "lamp.png"], compose: true)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: filled) as? [String: Any])
+        func node(_ id: String) -> [String: Any] { Fixture.inputs(filled, id) }
+        func kind(_ id: String) -> String { (object[id] as? [String: Any])?["class_type"] as? String ?? "" }
+        func target(_ value: Any?) -> String { ((value as? [Any])?.first as? String) ?? "" }
+
+        let loads = object.keys.filter { kind($0) == "LoadImage" }
+        XCTAssertEqual(Set(loads.map { node($0)["image"] as? String }), ["place.png", "noor.png", "lamp.png"])
+        XCTAssertEqual(object.keys.filter { kind($0) == "VAEEncode" }.count, 3)
+        XCTAssertEqual(object.keys.filter { kind($0) == "ReferenceLatent" }.count, 6, "three per branch, positive and negative")
+
+        // The guider reads the end of each chain; walking back passes all three pictures.
+        for (input, original) in [("positive", "13"), ("negative", "14")] {
+            var current = target(node("19")[input])
+            var seen: [String] = []
+            while kind(current) == "ReferenceLatent" {
+                let encode = target(node(current)["latent"])
+                seen.append(node(target(node(encode)["pixels"]))["image"] as? String ?? "")
+                if current == original { break }
+                current = target(node(current)["conditioning"])
+            }
+            XCTAssertEqual(seen, ["lamp.png", "noor.png", "place.png"], input)
+            XCTAssertEqual(current, original)
+        }
+        // Composing: the size no longer follows the first picture.
+        XCTAssertEqual(node("15")["width"] as? Int, 1344)
+        XCTAssertEqual(node("15")["height"] as? Int, 768)
+    }
+
+    func testAnEditKeepsTheSizeWiredToThePicture() throws {
+        let filled = try Fixture.workflow(Fixture.edit).filled(prompt: "p", seed: 1, width: 1344, height: 768,
+                                                               images: ["a.png", "b.png"], compose: false)
+        XCTAssertNotNil(Fixture.inputs(filled, "15")["width"] as? [Any])
+    }
+
+    func testAQwenWorkflowTakesThreePicturesThroughItsEncoder() throws {
+        // One picture, scaled, into image1 of the positive encoder; the sampler starts from the encoded picture.
+        let text = """
+        {"4":{"class_type":"CLIPLoader","inputs":{"clip_name":"qwen.safetensors"}},
+         "5":{"class_type":"VAELoader","inputs":{"vae_name":"vae.safetensors"}},
+         "6":{"class_type":"LoadImage","inputs":{"image":"a.png"}},
+         "7":{"class_type":"ImageScaleToTotalPixels","inputs":{"image":["6",0],"megapixels":0.45}},
+         "8":{"class_type":"TextEncodeQwenImageEditPlus","inputs":{"clip":["4",0],"vae":["5",0],"image1":["7",0],"prompt":"old"}},
+         "9":{"class_type":"TextEncodeQwenImageEditPlus","inputs":{"clip":["4",0],"prompt":""}},
+         "10":{"class_type":"VAEEncode","inputs":{"pixels":["7",0],"vae":["5",0]}},
+         "11":{"class_type":"KSampler","inputs":{"model":["4",0],"positive":["8",0],"negative":["9",0],"latent_image":["10",0],"seed":1,"denoise":1.0}},
+         "12":{"class_type":"VAEDecode","inputs":{"samples":["11",0],"vae":["5",0]}},
+         "13":{"class_type":"SaveImage","inputs":{"images":["12",0]}}}
+        """
+        let workflow = Fixture.workflow(text)
+        XCTAssertEqual(workflow.pictureSlots, 3)
+        let filled = try workflow.filled(prompt: "p", seed: 1, width: 1024, height: 576,
+                                         images: ["a.png", "b.png", "c.png", "d.png"], compose: true)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: filled) as? [String: Any])
+        let encoder = Fixture.inputs(filled, "8")
+        for (key, name) in [("image2", "b.png"), ("image3", "c.png")] {
+            let scale = try XCTUnwrap((encoder[key] as? [Any])?.first as? String, key)
+            XCTAssertEqual((object[scale] as? [String: Any])?["class_type"] as? String, "ImageScaleToTotalPixels")
+            let load = try XCTUnwrap((Fixture.inputs(filled, scale)["image"] as? [Any])?.first as? String)
+            XCTAssertEqual(Fixture.inputs(filled, load)["image"] as? String, name)
+            XCTAssertEqual(Fixture.inputs(filled, scale)["megapixels"] as? Double, 0.45)
+        }
+        XCTAssertNil(encoder["image4"], "a fourth picture is left out")
+        XCTAssertNil(Fixture.inputs(filled, "9")["image2"], "the negative encoder had no picture and gets none")
+        // Composing: the sampler starts from an empty picture of the asked size.
+        let start = try XCTUnwrap((Fixture.inputs(filled, "11")["latent_image"] as? [Any])?.first as? String)
+        XCTAssertEqual((object[start] as? [String: Any])?["class_type"] as? String, "EmptySD3LatentImage")
+        XCTAssertEqual(Fixture.inputs(filled, start)["width"] as? Int, 1024)
+        XCTAssertEqual(Fixture.inputs(filled, start)["height"] as? Int, 576)
+    }
+
+    func testAMultiLatentWorkflowTakesMorePicturesOnTheSameNode() throws {
+        let text = """
+        {"1":{"class_type":"UNETLoader","inputs":{"unet_name":"flux3.safetensors"}},
+         "4":{"class_type":"LoadImage","inputs":{"image":"a.png"}},
+         "8":{"class_type":"CLIPTextEncode","inputs":{"text":"old"}},
+         "9":{"class_type":"ConditioningZeroOut","inputs":{"conditioning":["8",0]}},
+         "10":{"class_type":"ReferenceMultiLatent","inputs":{"resolution":"resize","resolution.megapixels":1.0,"images.image0":["4",0],"positive":["8",0],"negative":["9",0]}},
+         "11":{"class_type":"KSampler","inputs":{"seed":1,"denoise":1.0,"model":["1",0],"positive":["10",0],"negative":["10",1],"latent_image":["10",2]}},
+         "12":{"class_type":"VAEDecode","inputs":{"samples":["11",0]}},
+         "13":{"class_type":"SaveImage","inputs":{"images":["12",0]}}}
+        """
+        let workflow = Fixture.workflow(text)
+        XCTAssertEqual(workflow.pictureSlots, 4)
+        XCTAssertEqual(workflow.promptSlots, [.init(node: "8", input: "text")])
+        let filled = try workflow.filled(prompt: "p", seed: 1, width: nil, height: nil, images: ["a.png", "b.png"])
+        let second = try XCTUnwrap((Fixture.inputs(filled, "10")["images.image1"] as? [Any])?.first as? String)
+        XCTAssertEqual(Fixture.inputs(filled, second)["image"] as? String, "b.png")
+        XCTAssertNil(Fixture.inputs(filled, "10")["images.image2"])
+    }
+
+    func testAWorkflowAlreadyDrawnWithSeveralPicturesIsNotExtended() {
+        XCTAssertEqual(Fixture.workflow(Fixture.multiReference).pictureSlots, 3)
+        XCTAssertEqual(Fixture.workflow(Fixture.generate).pictureSlots, 0)
+    }
+
+    func testTheLegendSaysWhatEachPictureIs() {
+        let legend = ComfyImageEngine.legend(for: ["location:Harbour", "character:Noor", "prop:Brass lamp", ""])
+        XCTAssertTrue(legend.hasPrefix("Use the attached pictures only for likeness"))
+        XCTAssertTrue(legend.contains("The first picture is the location Harbour"))
+        XCTAssertTrue(legend.contains("The second picture is Noor"))
+        XCTAssertTrue(legend.contains("The third picture is the prop Brass lamp: keep its exact design."))
+        XCTAssertEqual(ComfyImageEngine.legend(for: []), "")
+        XCTAssertEqual(ComfyImageEngine.legend(for: [""]), "")
     }
 
     func testWorkflowsTheAppCannotRunSayWhy() {
@@ -350,9 +462,14 @@ final class ComfyPlanTests: XCTestCase {
                                              referenceImages: [picture("character:Noor"), picture("location:Harbour")])
         let with = try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
         XCTAssertEqual(with.entry.fileName, "klein_edit_api.json")
-        XCTAssertEqual(with.pictures.count, 1, "the workflow takes one picture")
-        XCTAssertEqual(with.pictures.first, Data("location:Harbour".utf8), "the place comes first")
-        XCTAssertNil(with.width)
+        XCTAssertEqual(with.pictures, [Data("location:Harbour".utf8), Data("character:Noor".utf8)],
+                       "both pictures go, the place first")
+        XCTAssertTrue(with.compose)
+        XCTAssertEqual(with.width, 1344, "a new picture is drawn at the shot's shape, not the first picture's")
+        XCTAssertEqual(with.height, 768)
+        XCTAssertTrue(with.prompt.hasPrefix("two people at a harbour"))
+        XCTAssertTrue(with.prompt.contains("The first picture is the location Harbour"))
+        XCTAssertTrue(with.prompt.contains("The second picture is Noor: keep this person's face"))
 
         settings.useReferencePictures = false
         let without = try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
@@ -371,6 +488,9 @@ final class ComfyPlanTests: XCTestCase {
         let plan = try ComfyImageEngine.plan(for: edit, settings: settings, entries: entries)
         XCTAssertEqual(plan.entry.fileName, "klein_edit_api.json")
         XCTAssertEqual(plan.pictures, [source])
+        XCTAssertFalse(plan.compose, "an edit keeps the picture's own shape")
+        XCTAssertNil(plan.width)
+        XCTAssertEqual(plan.prompt, "remove the car")
 
         let onlyText = entries.filter { $0.workflow.kind == .generate }
         XCTAssertThrowsError(try ComfyImageEngine.plan(for: edit, settings: settings, entries: onlyText)) { error in
@@ -657,6 +777,22 @@ final class ComfyLiveTests: XCTestCase {
         print("EDITED with \(edited.model) in \(Int(Date().timeIntervalSince(started))) s, \(edited.picture.count) bytes")
         try edited.picture.write(to: out.appendingPathComponent("comfy-live-edit.png"))
         XCTAssertGreaterThan(edited.picture.count, 50_000)
+        // A new picture from two reference pictures, at 16:9 whatever their shapes.
+        started = Date()
+        let person = try await engine.generate(ImageGenerationRequest(
+            prompt: "Portrait photograph of a woman in her sixties with short silver hair and round glasses, wearing a navy fisherman's sweater, plain grey background",
+            provider: .comfyUI, aspectRatio: "3:4"))
+        try person.picture.write(to: out.appendingPathComponent("comfy-live-person.png"))
+        print("DREW the person in \(Int(Date().timeIntervalSince(started))) s")
+        started = Date()
+        let composed = try await engine.generate(ImageGenerationRequest(
+            prompt: "Medium shot: the woman stands on the stone path in front of the lighthouse, looking out to sea, wind in her hair.",
+            provider: .comfyUI, aspectRatio: "16:9",
+            referenceImages: [ReferenceImage(base64: person.picture.base64EncodedString(), label: "character:Maren"),
+                              ReferenceImage(base64: drawn.picture.base64EncodedString(), label: "location:Lighthouse")]))
+        print("COMPOSED with \(composed.model) in \(Int(Date().timeIntervalSince(started))) s, \(composed.picture.count) bytes")
+        try composed.picture.write(to: out.appendingPathComponent("comfy-live-compose.png"))
+        XCTAssertGreaterThan(composed.picture.count, 50_000)
         print("STARTED HERE \(await ComfyServer.shared.startedHere)")
         await ComfyServer.shared.stop()
     }
