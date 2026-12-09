@@ -142,7 +142,7 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         do {
             picture = try await result(of: id, workflow: workflow, client: client)
         } catch {
-            if error is CancellationError { await client.interrupt() }
+            if error is CancellationError { await client.cancel(id) }
             if settings.unloadAfterEachPicture { await client.releaseMemory() }
             throw error
         }
@@ -151,11 +151,14 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
     }
 
     private func result(of id: String, workflow: ComfyWorkflow, client: ComfyClient) async throws -> Data {
-        let deadline = Date().addingTimeInterval(limitSeconds)
+        // The limit counts the time the picture is being made, not the
+        // time it waits behind another run.
+        var deadline = Date().addingTimeInterval(limitSeconds)
         while Date() < deadline {
             try await Task.sleep(nanoseconds: UInt64(pollSeconds * 1_000_000_000))
             switch try await client.outcome(of: id) {
             case .running:
+                if await client.isWaiting(id) { deadline = Date().addingTimeInterval(limitSeconds) }
                 continue
             case .failed(let reason):
                 throw ComfyError.failed("ComfyUI could not make the picture. \(reason)")
@@ -168,7 +171,7 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
                 return try await client.picture(wanted)
             }
         }
-        await client.interrupt()
+        await client.cancel(id)
         throw ComfyError.failed("ComfyUI took longer than \(Int(limitSeconds / 60)) minutes, so the run was stopped.")
     }
 }

@@ -164,6 +164,20 @@ public struct ComfyClient: Sendable {
         _ = try? await send(post("free", json: ["unload_models": true, "free_memory": true]))
     }
 
+    /// Stops one run: taken out of the queue if it is waiting, interrupted
+    /// if it is being made. Other runs are left alone. Failure is not an error.
+    public func cancel(_ id: String) async {
+        _ = try? await send(post("queue", json: ["delete": [id]]))
+        _ = try? await send(post("interrupt", json: ["prompt_id": id]))
+    }
+
+    /// True while a run is waiting behind another one.
+    public func isWaiting(_ id: String) async -> Bool {
+        guard let (data, status) = try? await send(URLRequest(url: url("queue"))), status == 200,
+              let queue = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return (queue["queue_pending"] as? [[Any]] ?? []).contains { $0.count > 1 && $0[1] as? String == id }
+    }
+
     /// Stops the run in progress. Failure is not an error.
     public func interrupt() async {
         _ = try? await send(post("interrupt", json: [String: Any]()))

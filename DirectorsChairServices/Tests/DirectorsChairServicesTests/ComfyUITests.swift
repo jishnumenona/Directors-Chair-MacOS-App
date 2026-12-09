@@ -270,6 +270,19 @@ final class ComfyWorkflowTests: XCTestCase {
         let second = try XCTUnwrap((Fixture.inputs(filled, "10")["images.image1"] as? [Any])?.first as? String)
         XCTAssertEqual(Fixture.inputs(filled, second)["image"] as? String, "b.png")
         XCTAssertNil(Fixture.inputs(filled, "10")["images.image2"])
+        // Several references share about one megapixel; one keeps the workflow's size.
+        XCTAssertEqual(Fixture.inputs(filled, "10")["resolution.megapixels"] as? Double, 0.5)
+        let four = try workflow.filled(prompt: "p", seed: 1, width: nil, height: nil, images: ["a.png", "b.png", "c.png", "d.png"])
+        XCTAssertEqual(Fixture.inputs(four, "10")["resolution.megapixels"] as? Double, 0.25)
+        let one = try workflow.filled(prompt: "p", seed: 1, width: nil, height: nil, images: ["a.png"])
+        XCTAssertEqual(Fixture.inputs(one, "10")["resolution.megapixels"] as? Double, 1.0)
+    }
+
+    func testReferenceSizeIsSharedAndNeverRaised() {
+        XCTAssertEqual(ComfyWorkflow.referenceMegapixels(1.0, pictures: 1), 1.0)
+        XCTAssertEqual(ComfyWorkflow.referenceMegapixels(1.0, pictures: 3), 0.33)
+        XCTAssertEqual(ComfyWorkflow.referenceMegapixels(0.2, pictures: 4), 0.2)
+        XCTAssertEqual(ComfyWorkflow.referenceMegapixels(2.0, pictures: 8), 0.25)
     }
 
     func testAWorkflowAlreadyDrawnWithSeveralPicturesIsNotExtended() {

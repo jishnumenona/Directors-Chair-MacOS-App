@@ -346,6 +346,14 @@ public struct ComfyWorkflow: Sendable, Equatable {
         switch expansion {
         case .multiLatent(let node, let path):
             for (index, name) in extra.enumerated() { set(node, "images.image\(index + 1)", [load(name, path: path), 0]) }
+            // Every reference is resized to the node's size, and the work
+            // grows with their total area: four at 1 megapixel each took
+            // 26 minutes and all the memory of a 36 GB Mac. Share about
+            // 1 megapixel between them instead.
+            if let inputs = (object[node] as? [String: Any])?["inputs"] as? [String: Any],
+               let each = (inputs["resolution.megapixels"] as? NSNumber)?.doubleValue {
+                set(node, "resolution.megapixels", Self.referenceMegapixels(each, pictures: extra.count + 1))
+            }
         case .qwenEncoder(let encoders, let path):
             for (index, name) in extra.enumerated() {
                 let picture = load(name, path: path)
@@ -495,6 +503,14 @@ public struct ComfyWorkflow: Sendable, Equatable {
             object[entry.node] = node
         }
         return true
+    }
+
+    /// The size each reference picture is resized to when several are sent:
+    /// the workflow's own size for one, about 1 megapixel shared between
+    /// several, never under a quarter megapixel each.
+    static func referenceMegapixels(_ each: Double, pictures: Int) -> Double {
+        guard pictures > 1 else { return each }
+        return min(each, max(0.25, (100 / Double(pictures)).rounded() / 100))
     }
 
     /// "image2", "image3", "images.image1": a second or later picture input.
