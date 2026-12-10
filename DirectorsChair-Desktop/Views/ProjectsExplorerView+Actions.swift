@@ -142,7 +142,8 @@ extension ProjectsExplorerView {
                     projectType: projectType,
                     posterPath: posterPath,
                     shotCount: shotCount,
-                    isExample: isExample
+                    isExample: isExample,
+                    cloudProjectID: SyncCheckpoint.load(projectDir: dir)?.projectID
                 )
             }
 
@@ -188,6 +189,61 @@ extension ProjectsExplorerView {
             } catch {
                 debugLog("Failed to open project: \(error)")
             }
+        }
+    }
+
+    // MARK: - Cloud projects (DC-0144)
+
+    /// Loads what the signed-in user has in the cloud. Signed out or
+    /// offline, the page still shows the projects on this Mac.
+    @MainActor
+    func loadCloudProjects() async {
+        guard authManager.isAuthenticated else {
+            cloudListings = []
+            cloudState = .signedOut
+            return
+        }
+        if cloudListings.isEmpty { cloudState = .loading }
+        do {
+            cloudListings = try await syncEngine.cloudDirectory()
+            cloudState = .ready
+        } catch {
+            cloudState = (error as? SyncAPIError) == .notAuthenticated
+                ? .signedOut
+                : .failed("Couldn't reach DirectorsChair Cloud — check your connection.")
+        }
+    }
+
+    func refreshProjects() {
+        discoverProjects()
+        Task { await loadCloudProjects() }
+    }
+
+    /// Downloads a cloud project into ~/Directors Chair/ and opens it.
+    @MainActor
+    func openCloudProject(_ entry: CloudShelfEntry) async {
+        guard busyCloudProjectID == nil, entry.blockedReason == nil else { return }
+        busyCloudProjectID = entry.id
+        defer { busyCloudProjectID = nil }
+        guard let root = try? ProjectDirectoryManager.ensureRootExists(),
+              let dir = await syncEngine.clone(projectID: entry.project.id, name: entry.project.name,
+                                               orgName: entry.orgTitle, myRole: entry.project.myRole,
+                                               into: root) else {
+            if case .error(let message) = syncEngine.state {
+                exampleErrorMessage = message
+            } else {
+                exampleErrorMessage = "Download failed — try again."
+            }
+            showingExampleError = true
+            return
+        }
+        discoverProjects()
+        do {
+            try await projectViewModel.load(from: ProjectDirectoryManager.projectFileURL(in: dir))
+            coordinator.navigateTo(.overview)
+        } catch {
+            exampleErrorMessage = "Downloaded, but the project failed to open: " + error.localizedDescription
+            showingExampleError = true
         }
     }
 
