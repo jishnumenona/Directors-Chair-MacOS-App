@@ -292,6 +292,19 @@ struct ProjectCard: View {
 
                 Spacer()
 
+                // Made while signed out
+                if project.isSignedOutProject {
+                    Text("NO ACCOUNT")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(0.5)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.gray.opacity(0.85))
+                        .clipShape(Capsule())
+                        .help("Made on this Mac without signing in")
+                }
+
                 // On this Mac and in the cloud
                 if project.cloudProjectID != nil {
                     Image(systemName: "checkmark.icloud.fill")

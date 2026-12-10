@@ -184,16 +184,32 @@ struct ProjectDirectoryManager {
         return directorsChairRoot.appendingPathComponent(sanitizedName)
     }
 
+    /// The namespace used while nobody is signed in.
+    static let signedOutUsername = "local"
+
     /// Lists all existing project directories
     /// - Returns: Array of project directory URLs
     static func listProjects() -> [URL] {
-        guard FileManager.default.fileExists(atPath: directorsChairRoot.path) else {
+        listProjects(in: directorsChairRoot)
+    }
+
+    /// The project folders made on this Mac while signed out, when someone
+    /// is signed in now (DC-0145). Signed out, they are already what
+    /// `listProjects()` returns, so this is empty.
+    static func listSignedOutProjects() -> [URL] {
+        guard currentUsername != signedOutUsername else { return [] }
+        return listProjects(in: baseRoot.appendingPathComponent(signedOutUsername))
+    }
+
+    /// The folders directly inside a projects root.
+    static func listProjects(in root: URL) -> [URL] {
+        guard FileManager.default.fileExists(atPath: root.path) else {
             return []
         }
 
         do {
             let contents = try FileManager.default.contentsOfDirectory(
-                at: directorsChairRoot,
+                at: root,
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: .skipsHiddenFiles
             )

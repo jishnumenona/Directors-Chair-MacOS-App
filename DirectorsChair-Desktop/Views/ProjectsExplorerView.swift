@@ -32,6 +32,8 @@ struct ProjectInfo: Identifiable {
     /// The cloud project this folder is synced with, from its sync
     /// checkpoint; nil = only on this Mac.
     var cloudProjectID: String? = nil
+    /// Made on this Mac while signed out, shown to the signed-in user too.
+    var isSignedOutProject = false
 
     /// Display-friendly last modified string
     var lastModifiedString: String {

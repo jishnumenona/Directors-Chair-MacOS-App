@@ -34,8 +34,10 @@ extension ProjectsExplorerView {
 
         // Run discovery on background thread
         DispatchQueue.global(qos: .userInitiated).async {
-            let projectDirs = ProjectDirectoryManager.listProjects()
-            NSLog("[ProjectsExplorer] found %d project dirs", projectDirs.count)
+            // DC-0145: projects made while signed out stay visible after signing in.
+            let signedOutDirs = Set(ProjectDirectoryManager.listSignedOutProjects())
+            let projectDirs = ProjectDirectoryManager.listProjects() + signedOutDirs
+            NSLog("[ProjectsExplorer] found %d project dirs (%d made signed out)", projectDirs.count, signedOutDirs.count)
 
             let discoveredProjects: [ProjectInfo] = projectDirs.compactMap { dir in
                 let projectFile = ProjectDirectoryManager.projectFileURL(in: dir)
@@ -143,7 +145,8 @@ extension ProjectsExplorerView {
                     posterPath: posterPath,
                     shotCount: shotCount,
                     isExample: isExample,
-                    cloudProjectID: SyncCheckpoint.load(projectDir: dir)?.projectID
+                    cloudProjectID: SyncCheckpoint.load(projectDir: dir)?.projectID,
+                    isSignedOutProject: signedOutDirs.contains(dir)
                 )
             }
 
