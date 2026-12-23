@@ -88,4 +88,62 @@ final class DialogueDeliveryDirectorTests: XCTestCase {
         XCTAssertEqual(request.maxTokens, 420)
         XCTAssertEqual(request.provider, .google)
     }
+
+    // MARK: DC-0147 — the project's own context, and the instruction on the wire
+
+    func testTheBriefCarriesTheStoryTheLanguageTheSceneBeforeAndWhoEachSpeakerIs() throws {
+        var mara = cast[0]
+        mara.role = "Protagonist"
+        mara.age = 34
+        mara.about = "Keeper of the light, raised on the island."
+        mara.traits = ["Courage": 90, "Patience": 20]
+        var lit = scene()
+        lit.notes = "Play it almost silent."
+        lit.sceneEmotionalAnalysis = ["dread": 0.9, "hope": 0.1, "anger": 0.6]
+        let context = DialogueDeliveryDirector.Context(
+            projectName: "Keeper's Light", genre: "Drama", logline: "A keeper guards the last lamp.",
+            languages: ["Malayalam"], before: "The Storm: The boat is lost.")
+        let prompt = try XCTUnwrap(DialogueDeliveryDirector.brief(scene: lit, characters: [mara], context: context)).prompt
+        XCTAssertTrue(prompt.contains("Story: A keeper guards the last lamp."))
+        XCTAssertTrue(prompt.contains("Dialogue language: Malayalam"))
+        XCTAssertTrue(prompt.contains("Just before this scene — The Storm: The boat is lost."))
+        XCTAssertTrue(prompt.contains("Director's notes: Play it almost silent."))
+        XCTAssertTrue(prompt.contains("Feeling of the scene: dread, anger, hope"))
+        let line = prompt.components(separatedBy: "\n").first { $0.hasPrefix("- Mara") }
+        XCTAssertEqual(line, "- Mara: female, Warm, calm and authoritative. Protagonist. 34 years old. strongly courage. Keeper of the light, raised on the island.")
+        XCTAssertTrue(DialogueDeliveryDirector.systemPrompt.contains("Write every direction in English"))
+    }
+
+    func testContextIsReadFromTheProjectIncludingTheSceneBefore() {
+        var first = DirectorsChairCore.Scene(name: "The Storm")
+        first.description = "The boat is lost."
+        let second = scene()
+        var project = Project(name: "Keeper's Light")
+        project.genre = "Drama"
+        project.overviewLogline = "A keeper guards the last lamp."
+        project.languages = ["Malayalam"]
+        project.sequences = [Sequence(name: "One", scenes: [first, second])]
+        let context = DialogueDeliveryDirector.Context(project: project, sceneUUID: second.uuid)
+        XCTAssertEqual(context, .init(projectName: "Keeper's Light", genre: "Drama",
+                                      logline: "A keeper guards the last lamp.", languages: ["Malayalam"],
+                                      before: "The Storm: The boat is lost."))
+        XCTAssertEqual(DialogueDeliveryDirector.Context(project: project, sceneUUID: first.uuid).before, "")
+    }
+
+    func testTheLinesDirectionTravelsInTheOneInstructionAndNoSeparateVoiceFieldIsSent() {
+        let request = SpeechGenerationRequest(
+            text: "Who did this?", provider: .google, voiceName: "Kore",
+            emotion: "Say calm and authoritative, low and shaking, stress on the last word",
+            characterName: "Mara", voiceTone: "Warm", voicePersonality: "Confident", voicePace: "Normal",
+            voiceAccent: "Irish", voiceAge: "Middle-aged")
+        XCTAssertEqual(request.styleInstruction,
+                       "middle-aged, warm tone, confident, Irish accent, calm and authoritative, low and shaking, stress on the last word")
+        XCTAssertEqual(request.wireFields, [
+            "text": "Who did this?", "provider": "google", "voice_name": "Kore", "character_name": "Mara",
+            "emotion": "middle-aged, warm tone, confident, Irish accent, calm and authoritative, low and shaking, stress on the last word",
+        ])
+        let plain = SpeechGenerationRequest(text: "Hello")
+        XCTAssertNil(plain.styleInstruction)
+        XCTAssertEqual(plain.wireFields, ["text": "Hello", "provider": "google"])
+    }
 }

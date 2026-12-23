@@ -60,7 +60,7 @@ enum DialogueDeliveryRunner {
             if shouldStop() || Task.isCancelled { break }
             guard let scene = pvm.project.sequences.flatMap(\.scenes).first(where: { $0.uuid == target.sceneUUID }),
                   let brief = DialogueDeliveryDirector.brief(scene: scene, characters: pvm.project.characters,
-                                                             projectName: pvm.project.name, genre: pvm.project.genre,
+                                                             context: .init(project: pvm.project, sceneUUID: scene.uuid),
                                                              only: target.lines) else { continue }
             progress(scene.name)
             outcome.scenes += 1

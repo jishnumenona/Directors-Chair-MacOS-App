@@ -15,7 +15,7 @@ import Foundation
 public enum DialogueDeliveryDirector {
 
     /// Bump when the wording changes in a way that should be re-judged.
-    public static let version = 1
+    public static let version = 2
 
     public static let systemPrompt = """
     You are a dialogue director preparing voice actors for a film scene. For each numbered \
@@ -31,6 +31,7 @@ public enum DialogueDeliveryDirector {
     - Tags on a line are the writer's intention. Honour them.
     - 6 to 20 words per direction, lower case, no full stop, no quotation marks, never repeat \
     the line's words.
+    - Write every direction in English, whatever language the lines are in.
     - Do not make every line intense. Most lines in a scene are quiet; save extremes for the \
     moments that earn them.
 
@@ -51,11 +52,53 @@ public enum DialogueDeliveryDirector {
         public let lines: [Line]
     }
 
+    /// What the project knows beyond the scene itself.
+    public struct Context: Equatable, Sendable {
+        public var projectName: String
+        public var genre: String
+        /// The film in two or three sentences.
+        public var logline: String
+        public var languages: [String]
+        /// The scene before this one, as "name: what happened".
+        public var before: String
+
+        public init(projectName: String = "", genre: String = "", logline: String = "",
+                    languages: [String] = [], before: String = "") {
+            self.projectName = projectName
+            self.genre = genre
+            self.logline = logline
+            self.languages = languages
+            self.before = before
+        }
+
+        /// Everything the project holds for a scene: its name, genre,
+        /// logline, languages and the scene that comes before.
+        public init(project: Project, sceneUUID: String) {
+            let scenes = project.sequences.flatMap(\.scenes)
+            var before = ""
+            if let at = scenes.firstIndex(where: { $0.uuid == sceneUUID }), at > 0 {
+                let earlier = scenes[at - 1]
+                let about = earlier.sceneOverviewSummary.flatMap { $0.isEmpty ? nil : $0 } ?? earlier.description
+                let text = DialogueDeliveryDirector.plain(about)
+                if !text.isEmpty { before = "\(earlier.name): \(String(text.prefix(400)))" }
+            }
+            self.init(projectName: project.name, genre: project.genre,
+                      logline: DialogueDeliveryDirector.plain(project.overviewLogline),
+                      languages: project.languages, before: before)
+        }
+    }
+
     /// The scene as text. Returns nil when the scene has no spoken line.
     /// `only` limits which lines are asked for (the rest still appear as
     /// context); nil = every line.
     public static func brief(scene: DirectorsChairCore.Scene, characters: [Character], projectName: String = "",
                              genre: String = "", only: Set<String>? = nil) -> Brief? {
+        brief(scene: scene, characters: characters, context: Context(projectName: projectName, genre: genre), only: only)
+    }
+
+    public static func brief(scene: DirectorsChairCore.Scene, characters: [Character], context: Context,
+                             only: Set<String>? = nil) -> Brief? {
+        let projectName = context.projectName, genre = context.genre
         var items: [(order: Int, rank: Int, text: String, line: Line?)] = []
         var lines: [Line] = []
         let spoken = scene.dialogues.enumerated()
@@ -91,6 +134,9 @@ public enum DialogueDeliveryDirector {
         var header: [String] = []
         if !projectName.isEmpty { header.append("Film: \(projectName)") }
         if !genre.isEmpty { header.append("Genre: \(genre)") }
+        if !context.logline.isEmpty { header.append("Story: \(context.logline)") }
+        if !context.languages.isEmpty { header.append("Dialogue language: \(context.languages.joined(separator: ", "))") }
+        if !context.before.isEmpty { header.append("Just before this scene — \(context.before)") }
         header.append("Scene: \(scene.name)")
         if let place = scene.location, !place.isEmpty { header.append("Place: \(place)") }
         if let time = scene.timeOfDay, !time.isEmpty { header.append("Time: \(time)") }
@@ -100,6 +146,12 @@ public enum DialogueDeliveryDirector {
         if !about.isEmpty { parts.append("What happens: \(about)") }
         if let summary = scene.sceneOverviewSummary, !summary.isEmpty, summary != about {
             parts.append("Summary: \(summary)")
+        }
+        let notes = plain(scene.notes)
+        if !notes.isEmpty { parts.append("Director's notes: \(String(notes.prefix(400)))") }
+        if let feelings = scene.sceneEmotionalAnalysis, !feelings.isEmpty {
+            let strongest = feelings.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(4).map(\.key)
+            parts.append("Feeling of the scene: \(strongest.joined(separator: ", "))")
         }
 
         let speakers = Set(spoken.map { $0.character.lowercased() })
@@ -152,7 +204,19 @@ public enum DialogueDeliveryDirector {
                       character.voiceStyle] {
             if let value, !value.isEmpty { traits.append(value) }
         }
-        return traits.isEmpty ? nil : "- \(character.name): \(traits.joined(separator: ", "))"
+        // Who the person is: role, age, the strongest traits, what is written about them.
+        var who: [String] = []
+        if !character.role.isEmpty { who.append(character.role) }
+        if character.age > 0 { who.append("\(character.age) years old") }
+        let strong = character.traits.filter { $0.value >= 75 }
+            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(4).map { $0.key.lowercased() }
+        if !strong.isEmpty { who.append("strongly \(strong.joined(separator: ", "))") }
+        let about = plain(character.about)
+        if !about.isEmpty { who.append(String(about.prefix(300))) }
+        guard !traits.isEmpty || !who.isEmpty else { return nil }
+        var line = "- \(character.name): \(traits.joined(separator: ", "))"
+        if !who.isEmpty { line += (traits.isEmpty ? "" : ". ") + who.joined(separator: ". ") }
+        return line
     }
 
     /// Script text without its HTML.

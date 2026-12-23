@@ -490,16 +490,38 @@ public struct SpeechGenerationRequest: Sendable {
         self.voiceAge = voiceAge
     }
 
-    /// Compose all structured voice fields into a single natural language style instruction
-    public var composedStyleInstruction: String? {
+    /// The one voice instruction sent with the line: who the character
+    /// sounds like, then how this line is spoken. The server wraps it as
+    /// "Say in a <instruction> voice: <line>".
+    public var styleInstruction: String? {
         var parts: [String] = []
-        if let tone = voiceTone, !tone.isEmpty { parts.append("in a \(tone) tone") }
-        if let personality = voicePersonality, !personality.isEmpty { parts.append("\(personality)") }
-        if let pace = voicePace, !pace.isEmpty { parts.append("at a \(pace) pace") }
-        if let accent = voiceAccent, !accent.isEmpty { parts.append("with a \(accent) accent") }
-        if let age = voiceAge, !age.isEmpty { parts.append("like a \(age) person") }
-        if let extra = emotion, !extra.isEmpty { parts.append(extra) }
-        return parts.isEmpty ? nil : "Speak " + parts.joined(separator: ", ")
+        func add(_ value: String?, _ shape: (String) -> String = { $0 }) {
+            let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty { parts.append(shape(text)) }
+        }
+        add(voiceAge) { $0.lowercased() }
+        add(voiceTone) { "\($0.lowercased()) tone" }
+        add(voicePersonality) { $0.lowercased() }
+        add(voicePace) { $0.lowercased() == "normal" ? "" : "\($0.lowercased()) pace" }
+        add(voiceAccent) { "\($0) accent" }
+        add(emotion) { text in
+            for lead in ["Say ", "Speak "] where text.hasPrefix(lead) { return String(text.dropFirst(lead.count)) }
+            return text
+        }
+        parts.removeAll(where: \.isEmpty)
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// What is sent to the server. The character's voice fields travel
+    /// inside the one instruction and NOT as separate fields: the server
+    /// drops the instruction — and with it the line's own direction —
+    /// whenever a separate voice field is present (DC-0147).
+    public var wireFields: [String: String] {
+        var body = ["text": text, "provider": provider.rawValue]
+        if let voiceName { body["voice_name"] = voiceName }
+        if let styleInstruction { body["emotion"] = styleInstruction }
+        if let characterName { body["character_name"] = characterName }
+        return body
     }
 }
 
@@ -1390,29 +1412,7 @@ public actor AIServiceClient {
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         applyAuthHeader(to: &urlRequest)
 
-        var body: [String: Any] = [
-            "text": request.text,
-            "provider": request.provider.rawValue
-        ]
-
-        if let voiceName = request.voiceName {
-            body["voice_name"] = voiceName
-        }
-        // Send composed style instruction as emotion, falling back to raw emotion
-        if let composed = request.composedStyleInstruction {
-            body["emotion"] = composed
-        } else if let emotion = request.emotion {
-            body["emotion"] = emotion
-        }
-        if let characterName = request.characterName {
-            body["character_name"] = characterName
-        }
-        // Also send structured fields for server-side fallback composition
-        if let tone = request.voiceTone { body["voice_tone"] = tone }
-        if let personality = request.voicePersonality { body["voice_personality"] = personality }
-        if let pace = request.voicePace { body["voice_pace"] = pace }
-        if let accent = request.voiceAccent { body["voice_accent"] = accent }
-        if let age = request.voiceAge { body["voice_age"] = age }
+        let body = request.wireFields
 
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
 
