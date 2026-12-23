@@ -152,9 +152,13 @@ struct PlaybackView: View {
             plan: { onlyUnvoiced in
                 DialogueVoicingPlan.timeline(in: projectViewModel.project, onlyUnvoiced: onlyUnvoiced)
             },
-            start: { plan in
+            start: { plan, directFirst in
                 Task { @MainActor in
-                    await voicingBatch.run(plan: plan, projectViewModel: projectViewModel, provider: provider) { request in
+                    let direction = directFirst
+                        ? (provider: AIProviderSelection.shared.provider(for: .text), write: DialogueDeliveryRunner.live)
+                        : nil
+                    await voicingBatch.run(plan: plan, projectViewModel: projectViewModel, provider: provider,
+                                           direction: direction) { request in
                         try await AIServiceClient.shared.generateSpeech(request).audioData
                     }
                     buildPlaylist()

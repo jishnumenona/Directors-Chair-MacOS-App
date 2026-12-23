@@ -55,10 +55,15 @@ final class GenerateDialogueAudioAction: ProjectAssistantAction, AssistantAction
     }
 
     private let makeGenerate: @MainActor () -> Generate
+    /// Writes each line's delivery direction from its scene before voicing
+    /// (DC-0146); nil = voice from what the lines already carry.
+    private let directionWriter: DialogueDeliveryRunner.Write?
 
     init(projectViewModel: ProjectViewModel?, coordinator: AppCoordinator?,
+         directionWriter: DialogueDeliveryRunner.Write? = nil,
          makeGenerate: @escaping @MainActor () -> Generate) {
         self.makeGenerate = makeGenerate
+        self.directionWriter = directionWriter
         super.init(projectViewModel: projectViewModel, coordinator: coordinator)
     }
 
@@ -127,6 +132,14 @@ final class GenerateDialogueAudioAction: ProjectAssistantAction, AssistantAction
         let directory = try DialogueVoicer.directory(besides: projectFile)
         let generate = makeGenerate()
 
+        // DC-0146: decide how each line is spoken from the scene first.
+        // Best effort — a failure leaves the lines to their tags.
+        if let directionWriter {
+            await DialogueDeliveryRunner.direct(
+                lines: Set(lines.map { pvm.project.sequences[seq].scenes[sc].dialogues[$0].uuid }), in: pvm,
+                provider: AIProviderSelection.shared.provider(for: .text), write: directionWriter)
+        }
+
         var voiced = 0
         for i in lines {
             let line = pvm.project.sequences[seq].scenes[sc].dialogues[i]
@@ -134,6 +147,7 @@ final class GenerateDialogueAudioAction: ProjectAssistantAction, AssistantAction
             // the Timeline seam and the Playback batch.
             let request = DialogueVoicer.request(
                 text: Self.plainText(line.text), characterName: line.character, tags: line.tags,
+                delivery: line.delivery,
                 character: DialogueVoicer.character(named: line.character, in: pvm.project),
                 provider: AIProviderSelection.shared.provider(for: .speech))
             let audioData = try await generate(request)
@@ -158,6 +172,7 @@ extension AssistantActionFactory {
         [
             GenerateDialogueAudioAction(
                 projectViewModel: projectViewModel, coordinator: coordinator,
+                directionWriter: DialogueDeliveryRunner.live,
                 makeGenerate: {
                     { request in
                         try await AIServiceClient.shared.generateSpeech(request).audioData

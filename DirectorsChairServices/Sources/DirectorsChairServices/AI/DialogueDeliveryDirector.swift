@@ -1,0 +1,167 @@
+// DirectorsChairServices/AI/DialogueDeliveryDirector.swift
+//
+// DC-0146: how each dialogue line should be spoken, written from the
+// scene it sits in. The text model reads the scene — place, time, what
+// happens, every line in order, each speaker's voice — and returns one
+// short direction per line. The voice service is then given that
+// direction with the line, so a take carries the emotion of the moment
+// and not only the character's fixed style.
+//
+// Pure: builds the request and reads the answer. The caller makes the call.
+
+import DirectorsChairCore
+import Foundation
+
+public enum DialogueDeliveryDirector {
+
+    /// Bump when the wording changes in a way that should be re-judged.
+    public static let version = 1
+
+    public static let systemPrompt = """
+    You are a dialogue director preparing voice actors for a film scene. For each numbered \
+    dialogue line you write ONE delivery direction: how the line is spoken at that moment in \
+    the scene.
+
+    Rules:
+    - Base each direction on the scene: where it is, what has just happened, what the speaker \
+    wants, who they are speaking to, and how the feeling moves from line to line.
+    - Describe the voice only: emotion and its intensity, volume, pace, pitch, breath, pauses, \
+    where the stress falls. No camera, no movement, no facial expression.
+    - Keep the character's own voice: a calm character stays recognisably calm under stress.
+    - Tags on a line are the writer's intention. Honour them.
+    - 6 to 20 words per direction, lower case, no full stop, no quotation marks, never repeat \
+    the line's words.
+    - Do not make every line intense. Most lines in a scene are quiet; save extremes for the \
+    moments that earn them.
+
+    Answer with a JSON object only, one key per line label, for example:
+    {"L1": "quiet and guarded, barely above a whisper, slows on the last words", \
+    "L2": "bright and teasing, quick, a short laugh before the first word"}
+    """
+
+    /// One spoken line as the model is shown it.
+    public struct Line: Equatable, Sendable {
+        public let label: String
+        public let uuid: String
+    }
+
+    /// The scene laid out for the model, and which label stands for which line.
+    public struct Brief: Equatable, Sendable {
+        public let prompt: String
+        public let lines: [Line]
+    }
+
+    /// The scene as text. Returns nil when the scene has no spoken line.
+    /// `only` limits which lines are asked for (the rest still appear as
+    /// context); nil = every line.
+    public static func brief(scene: DirectorsChairCore.Scene, characters: [Character], projectName: String = "",
+                             genre: String = "", only: Set<String>? = nil) -> Brief? {
+        var items: [(order: Int, rank: Int, text: String, line: Line?)] = []
+        var lines: [Line] = []
+        let spoken = scene.dialogues.enumerated()
+            .sorted { ($0.element.chronologyNumber, $0.offset) < ($1.element.chronologyNumber, $1.offset) }
+            .map(\.element)
+        for dialogue in spoken {
+            let text = plain(dialogue.text)
+            guard !text.isEmpty else { continue }
+            let asked = only.map { $0.contains(dialogue.uuid) } ?? true
+            var row = ""
+            var line: Line?
+            if asked {
+                let label = "L\(lines.count + 1)"
+                line = Line(label: label, uuid: dialogue.uuid)
+                lines.append(line!)
+                row = "[\(label)] "
+            }
+            row += "\(dialogue.character.uppercased()): \(text)"
+            if !dialogue.tags.isEmpty { row += "  (tags: \(dialogue.tags.joined(separator: ", ")))" }
+            items.append((dialogue.chronologyNumber, 1, row, line))
+        }
+        guard !lines.isEmpty else { return nil }
+        for action in scene.actions {
+            let text = plain(action.description)
+            if !text.isEmpty { items.append((action.chronologyNumber, 0, "(action) \(text)", nil)) }
+        }
+        for narration in scene.narrations {
+            let text = plain(narration.text)
+            if !text.isEmpty { items.append((narration.chronologyNumber, 0, "(narration) \(text)", nil)) }
+        }
+
+        var parts: [String] = []
+        var header: [String] = []
+        if !projectName.isEmpty { header.append("Film: \(projectName)") }
+        if !genre.isEmpty { header.append("Genre: \(genre)") }
+        header.append("Scene: \(scene.name)")
+        if let place = scene.location, !place.isEmpty { header.append("Place: \(place)") }
+        if let time = scene.timeOfDay, !time.isEmpty { header.append("Time: \(time)") }
+        if let weather = scene.weather, !weather.isEmpty { header.append("Weather: \(weather)") }
+        parts.append(header.joined(separator: "\n"))
+        let about = plain(scene.description)
+        if !about.isEmpty { parts.append("What happens: \(about)") }
+        if let summary = scene.sceneOverviewSummary, !summary.isEmpty, summary != about {
+            parts.append("Summary: \(summary)")
+        }
+
+        let speakers = Set(spoken.map { $0.character.lowercased() })
+        let voices = characters.filter { speakers.contains($0.name.lowercased()) }.compactMap { voiceLine(for: $0) }
+        if !voices.isEmpty { parts.append("The speakers:\n" + voices.joined(separator: "\n")) }
+
+        let script = items.sorted { ($0.order, $0.rank) < ($1.order, $1.rank) }.map(\.text)
+        parts.append("The scene, in order:\n" + script.joined(separator: "\n"))
+        parts.append("Write a delivery direction for each of: \(lines.map(\.label).joined(separator: ", ")).")
+        return Brief(prompt: parts.joined(separator: "\n\n"), lines: lines)
+    }
+
+    /// The request for a brief. The answer is short: about 40 tokens a line.
+    public static func request(for brief: Brief, provider: AIProvider) -> TextGenerationRequest {
+        TextGenerationRequest(prompt: brief.prompt, provider: provider,
+                              maxTokens: min(4096, 300 + brief.lines.count * 60),
+                              temperature: 0.6, systemPrompt: systemPrompt)
+    }
+
+    /// The directions in the model's answer, by dialogue uuid. Lines the
+    /// model left out, or answered with nothing usable, are absent.
+    public static func directions(in answer: String, for brief: Brief) -> [String: String] {
+        guard let start = answer.firstIndex(of: "{"), let end = answer.lastIndex(of: "}"), start < end,
+              let object = try? JSONSerialization.jsonObject(with: Data(answer[start...end].utf8)) as? [String: Any]
+        else { return [:] }
+        var found: [String: String] = [:]
+        for line in brief.lines {
+            guard let raw = object[line.label] as? String else { continue }
+            let direction = tidy(raw)
+            if !direction.isEmpty { found[line.uuid] = direction }
+        }
+        return found
+    }
+
+    /// One line, no wrapping quotes or closing full stop, at most 200 characters.
+    static func tidy(_ raw: String) -> String {
+        var text = raw.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”"))
+        while text.hasSuffix(".") { text.removeLast() }
+        if text.count > 200 { text = String(text.prefix(200)).trimmingCharacters(in: .whitespaces) }
+        return text
+    }
+
+    static func voiceLine(for character: Character) -> String? {
+        var traits: [String] = []
+        if !character.gender.isEmpty { traits.append(character.gender.lowercased()) }
+        for value in [character.voiceAge, character.voiceTone, character.voicePersonality,
+                      character.voicePace.map { "\($0) pace" }, character.voiceAccent.map { "\($0) accent" },
+                      character.voiceStyle] {
+            if let value, !value.isEmpty { traits.append(value) }
+        }
+        return traits.isEmpty ? nil : "- \(character.name): \(traits.joined(separator: ", "))"
+    }
+
+    /// Script text without its HTML.
+    static func plain(_ text: String) -> String {
+        var result = text
+        if result.contains("<"), let regex = try? NSRegularExpression(pattern: "<[^>]+>") {
+            result = regex.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: result.utf16.count),
+                                                    withTemplate: " ")
+        }
+        return result.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}

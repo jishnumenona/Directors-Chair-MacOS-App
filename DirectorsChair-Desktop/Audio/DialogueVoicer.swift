@@ -47,22 +47,29 @@ enum DialogueVoicer {
         character?.voice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
     }
 
-    /// The emotion direction: the character's voice style plus the line's tags.
-    static func emotion(for character: Character?, tags: [String]) -> String? {
+    /// The spoken direction: the character's voice style, then how this
+    /// line is delivered. A delivery direction written for the line
+    /// (DC-0146) stands in for its bare tags, which it was written from.
+    static func emotion(for character: Character?, tags: [String], delivery: String? = nil) -> String? {
         var parts: [String] = []
         if let style = character?.voiceStyle, !style.isEmpty { parts.append(style) }
-        parts.append(contentsOf: tags)
+        let direction = delivery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if direction.isEmpty {
+            parts.append(contentsOf: tags)
+        } else {
+            parts.append(direction)
+        }
         return parts.isEmpty ? nil : "Say \(parts.joined(separator: ", "))"
     }
 
     /// The request for one line. `text` is already plain.
-    static func request(text: String, characterName: String, tags: [String],
+    static func request(text: String, characterName: String, tags: [String], delivery: String? = nil,
                         character: Character?, provider: AIProvider) -> SpeechGenerationRequest {
         SpeechGenerationRequest(
             text: text,
             provider: provider,
             voiceName: voiceName(for: character),
-            emotion: emotion(for: character, tags: tags),
+            emotion: emotion(for: character, tags: tags, delivery: delivery),
             characterName: characterName,
             voiceTone: character?.voiceTone,
             voicePersonality: character?.voicePersonality,
