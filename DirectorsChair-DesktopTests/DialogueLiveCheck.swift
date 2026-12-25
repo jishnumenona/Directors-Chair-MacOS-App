@@ -75,7 +75,9 @@ final class DialogueLiveCheck: XCTestCase {
         if let token { await AIServiceClient.shared.setAuthToken(token) }
         try XCTSkipUnless(signedIn, "brief.txt is written. The development build is not signed in, so the services were not called.")
 
-        let textProvider = await AIProviderSelection.shared.provider(for: .text)
+        // TEST_RUNNER_DC_DIALOGUE_TEXT=<service id> directs with another text service than the app's.
+        let chosen = await AIProviderSelection.shared.provider(for: .text)
+        let textProvider = environment["DC_DIALOGUE_TEXT"].flatMap { AIProvider(rawValue: $0) } ?? chosen
         let voiceProvider = await AIProviderSelection.shared.provider(for: .speech)
         let answer = try await DialogueDeliveryRunner.live(DialogueDeliveryDirector.request(for: brief, provider: textProvider))
         try answer.write(to: out.appendingPathComponent("answer.txt"), atomically: true, encoding: .utf8)

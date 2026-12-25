@@ -15,11 +15,16 @@ import difflib, html, json, re, sys, unicodedata, wave
 from pathlib import Path
 
 MODEL = "mlx-community/whisper-large-v3-turbo"
+NUMBERS = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
+           "eight": "8", "nine": "9", "ten": "10", "twenty": "20", "thirty": "30", "forty": "40", "fifty": "50",
+           "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90", "hundred": "100"}
 LANGUAGES = {"english": "en", "malayalam": "ml", "hindi": "hi", "tamil": "ta"}
 
 
 def words(text):
     text = unicodedata.normalize("NFC", text).lower()
+    for word, digits in NUMBERS.items():
+        text = re.sub(rf"\b{word}\b", digits, text)
     return re.findall(r"[^\W_]+(?:['’][^\W_]+)?", text)
 
 
@@ -57,8 +62,12 @@ def main(folder):
         if not name:
             return None
         path = folder / name
-        result = mlx_whisper.transcribe(str(path), path_or_hf_repo=MODEL, language=language)
-        heard = result["text"].strip()
+        try:
+            result = mlx_whisper.transcribe(str(path), path_or_hf_repo=MODEL, language=language)
+            heard = result["text"].strip()
+        except Exception:
+            return {"file": name, "heard": "(not audio: " + path.read_bytes()[:120].decode("utf-8", "replace") + ")",
+                    "seconds": None}
         return {"file": name, "heard": heard, "seconds": seconds(path)}
 
     rows = []

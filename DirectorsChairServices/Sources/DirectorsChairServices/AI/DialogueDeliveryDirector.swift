@@ -15,7 +15,7 @@ import Foundation
 public enum DialogueDeliveryDirector {
 
     /// Bump when the wording changes in a way that should be re-judged.
-    public static let version = 2
+    public static let version = 3
 
     public static let systemPrompt = """
     You are a dialogue director preparing voice actors for a film scene. For each numbered \
@@ -35,9 +35,11 @@ public enum DialogueDeliveryDirector {
     - Do not make every line intense. Most lines in a scene are quiet; save extremes for the \
     moments that earn them.
 
-    Answer with a JSON object only, one key per line label, for example:
-    {"L1": "quiet and guarded, barely above a whisper, slows on the last words", \
-    "L2": "bright and teasing, quick, a short laugh before the first word"}
+    - Every line gets its own direction, written for that line alone. Two lines never share \
+    the same wording.
+
+    Answer with a JSON object only, one key per line label, in this shape:
+    {"L1": "<how L1 is spoken>", "L2": "<how L2 is spoken>"}
     """
 
     /// One spoken line as the model is shown it.
@@ -181,16 +183,27 @@ public enum DialogueDeliveryDirector {
         for line in brief.lines {
             guard let raw = object[line.label] as? String else { continue }
             let direction = tidy(raw)
-            if !direction.isEmpty { found[line.uuid] = direction }
+            if !direction.isEmpty, !direction.contains("<") { found[line.uuid] = direction }
         }
-        return found
+        // A model that hands the same sentence to three or more lines has
+        // not read the scene. Those lines go without, and are voiced from
+        // their tags.
+        let uses = Dictionary(grouping: found.values, by: { $0.lowercased() }).mapValues(\.count)
+        return found.filter { (uses[$0.value.lowercased()] ?? 0) < 3 }
     }
 
     /// One line, no wrapping quotes or closing full stop, at most 200 characters.
     static func tidy(_ raw: String) -> String {
         var text = raw.replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”"))
+        while text.hasSuffix(".") { text.removeLast() }
+        // Quotes that wrap the whole direction go; a quoted word at either end stays.
+        for (open, close) in [("\"", "\""), ("“", "”"), ("'", "'")] {
+            if text.count > 1, text.hasPrefix(open), text.hasSuffix(close),
+               !text.dropFirst().dropLast().contains(where: { String($0) == open || String($0) == close }) {
+                text = String(text.dropFirst().dropLast())
+            }
+        }
         while text.hasSuffix(".") { text.removeLast() }
         if text.count > 200 { text = String(text.prefix(200)).trimmingCharacters(in: .whitespaces) }
         return text

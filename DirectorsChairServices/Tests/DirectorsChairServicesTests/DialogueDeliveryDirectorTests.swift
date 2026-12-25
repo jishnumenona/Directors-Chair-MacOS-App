@@ -146,4 +146,33 @@ final class DialogueDeliveryDirectorTests: XCTestCase {
         XCTAssertNil(plain.styleInstruction)
         XCTAssertEqual(plain.wireFields, ["text": "Hello", "provider": "google"])
     }
+
+    func testADirectionKeepsAQuotedWordAtItsEnd() {
+        XCTAssertEqual(DialogueDeliveryDirector.tidy("heavy, a short pause before 'hate'"), "heavy, a short pause before 'hate'")
+        XCTAssertEqual(DialogueDeliveryDirector.tidy("'low and flat'"), "low and flat")
+    }
+
+    func testADirectionHandedToThreeLinesIsNotUsed() throws {
+        var crowded = scene()
+        crowded.dialogues = (1...4).map { Dialogue(uuid: "d\($0)", character: "Mara", text: "Line \($0)", chronologyNumber: $0) }
+        let brief = try XCTUnwrap(DialogueDeliveryDirector.brief(scene: crowded, characters: []))
+        let answer = #"{"L1": "bright and teasing", "L2": "Bright and teasing", "L3": "bright and teasing", "L4": "low, tired"}"#
+        XCTAssertEqual(DialogueDeliveryDirector.directions(in: answer, for: brief), ["d4": "low, tired"])
+        XCTAssertEqual(DialogueDeliveryDirector.directions(in: #"{"L1": "<how L1 is spoken>"}"#, for: brief), [:])
+        XCTAssertFalse(DialogueDeliveryDirector.systemPrompt.contains("bright and teasing"), "no example to copy")
+    }
+
+    func testAnErrorAnswerFromTheVoiceServiceIsNotAudio() {
+        let failure = Data(#"{"success":false,"error":"google TTS returned no audio"}"#.utf8)
+        XCTAssertEqual(AIServiceClient.speechFailure(in: failure, contentType: "application/json"), "google TTS returned no audio")
+        XCTAssertEqual(AIServiceClient.speechFailure(in: failure, contentType: "audio/wav"), "google TTS returned no audio")
+        XCTAssertNil(AIServiceClient.speechFailure(in: Data("RIFF....WAVE".utf8), contentType: "audio/wav"))
+        XCTAssertNotNil(AIServiceClient.speechFailure(in: Data(), contentType: "audio/wav"))
+    }
+
+    func testVoiceFieldsThatSayNothingAreLeftOut() {
+        let request = SpeechGenerationRequest(text: "Hi", emotion: "Say quietly", voiceTone: "Serious",
+                                              voicePace: "Normal", voiceAccent: "None")
+        XCTAssertEqual(request.styleInstruction, "serious tone, quietly")
+    }
 }

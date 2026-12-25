@@ -497,12 +497,14 @@ public struct SpeechGenerationRequest: Sendable {
         var parts: [String] = []
         func add(_ value: String?, _ shape: (String) -> String = { $0 }) {
             let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !text.isEmpty { parts.append(shape(text)) }
+            if !text.isEmpty, !["none", "normal", "neutral", "default", "n/a"].contains(text.lowercased()) {
+                parts.append(shape(text))
+            }
         }
         add(voiceAge) { $0.lowercased() }
         add(voiceTone) { "\($0.lowercased()) tone" }
         add(voicePersonality) { $0.lowercased() }
-        add(voicePace) { $0.lowercased() == "normal" ? "" : "\($0.lowercased()) pace" }
+        add(voicePace) { "\($0.lowercased()) pace" }
         add(voiceAccent) { "\($0) accent" }
         add(emotion) { text in
             for lead in ["Say ", "Speak "] where text.hasPrefix(lead) { return String(text.dropFirst(lead.count)) }
@@ -1404,6 +1406,19 @@ public actor AIServiceClient {
 
     // MARK: - Speech Generation
 
+    static let speechAttempts = 3
+
+    /// The server's error message when a "successful" speech answer is not
+    /// audio but a JSON failure; nil when the answer is audio.
+    static func speechFailure(in data: Data, contentType: String?) -> String? {
+        let looksLikeJSON = (contentType ?? "").lowercased().contains("json") || data.first == UInt8(ascii: "{")
+        guard looksLikeJSON else { return data.isEmpty ? "The voice service returned nothing." : nil }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "The voice service returned no audio."
+        }
+        return (object["error"] as? String) ?? "The voice service returned no audio."
+    }
+
     /// Generate speech audio from text using TTS
     public func generateSpeech(_ request: SpeechGenerationRequest) async throws -> SpeechGenerationResponse {
         let url = baseURL.appendingPathComponent("generate/speech")
@@ -1416,7 +1431,22 @@ public actor AIServiceClient {
 
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, httpResponse) = try await performWithAutoRefresh(urlRequest)
+        // The server answers 200 with a JSON error when the voice model
+        // returns nothing, which it does now and then for short lines.
+        // That is never a take: ask again, then report it (DC-0147).
+        var data = Data()
+        var httpResponse = HTTPURLResponse()
+        for attempt in 1...Self.speechAttempts {
+            (data, httpResponse) = try await performWithAutoRefresh(urlRequest)
+            guard httpResponse.statusCode == 200,
+                  let problem = Self.speechFailure(in: data,
+                                                   contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"))
+            else { break }
+            if attempt == Self.speechAttempts || !problem.lowercased().contains("no audio") {
+                throw AIClientError.requestFailed(problem)
+            }
+        }
+
 
         switch httpResponse.statusCode {
         case 401:

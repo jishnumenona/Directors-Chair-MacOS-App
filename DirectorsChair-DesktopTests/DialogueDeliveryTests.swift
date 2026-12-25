@@ -166,4 +166,9 @@ final class DialogueDeliveryTests: XCTestCase {
         XCTAssertNotNil(summary.directionProblem)
         XCTAssertEqual(spoken.all.first?.emotion, "Say calm and low, urgent", "voiced from the tags")
     }
+
+    func testScreenplayMarksAreNotSentAsHowALineSounds() {
+        XCTAssertEqual(DialogueVoicer.emotion(for: nil, tags: ["O.S.", "beat", "urgent", "V.O.", "CONT'D"]), "Say urgent")
+        XCTAssertNil(DialogueVoicer.emotion(for: nil, tags: ["O.S."]))
+    }
 }

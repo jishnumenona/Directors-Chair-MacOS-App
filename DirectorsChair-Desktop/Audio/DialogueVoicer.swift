@@ -55,11 +55,19 @@ enum DialogueVoicer {
         if let style = character?.voiceStyle, !style.isEmpty { parts.append(style) }
         let direction = delivery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if direction.isEmpty {
-            parts.append(contentsOf: tags)
+            parts.append(contentsOf: tags.filter(isSpokenDirection))
         } else {
             parts.append(direction)
         }
         return parts.isEmpty ? nil : "Say \(parts.joined(separator: ", "))"
+    }
+
+    /// Screenplay marks that say where a voice comes from or where a pause
+    /// falls, not how the line sounds: they are not sent to the voice.
+    static func isSpokenDirection(_ tag: String) -> Bool {
+        let mark = tag.lowercased().filter { $0.isLetter }
+        return !["os", "vo", "oc", "contd", "cont", "continued", "beat", "offscreen", "voiceover", "pause", "intophone", "onphone"]
+            .contains(mark)
     }
 
     /// The request for one line. `text` is already plain.

@@ -207,13 +207,25 @@ extension ProjectsExplorerView {
             return
         }
         if cloudListings.isEmpty { cloudState = .loading }
-        do {
-            cloudListings = try await syncEngine.cloudDirectory()
-            cloudState = .ready
-        } catch {
-            cloudState = (error as? SyncAPIError) == .notAuthenticated
-                ? .signedOut
-                : .failed("Couldn't reach DirectorsChair Cloud — check your connection.")
+        // At launch the account is restored a moment before the cloud
+        // connection is given its session; "not signed in" from the cloud
+        // while the account is signed in is that moment, so ask again.
+        for attempt in 1...4 {
+            do {
+                cloudListings = try await syncEngine.cloudDirectory()
+                cloudState = .ready
+                return
+            } catch {
+                let notSignedIn = (error as? SyncAPIError) == .notAuthenticated
+                if notSignedIn, attempt < 4, authManager.isAuthenticated {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    continue
+                }
+                cloudState = notSignedIn
+                    ? .signedOut
+                    : .failed("Couldn't reach DirectorsChair Cloud — check your connection.")
+                return
+            }
         }
     }
 
