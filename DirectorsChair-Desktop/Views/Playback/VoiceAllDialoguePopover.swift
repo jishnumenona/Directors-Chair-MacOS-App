@@ -81,7 +81,7 @@ struct VoiceAllDialoguePopover: View {
             Toggle("Direct each line from its scene first", isOn: $directFirst)
                 .toggleStyle(.checkbox)
                 .font(.caption)
-                .help("The text service reads each scene and decides how every line is spoken — emotion, volume, pace. Directions you already have are kept.")
+                .help("A cloud text service reads each scene and decides how every line is spoken — emotion, volume, pace. Directions you already have are kept. The text model on this Mac is not used for this.")
                 .accessibilityIdentifier("voice-all-direct-first")
             if plan.lines.isEmpty {
                 Text(onlyUnvoiced && plan.alreadyVoiced > 0

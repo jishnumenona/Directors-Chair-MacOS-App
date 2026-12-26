@@ -125,6 +125,7 @@ final class DialogueVoicingBatch: ObservableObject {
             return summary
         }
         cancelRequested = false
+        DialogueVoicer.castVoices(in: pvm)
         // DC-0146: decide how each line is spoken from its scene first. A
         // failure here never stops the voicing — those lines use their tags.
         if let direction {

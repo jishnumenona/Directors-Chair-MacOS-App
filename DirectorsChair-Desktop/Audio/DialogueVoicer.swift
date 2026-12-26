@@ -42,9 +42,20 @@ enum DialogueVoicer {
         project.characters.first { $0.name.lowercased() == name.lowercased() }
     }
 
+    /// Gives every character without a voice one of their own, by gender
+    /// and age (owner 2026-12-26), and keeps it on the character: it shows
+    /// in the Voice tab and every later take uses the same voice. Called
+    /// before lines are voiced.
+    @MainActor
+    static func castVoices(in pvm: ProjectViewModel) {
+        guard pvm.project.characters.contains(where: { !VoiceCasting.isCast($0) }) else { return }
+        VoiceCasting.fill(&pvm.project.characters)
+    }
+
     /// Voice casting: the character's cast voice, else the gender default.
     static func voiceName(for character: Character?) -> String {
-        character?.voice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
+        if let character, VoiceCasting.isCast(character), let voice = character.voice { return voice }
+        return character?.gender.lowercased() == "female" ? "Kore" : "Charon"
     }
 
     /// The spoken direction: the character's voice style, then how this

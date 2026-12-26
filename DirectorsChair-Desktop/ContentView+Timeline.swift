@@ -274,7 +274,10 @@ struct TimelineContainer: View {
                 Task {
                     do {
                         let dialogue = timelineViewModel.findDialogue(sourceItemId: sourceId)
-                        let character = timelineViewModel.findCharacter(name: segment.character)
+                        // A character with no voice is cast first (DC-0147).
+                        DialogueVoicer.castVoices(in: projectViewModel)
+                        let character = DialogueVoicer.character(named: segment.character, in: projectViewModel.project)
+                            ?? timelineViewModel.findCharacter(name: segment.character)
                         // Casting, emotion and text through the one voicer
                         // (DC-0081) — the assistant and Playback share it.
                         let request = DialogueVoicer.request(

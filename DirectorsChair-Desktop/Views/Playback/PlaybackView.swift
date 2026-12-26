@@ -155,7 +155,8 @@ struct PlaybackView: View {
             start: { plan, directFirst in
                 Task { @MainActor in
                     let direction = directFirst
-                        ? (provider: AIProviderSelection.shared.provider(for: .text), write: DialogueDeliveryRunner.live)
+                        ? (provider: DialogueDeliveryDirector.provider(chosen: AIProviderSelection.shared.provider(for: .text)),
+                           write: DialogueDeliveryRunner.live)
                         : nil
                     await voicingBatch.run(plan: plan, projectViewModel: projectViewModel, provider: provider,
                                            direction: direction) { request in

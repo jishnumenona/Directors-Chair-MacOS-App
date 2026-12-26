@@ -315,7 +315,12 @@ extension BubbleView {
         do {
             // Look up character voice
             let character = cachedCharacterMap[dialogue.character]
-            let voiceName = character?.voice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
+            // No cast voice: the one the project-wide rule gives this
+            // character (DC-0147), the same the Timeline and Playback use.
+            let cast = character.flatMap { VoiceCasting.isCast($0) ? $0.voice : nil }
+            let voiceName = cast
+                ?? character.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] }
+                ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
 
             // Build emotion from voiceStyle + tags
             var emotionParts: [String] = []

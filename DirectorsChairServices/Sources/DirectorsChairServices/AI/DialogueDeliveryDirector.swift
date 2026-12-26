@@ -167,6 +167,15 @@ public enum DialogueDeliveryDirector {
     }
 
     /// The request for a brief. The answer is short: about 40 tokens a line.
+    /// The text service that writes the directions (owner 2026-12-26). The
+    /// model on this Mac gives every line the same sentence, so when it is
+    /// the chosen text service the first cloud one stands in for this job.
+    public static func provider(chosen: AIProvider) -> AIProvider {
+        guard chosen == .onDevice else { return chosen }
+        let cloud = AIProviderCatalog.options(for: .text).first { !$0.runsOnThisMac }
+        return cloud.flatMap { AIProvider(rawValue: $0.wireId) } ?? .google
+    }
+
     public static func request(for brief: Brief, provider: AIProvider) -> TextGenerationRequest {
         TextGenerationRequest(prompt: brief.prompt, provider: provider,
                               maxTokens: min(4096, 300 + brief.lines.count * 60),

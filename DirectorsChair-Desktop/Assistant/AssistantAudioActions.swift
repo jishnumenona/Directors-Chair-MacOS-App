@@ -131,13 +131,15 @@ final class GenerateDialogueAudioAction: ProjectAssistantAction, AssistantAction
         let (seq, sc, lines) = try selectedIndices(args, in: pvm)
         let directory = try DialogueVoicer.directory(besides: projectFile)
         let generate = makeGenerate()
+        DialogueVoicer.castVoices(in: pvm)
 
         // DC-0146: decide how each line is spoken from the scene first.
         // Best effort — a failure leaves the lines to their tags.
         if let directionWriter {
             await DialogueDeliveryRunner.direct(
                 lines: Set(lines.map { pvm.project.sequences[seq].scenes[sc].dialogues[$0].uuid }), in: pvm,
-                provider: AIProviderSelection.shared.provider(for: .text), write: directionWriter)
+                provider: DialogueDeliveryDirector.provider(chosen: AIProviderSelection.shared.provider(for: .text)),
+                write: directionWriter)
         }
 
         var voiced = 0
