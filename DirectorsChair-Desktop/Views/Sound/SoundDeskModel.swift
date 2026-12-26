@@ -1,0 +1,371 @@
+//
+//  SoundDeskModel.swift
+//  DirectorsChair-Desktop
+//
+//  DC-0148: what the Sound section's three views share — which view and
+//  what is selected, what is playing, what is being made — and the actions
+//  that reach the project through the bridge.
+//
+
+import AppKit
+import AVFoundation
+import SwiftUI
+import DirectorsChairCore
+import DirectorsChairServices
+import DirectorsChairViews
+
+enum SoundMode: String, CaseIterable, Identifiable {
+    case score, cast, read
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .score: return "Score"
+        case .cast: return "Cast"
+        case .read: return "Table Read"
+        }
+    }
+}
+
+enum SoundSelection: Equatable {
+    case none
+    case line(String)
+    case scene(String)
+    case track(String)
+    case note(String)
+}
+
+enum SoundCastFilter: String, CaseIterable, Identifiable {
+    case everyone, speaking, uncast
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .everyone: return "Everyone"
+        case .speaking: return "Speaking parts"
+        case .uncast: return "No voice yet"
+        }
+    }
+}
+
+@MainActor
+final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    @Published var mode: SoundMode = .score
+    @Published var selection: SoundSelection = .none
+    /// The scene the Table Read shows and the Score highlights.
+    @Published var sceneID = ""
+    /// Cast: the character being cast.
+    @Published var castID = ""
+    @Published var castFilter: SoundCastFilter = .everyone
+    @Published var showInspector = true
+    /// Score: points per second of film.
+    @Published var zoom: Double = 16
+
+    /// Lines whose take is being made.
+    @Published private(set) var busyLines: Set<String> = []
+    @Published private(set) var directing = false
+    /// The character whose voice is being auditioned, and in which voice.
+    @Published private(set) var auditioning = ""
+    /// What is playing: a project-relative path, or "audition:<voice>".
+    @Published private(set) var playing = ""
+    @Published var problem: String?
+    @Published var notice: String?
+
+    // The table read: takes spoken one after another.
+    @Published private(set) var isReading = false
+    @Published private(set) var readingLine = ""
+    /// 0…1 through the line being read.
+    @Published private(set) var readProgress: Double = 0
+    private var readQueue: [SoundDesk.Line] = []
+    private var readIndex = 0
+    private var readTimer: Timer?
+
+    /// Waveforms of sounds in the project, by project-relative path.
+    @Published private(set) var waves: [String: [Float]] = [:]
+    private var wavesAsked: Set<String> = []
+
+    let batch = DialogueVoicingBatch()
+    let bridge = AppSoundBridge.shared
+    private var player: AVAudioPlayer?
+    private var bed: AVAudioPlayer?
+
+    // The film's layout is worked out again only when the script or the
+    // music changes, not on every redraw.
+    private var scored: (sequences: [DirectorsChairCore.Sequence], music: [SoundtrackTrack], score: SoundScore)?
+
+    func score(of project: Project) -> SoundScore {
+        if let scored, scored.sequences == project.sequences, scored.music == project.soundtracks { return scored.score }
+        let made = SoundScore(project: project)
+        scored = (project.sequences, project.soundtracks, made)
+        return made
+    }
+
+    var isBusy: Bool { !busyLines.isEmpty || directing || !auditioning.isEmpty }
+
+    // MARK: - Changing the project
+
+    /// Applies a change through the bridge; a refusal shows as the problem line.
+    func change(_ work: (inout Project) throws -> Void) {
+        do {
+            try bridge.edit(work)
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    func select(line: SoundDesk.Line) {
+        selection = .line(line.uuid)
+        sceneID = line.sceneUUID
+    }
+
+    func open(scene id: String, in mode: SoundMode) {
+        sceneID = id
+        selection = .scene(id)
+        self.mode = mode
+    }
+
+    // MARK: - Waveforms
+
+    /// The waveform of a sound in the project; nil until it has been read.
+    func wave(_ path: String) -> [Float]? {
+        guard !path.isEmpty else { return nil }
+        if let known = waves[path] { return known }
+        guard !wavesAsked.contains(path), let folder = bridge.projectFolder else { return nil }
+        wavesAsked.insert(path)
+        let url = folder.appendingPathComponent(path)
+        Task.detached(priority: .utility) {
+            let samples = (try? WaveformExtractor.extract(from: url, sampleCount: 96).samples) ?? []
+            await MainActor.run { self.waves[path] = samples }
+        }
+        return nil
+    }
+
+    private func forgetWave(_ path: String) {
+        waves[path] = nil
+        wavesAsked.remove(path)
+    }
+
+    // MARK: - Listening
+
+    func toggle(_ relativePath: String) {
+        if playing == relativePath { stop(); return }
+        guard !relativePath.isEmpty, let folder = bridge.projectFolder else { return }
+        stop()
+        do {
+            try start(AVAudioPlayer(contentsOf: folder.appendingPathComponent(relativePath)), as: relativePath)
+        } catch {
+            problem = "That sound could not be played: \(error.localizedDescription)"
+        }
+    }
+
+    private func start(_ made: AVAudioPlayer, as name: String) {
+        made.delegate = self
+        made.play()
+        player = made
+        playing = name
+    }
+
+    /// Stops whatever this section is playing, the table read included.
+    func stop() {
+        readTimer?.invalidate()
+        readTimer = nil
+        isReading = false
+        readingLine = ""
+        readProgress = 0
+        readQueue = []
+        player?.stop()
+        player = nil
+        bed?.stop()
+        bed = nil
+        playing = ""
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            if self.isReading {
+                self.readNext(after: self.readIndex)
+            } else {
+                self.playing = ""
+            }
+        }
+    }
+
+    // MARK: - The table read
+
+    /// Reads lines aloud in order from one of them, skipping lines without a
+    /// take. A looping sound file (an ambience) can run underneath.
+    func read(_ lines: [SoundDesk.Line], from uuid: String? = nil, under ambience: SoundDesk.Note? = nil) {
+        stop()
+        guard lines.contains(where: \.hasTake) else {
+            problem = "None of these lines has a voice yet."
+            return
+        }
+        readQueue = lines
+        isReading = true
+        if let ambience, ambience.hasFile, let folder = bridge.projectFolder,
+           let loop = try? AVAudioPlayer(contentsOf: folder.appendingPathComponent(ambience.file)) {
+            loop.numberOfLoops = -1
+            loop.volume = Float(ambience.level) / 100 * 0.35
+            loop.play()
+            bed = loop
+        }
+        let first = uuid.flatMap { id in lines.firstIndex { $0.uuid == id } } ?? 0
+        readNext(after: first - 1)
+        readTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let player = self.player, player.duration > 0 else { return }
+                self.readProgress = player.currentTime / player.duration
+            }
+        }
+    }
+
+    private func readNext(after index: Int) {
+        guard isReading, let folder = bridge.projectFolder else { return }
+        var next = index + 1
+        while next < readQueue.count {
+            let line = readQueue[next]
+            if line.hasTake, let made = try? AVAudioPlayer(contentsOf: folder.appendingPathComponent(line.take)) {
+                readIndex = next
+                readingLine = line.uuid
+                readProgress = 0
+                selection = .line(line.uuid)
+                start(made, as: line.take)
+                return
+            }
+            next += 1
+        }
+        stop()
+    }
+
+    /// Moves the read one voiced line back or forward.
+    func step(_ direction: Int) {
+        guard isReading else { return }
+        var next = readIndex + direction
+        while next >= 0, next < readQueue.count, !readQueue[next].hasTake { next += direction }
+        guard next >= 0, next < readQueue.count else { return }
+        player?.stop()
+        readNext(after: next - 1)
+    }
+
+    // MARK: - Making
+
+    /// Voices lines one after another, each in its character's voice.
+    func voice(_ lines: [SoundDesk.Line]) async {
+        guard !lines.isEmpty else { return }
+        stop()
+        let ids = lines.map(\.uuid)
+        busyLines.formUnion(ids)
+        let result = await bridge.voice(lines: ids, batch: batch)
+        busyLines.subtract(ids)
+        batch.reset()
+        for line in lines { forgetWave(SoundDesk.takeFolder + "/\(line.uuid).wav") }
+        if result.failed > 0 || result.voiced == 0 {
+            problem = result.problem ?? "No line could be voiced."
+        } else {
+            problem = nil
+            notice = "\(result.voiced) line\(result.voiced == 1 ? "" : "s") voiced"
+        }
+    }
+
+    func direct(_ lines: [SoundDesk.Line], replacing: Bool) async {
+        guard !lines.isEmpty else { return }
+        directing = true
+        let result = await bridge.direct(lines: Set(lines.map(\.uuid)), replacing: replacing)
+        directing = false
+        if result.written == 0 {
+            problem = result.problem ?? "No direction was written: these lines already have one."
+        } else {
+            problem = result.problem
+            notice = "\(result.written) direction\(result.written == 1 ? "" : "s") written"
+        }
+    }
+
+    /// Speaks one of the character's own lines in a voice, without keeping it.
+    func audition(_ character: Character, voice: String, project: Project) async {
+        stop()
+        let sample = SoundDesk.lines(in: project, character: character.name).first
+        var candidate = character
+        candidate.voice = voice.isEmpty ? nil : voice
+        let request = DialogueVoicer.request(
+            text: sample?.text ?? "Hello. My name is \(character.name).", characterName: character.name,
+            tags: sample?.tags ?? [], delivery: sample?.delivery, character: candidate,
+            provider: AIProviderSelection.shared.provider(for: .speech))
+        let name = "audition:\(character.characterId):\(voice)"
+        auditioning = name
+        defer { auditioning = "" }
+        do {
+            try start(AVAudioPlayer(data: await bridge.generate(request)), as: name)
+            problem = nil
+        } catch {
+            problem = "The audition could not be made: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Files
+
+    func addMusic(_ file: URL) {
+        do {
+            let track = try bridge.importMusic(from: file)
+            change { SoundDesk.addMusic(track, to: &$0) }
+            selection = .track(track.id)
+        } catch {
+            problem = "“\(file.lastPathComponent)” could not be added: \(error.localizedDescription)"
+        }
+    }
+
+    /// Gives a sound note the file that realises it.
+    func attach(_ file: URL, toNote id: String) {
+        bringIn(file, named: id, folder: SoundDesk.noteFolder) { path in
+            self.forgetWave(path)
+            self.change { try SoundDesk.updateNote(.init(file: path), note: id, in: &$0) }
+        }
+    }
+
+    /// Uses a recording (an actor, a take made elsewhere) as a line's take.
+    func useRecording(_ file: URL, forLine id: String) {
+        bringIn(file, named: id, folder: SoundDesk.takeFolder) { path in
+            self.forgetWave(path)
+            self.change { try SoundDesk.setTake(path, line: id, in: &$0) }
+        }
+    }
+
+    private func bringIn(_ file: URL, named name: String, folder: String, then use: (String) -> Void) {
+        guard let project = bridge.projectFolder else {
+            problem = "Save the project first, so the sound file has somewhere to go."
+            return
+        }
+        let accessing = file.startAccessingSecurityScopedResource()
+        defer { if accessing { file.stopAccessingSecurityScopedResource() } }
+        do {
+            use(try SoundDesk.bringIn(file, named: name, folder: folder, projectFolder: project))
+        } catch {
+            problem = "“\(file.lastPathComponent)” could not be used: \(error.localizedDescription)"
+        }
+    }
+
+    /// Asks for a sound file and hands it over.
+    func chooseSound(_ use: (URL) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url { use(url) }
+    }
+
+    /// Asks where to save a list and writes it there.
+    func save(_ report: SoundDesk.Report, for project: Project) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(project.name) - \(report.fileName)"
+        panel.allowedContentTypes = [.commaSeparatedText]
+        if let folder = bridge.projectFolder {
+            panel.directoryURL = folder.appendingPathComponent("exports", isDirectory: true)
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try SoundDesk.report(report, for: project).write(to: url, atomically: true, encoding: .utf8)
+            notice = "Saved \(url.lastPathComponent)"
+            problem = nil
+        } catch {
+            problem = "The list could not be saved: \(error.localizedDescription)"
+        }
+    }
+}

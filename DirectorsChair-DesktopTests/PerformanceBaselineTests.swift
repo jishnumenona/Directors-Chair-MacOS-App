@@ -193,7 +193,7 @@ final class BigProjectViewAuditTests: XCTestCase {
             + "characters=\(big.characters.count)")
 
         let views: [AppView] = [.overview, .script, .bubble, .shotList,
-                                .scenes, .assets, .production, .storyDesign,
+                                .scenes, .assets, .production, .storyDesign, .sound,
                                 .curation, .playback, .settings]
         for view in views {
             autoreleasepool {

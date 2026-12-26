@@ -35,6 +35,36 @@ public enum VoiceCasting {
                  "Iapetus", "Algieba", "Umbriel", "Achird", "Zubenelgenubi", "Fenrir", "Puck"],
     ]
 
+    /// Every voice the voice service offers, for a picker: women's voices,
+    /// then men's, then the two whose gender sources disagree on.
+    public static let femaleVoices: [String] = (female[.middle] ?? []).sorted()
+    public static let maleVoices: [String] = (male[.middle] ?? []).sorted()
+    public static let otherVoices: [String] = ["Gacrux", "Sadachbia"]
+
+    /// How each voice sounds, in a word, as the voice service describes it.
+    public static let character: [String: String] = [
+        "Zephyr": "Bright", "Kore": "Firm", "Leda": "Youthful", "Aoede": "Breezy", "Callirrhoe": "Easy-going",
+        "Autonoe": "Bright", "Despina": "Smooth", "Erinome": "Clear", "Laomedeia": "Upbeat", "Achernar": "Soft",
+        "Pulcherrima": "Forward", "Vindemiatrix": "Gentle", "Sulafat": "Warm",
+        "Puck": "Upbeat", "Charon": "Informative", "Fenrir": "Excitable", "Orus": "Firm", "Enceladus": "Breathy",
+        "Iapetus": "Clear", "Umbriel": "Easy-going", "Algieba": "Smooth", "Algenib": "Gravelly",
+        "Rasalgethi": "Informative", "Alnilam": "Firm", "Schedar": "Even", "Achird": "Friendly",
+        "Zubenelgenubi": "Casual", "Sadaltager": "Knowledgeable", "Gacrux": "Mature", "Sadachbia": "Lively",
+    ]
+
+    /// "Kore · Firm".
+    public static func label(_ voice: String) -> String {
+        character[voice].map { "\(voice) · \($0)" } ?? voice
+    }
+
+    /// The catalog's spelling of a stored voice name ("kore" → "Kore"), or
+    /// the name as stored when the catalog does not have it.
+    public static func catalogName(_ voice: String) -> String {
+        let wanted = voice.trimmingCharacters(in: .whitespaces)
+        return (femaleVoices + maleVoices + otherVoices)
+            .first { $0.caseInsensitiveCompare(wanted) == .orderedSame } ?? wanted
+    }
+
     public static func isCast(_ character: Character) -> Bool {
         !(character.voice ?? "").trimmingCharacters(in: .whitespaces).isEmpty
     }

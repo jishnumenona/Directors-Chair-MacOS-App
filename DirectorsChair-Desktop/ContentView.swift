@@ -409,6 +409,9 @@ struct ContentView: View {
         // open; stopping when none is.
         .onAppear {
             dailiesController.configure(projectViewModel: projectViewModel)
+            // DC-0148: sound work, on screen or by an agent, changes this project.
+            AppSoundBridge.shared.configure(projectViewModel: projectViewModel, timelineViewModel: timelineViewModel,
+                                            coordinator: coordinator)
             EditorWorkspaceHolder.shared.projectChanged(to: projectViewModel.projectPath?.deletingLastPathComponent(),
                                                         name: projectViewModel.project.name,
                                                         project: { [weak projectViewModel] in projectViewModel?.project })

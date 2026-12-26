@@ -678,6 +678,8 @@ enum AppView: String, CaseIterable, Identifiable {
     case visionBoard = "Vision Board"
     case production = "Production"
     case storyDesign = "Story Design"
+    /// DC-0148: voice, music and sound in one place.
+    case sound = "Sound"
     case editor = "Editor"
     case curation = "Curation"
     case playback = "Playback"
@@ -698,6 +700,7 @@ enum AppView: String, CaseIterable, Identifiable {
         case .shotList: return "camera"
         case .production: return "theatermasks"
         case .storyDesign: return "book"
+        case .sound: return "waveform"
         case .editor: return "scissors"
         case .curation: return "film.stack"
         case .playback: return "play.rectangle.fill"

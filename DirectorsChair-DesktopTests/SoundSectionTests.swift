@@ -1,0 +1,255 @@
+// DC-0148: the Sound section in the app — the bridge that changes the open
+// project for the tabs and for the agent's tools, the shared music
+// importer, the narrator's voice, and the tabs themselves laid out.
+//
+// With TEST_RUNNER_DC_SOUND_SNAPSHOT=<folder> each view is also written
+// there as sound-<view>.png, to be looked at; TEST_RUNNER_DC_SOUND_PROJECT=
+// <project.json> draws a real project instead of the fixture.
+
+import AppKit
+import SwiftUI
+import XCTest
+import DirectorsChairCore
+import DirectorsChairServices
+import DirectorsChairViews
+@testable import DirectorsChair_Desktop
+
+@MainActor
+final class SoundSectionTests: XCTestCase {
+
+    private var folder: URL!
+    private var projectVM: ProjectViewModel!
+    private var timeline: TimelineViewModel!
+    private let bridge = AppSoundBridge()
+
+    private actor Requests {
+        var all: [SpeechGenerationRequest] = []
+        func add(_ request: SpeechGenerationRequest) { all.append(request) }
+    }
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("dc-sound-app-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        var mara = Character(name: "Mara", role: "Lead")
+        mara.gender = "female"
+        mara.voice = "Kore"
+        mara.voiceTone = "Warm"
+        var ilya = Character(name: "Ilya")
+        ilya.gender = "male"
+        ilya.age = 61
+        var voiced = Dialogue(uuid: "d1", character: "Mara", text: "Run. Now.", tags: ["urgent"], chronologyNumber: 1)
+        voiced.audioFilePath = "assets/audio/dialogues/d1.wav"
+        voiced.delivery = "urgent whisper, clipped, eyes on the door"
+        var project = Project(name: "Fixture Film")
+        project.characters = [mara, ilya]
+        project.sequences = [
+            Sequence(name: "Act 1", scenes: [
+                Scene(uuid: "s1", name: "Opening", description: "d",
+                      dialogues: [voiced, Dialogue(uuid: "d2", character: "Ilya", text: "Where, exactly?", chronologyNumber: 2)],
+                      soundNotes: [SoundNote(uuid: "n1", description: "Rain on a tin roof, steady", soundType: "ambient", chronologyNumber: 3),
+                                   SoundNote(uuid: "n2", description: "Strings swell, then cut", soundType: "music", chronologyNumber: 4)]),
+            ]),
+            Sequence(name: "Act 2", scenes: [
+                Scene(uuid: "s2", name: "Later", description: "d",
+                      dialogues: [Dialogue(uuid: "d3", character: "Mara", text: "It is done.", chronologyNumber: 1)]),
+            ]),
+        ]
+        project.soundtracks = [SoundtrackTrack(id: "t1", name: "Theme", duration: 125)]
+        projectVM = ProjectViewModel(project: project)
+        projectVM.projectPath = folder.appendingPathComponent("project.json")
+        timeline = TimelineViewModel()
+        bridge.configure(projectViewModel: projectVM, timelineViewModel: timeline, coordinator: nil)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        projectVM = nil
+    }
+
+    // MARK: - The bridge
+
+    func testAnEditReachesTheProjectAndTheTimelinesMusic() throws {
+        projectVM.isDirty = false
+        try bridge.edit { try SoundDesk.updateMusic(.init(level: 0.3), track: "Theme", in: &$0) }
+        XCTAssertEqual(projectVM.project.soundtracks.first?.volume, 0.3)
+        XCTAssertEqual(timeline.soundtrackTracks.first?.volume, 0.3, "the Timeline draws the same tracks")
+        XCTAssertTrue(projectVM.isDirty)
+    }
+
+    func testARefusedEditChangesNothing() {
+        projectVM.isDirty = false
+        XCTAssertThrowsError(try bridge.edit { try SoundDesk.setVoice(.init(voice: "Kore"), of: "Nobody", in: &$0) })
+        XCTAssertFalse(projectVM.isDirty)
+        XCTAssertNoThrow(try bridge.edit { _ in })
+        XCTAssertFalse(projectVM.isDirty, "an edit that changes nothing does not mark the project")
+    }
+
+    func testVoicingThroughTheBridgeCastsSavesAndReports() async throws {
+        let seen = Requests()
+        bridge.generate = { request in
+            await seen.add(request)
+            return Data([1, 2, 3])
+        }
+        let result = await bridge.voice(lines: ["d2", "missing"])
+        XCTAssertEqual(result, SoundVoicingResult(voiced: 1, failed: 0, skipped: 1))
+        let requests = await seen.all
+        XCTAssertEqual(requests.map(\.voiceName), ["Algenib"], "Ilya had no voice: an older man's voice is chosen and used")
+        XCTAssertEqual(projectVM.project.characters[1].voice, "Algenib")
+        XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[1].take, "assets/audio/dialogues/d2.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("assets/audio/dialogues/d2.wav").path))
+    }
+
+    func testDirectingThroughTheBridgeUsesTheScene() async {
+        bridge.write = { request in
+            XCTAssertNotEqual(request.provider, .onDevice, "directions are never written by the model on this Mac")
+            XCTAssertTrue(request.prompt.contains("Where, exactly?"))
+            return #"{"L1": "wary, almost a whisper", "L2": "wary, almost a whisper"}"#
+        }
+        let result = await bridge.direct(lines: ["d2"], replacing: false)
+        XCTAssertEqual(result.written, 1)
+        XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[1].delivery, "wary, almost a whisper")
+    }
+
+    func testMusicImportCopiesTheFileIntoTheProject() throws {
+        let source = folder.appendingPathComponent("Main Theme.wav")
+        try PCMWAVWrapper.wrapIfNeeded(Data(count: 24_000 * 2), sampleRate: 24_000).write(to: source)
+        let track = try bridge.importMusic(from: source)
+        XCTAssertEqual(track.name, "Main Theme")
+        XCTAssertEqual(track.duration, 1, accuracy: 0.05)
+        XCTAssertEqual(track.sortOrder, 1)
+        XCTAssertEqual(track.color, SoundtrackImporter.colors[1])
+        XCTAssertTrue(track.audioFilePath.hasPrefix("assets/audio/soundtracks/"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(track.audioFilePath).path))
+    }
+
+    // MARK: - Settings and small rules
+
+    func testTheNarratorVoiceIsTheStoredChoiceElseTheStandardOne() {
+        let saved = UserDefaults.standard.string(forKey: StorytellerVoice.voiceKey)
+        defer { UserDefaults.standard.set(saved, forKey: StorytellerVoice.voiceKey) }
+        UserDefaults.standard.removeObject(forKey: StorytellerVoice.voiceKey)
+        XCTAssertEqual(StorytellerVoice.voice, "Sulafat")
+        UserDefaults.standard.set("Charon", forKey: StorytellerVoice.voiceKey)
+        XCTAssertEqual(StorytellerVoice.voice, "Charon")
+        UserDefaults.standard.set("  ", forKey: StorytellerVoice.voiceKey)
+        XCTAssertEqual(StorytellerVoice.voice, "Sulafat")
+    }
+
+    func testServiceChoicesUseTheStoredKeysTheAppReads() {
+        XCTAssertEqual(AIFunction.speech.preferenceKey, "pref.ai.speechProvider")
+        XCTAssertEqual(AIFunction.voiceReplies.preferenceKey, "pref.ai.voiceReplyEngine")
+    }
+
+    func testStartTimesAreReadAsClockOrSeconds() {
+        XCTAssertEqual(SoundScore.seconds("1:30"), 90)
+        XCTAssertEqual(SoundScore.seconds("1:02:03"), 3723)
+        XCTAssertEqual(SoundScore.seconds(" 45 "), 45)
+        XCTAssertNil(SoundScore.seconds("soon"))
+        XCTAssertNil(SoundScore.seconds(""))
+    }
+
+    func testTheThreeViews() {
+        XCTAssertEqual(SoundMode.allCases.map(\.title), ["Score", "Cast", "Table Read"])
+    }
+
+    // MARK: - The Score's clock
+
+    func testTheScoreKeepsPlaybacksClock() {
+        // A manual length, an action between lines and an empty scene: every rule the clock has.
+        projectVM.project.sequences[0].scenes[0].dialogues[0].manualDuration = 7.5
+        projectVM.project.sequences[0].scenes[0].actions = [Action(description: "She runs.", chronologyNumber: 2)]
+        projectVM.project.sequences[1].scenes.append(Scene(uuid: "s3", name: "Empty", description: "d"))
+        let project = projectVM.project
+        let score = SoundScore(project: project)
+        let playback = PlaybackViewModel()
+        playback.buildPlaylist(from: project, basePath: folder)
+
+        XCTAssertEqual(score.scenes.map(\.name), playback.sceneBoundaries.map(\.name))
+        for (scene, boundary) in zip(score.scenes, playback.sceneBoundaries) {
+            XCTAssertEqual(scene.start, Double(boundary.time), accuracy: 0.001, scene.name)
+        }
+        XCTAssertEqual(score.clips.count, playback.subtitleCues.count)
+        for (clip, cue) in zip(score.clips, playback.subtitleCues) {
+            XCTAssertEqual(clip.start, Double(cue.startTime), accuracy: 0.001, clip.line.text)
+            XCTAssertEqual(clip.duration, Double(cue.duration), accuracy: 0.001, clip.line.text)
+            XCTAssertEqual(clip.line.character, cue.character)
+        }
+        XCTAssertEqual(score.clips[0].duration, 7.5, "a length set by hand on the timeline is kept")
+        XCTAssertEqual(score.total, Double(playback.totalDuration), accuracy: 0.001)
+        XCTAssertEqual(score.span, 125, "the Score runs as far as music that outlasts the film")
+        XCTAssertEqual(score.scenes.last?.duration ?? 0, 5, accuracy: 0.001, "an empty scene still takes its moment")
+    }
+
+    func testTheScorePlacesWrittenSounds() {
+        let score = SoundScore(project: projectVM.project)
+        XCTAssertEqual(score.beds.map(\.note.id), ["n1"])
+        XCTAssertEqual(score.beds[0].start, score.scenes[0].start)
+        XCTAssertEqual(score.beds[0].duration, score.scenes[0].duration, "an ambience runs for its whole scene")
+        XCTAssertEqual(score.musicCues.map(\.note.id), ["n2"])
+        XCTAssertEqual(score.musicCues[0].start, score.scenes[0].start + score.scenes[0].duration, accuracy: 0.001,
+                       "a cue after the last line falls at the end of the scene")
+        XCTAssertTrue(score.effects.isEmpty)
+        XCTAssertEqual(score.scene(at: score.scenes[1].start + 0.1)?.name, "Later")
+        XCTAssertEqual(score.scenes[0].voiced, 1)
+        XCTAssertEqual(score.scenes[0].lines, 2)
+    }
+
+    func testARecordingBecomesTheLinesTake() throws {
+        let recording = folder.appendingPathComponent("actor.wav")
+        try PCMWAVWrapper.wrapIfNeeded(Data(count: 4_800), sampleRate: 24_000).write(to: recording)
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("dc-rec-\(UUID().uuidString).wav")
+        try FileManager.default.copyItem(at: recording, to: outside)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let path = try SoundDesk.bringIn(outside, named: "d2", folder: SoundDesk.takeFolder, projectFolder: folder)
+        try bridge.edit { try SoundDesk.setTake(path, line: "d2", in: &$0) }
+        XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[1].take, "assets/audio/dialogues/d2.wav")
+        XCTAssertEqual(path, DialogueVoicer.relativePath(for: "d2"), "the same place a voiced take goes")
+    }
+
+    // MARK: - The views, laid out
+
+    func testEveryViewLaysOut() throws {
+        let environment = ProcessInfo.processInfo.environment
+        if let path = environment["DC_SOUND_PROJECT"] {
+            // A real project, drawn from a copy: its pictures and sounds are
+            // reached through links, so nothing in it can be written.
+            let source = URL(fileURLWithPath: path).deletingLastPathComponent()
+            for name in try FileManager.default.contentsOfDirectory(atPath: source.path) where name != "project.json" {
+                try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(name),
+                                                           withDestinationURL: source.appendingPathComponent(name))
+            }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            projectVM.project = try decoder.decode(Project.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        }
+        AppSoundBridge.shared.configure(projectViewModel: projectVM, timelineViewModel: timeline, coordinator: nil)
+        let saved = UserDefaults.standard.string(forKey: "sound.mode")
+        defer { UserDefaults.standard.set(saved, forKey: "sound.mode") }
+        let coordinator = AppCoordinator()
+        for mode in SoundMode.allCases {
+            UserDefaults.standard.set(mode.rawValue, forKey: "sound.mode")
+            let view = SoundView()
+                .environmentObject(coordinator)
+                .environmentObject(projectVM)
+                .frame(width: 1440, height: 900)
+            let hosting = NSHostingView(rootView: view)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = hosting
+            hosting.frame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+            hosting.layoutSubtreeIfNeeded()
+            // Pictures and waveforms are read in the background.
+            RunLoop.main.run(until: Date().addingTimeInterval(environment["DC_SOUND_SNAPSHOT"] == nil ? 0.3 : 2.5))
+            hosting.layoutSubtreeIfNeeded()
+            XCTAssertEqual(hosting.bounds.width, 1440, accuracy: 1, mode.rawValue)
+
+            guard let out = environment["DC_SOUND_SNAPSHOT"] else { continue }
+            let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-\(mode.rawValue).png"))
+        }
+    }
+}

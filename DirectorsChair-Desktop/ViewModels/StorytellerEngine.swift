@@ -67,6 +67,13 @@ enum StorytellerVoice {
     /// Small curated list of warm narrator voices (user-pickable later).
     static let curatedVoices = ["Sulafat", "Charon", "Kore"]
     static let defaultVoice = "Sulafat"
+    /// Where the narrator's voice is stored (DC-0148: chosen in Sound › Settings).
+    static let voiceKey = "pref.voice.narrator"
+    /// The narrator's voice: the stored choice, else the default.
+    static var voice: String {
+        let stored = (UserDefaults.standard.string(forKey: voiceKey) ?? "").trimmingCharacters(in: .whitespaces)
+        return stored.isEmpty ? defaultVoice : stored
+    }
     static let tone = "warm, intimate, storyteller's gravitas"
     static let pace = "measured, with dynamic swells"
     static let fallbackEmotion = "engaged, quietly intense"
@@ -83,7 +90,7 @@ enum StorytellerVoice {
 
     /// Everything that changes the produced audio must invalidate the cache.
     static func cacheParams(emotion: String) -> String {
-        [defaultVoice, tone, pace, emotion].joined(separator: "|")
+        [voice, tone, pace, emotion].joined(separator: "|")
     }
 }
 
@@ -305,7 +312,7 @@ final class StorytellerEngine: ObservableObject {
         let request = SpeechGenerationRequest(
             text: narration,
             provider: AIProviderSelection.shared.provider(for: .speech),
-            voiceName: StorytellerVoice.defaultVoice,
+            voiceName: StorytellerVoice.voice,
             emotion: chunk.emotion,
             voiceTone: StorytellerVoice.tone,
             voicePace: StorytellerVoice.pace)

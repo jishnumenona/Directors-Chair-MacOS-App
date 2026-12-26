@@ -39,7 +39,10 @@ final class EditorWorkspaceHolder: ObservableObject {
         guard !TestMode.isTestHost else { return }
         guard let projectFolder else { shutdown(); return }
         // DC-0141: the agent can ask for the project's media to be read again (sources_rescan).
-        workspace(for: projectFolder, projectName: name).host.currentProject = project
+        let host = workspace(for: projectFolder, projectName: name).host
+        host.currentProject = project
+        // DC-0148: the agent's sound tools change the project through the app's bridge.
+        host.sound = AppSoundBridge.shared
     }
 
     func shutdown() {

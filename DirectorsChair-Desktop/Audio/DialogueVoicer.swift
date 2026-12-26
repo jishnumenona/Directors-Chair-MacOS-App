@@ -27,15 +27,7 @@ enum DialogueVoicer {
     }
 
     /// The spoken text: script HTML stripped, whitespace trimmed.
-    static func plainText(_ text: String) -> String {
-        var result = text
-        if result.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<"),
-           let regex = try? NSRegularExpression(pattern: "<[^>]+>", options: .caseInsensitive) {
-            let range = NSRange(location: 0, length: result.utf16.count)
-            result = regex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "")
-        }
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    static func plainText(_ text: String) -> String { SoundDesk.plainText(text) }
 
     /// The character record a line belongs to, by name (case-insensitive).
     static func character(named name: String, in project: Project) -> Character? {

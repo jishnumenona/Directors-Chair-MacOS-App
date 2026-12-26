@@ -1,0 +1,411 @@
+//
+//  SoundView.swift
+//  DirectorsChair-Desktop
+//
+//  DC-0148 (owner 2026-12-26): the Sound section — everything a film sounds
+//  like, shown as the film itself. Three views of the one project:
+//
+//    Score       the film in time: scene stills over lanes of voice, music,
+//                ambience and effects. What is written but not yet heard is
+//                a dashed outline, so the picture shows what is missing.
+//    Cast        the characters as a wall of portraits, each with a voice
+//                to audition and shape.
+//    Table Read  a scene as a script page that can be listened to, with the
+//                direction under each name and the sounds where they fall.
+//
+//  An inspector follows the selection, a floating transport plays, lists
+//  for the sound team are under Export, and the service choices are behind
+//  the gear. Nothing here keeps a second copy of anything; every action is
+//  also an agent tool (SoundTools) on the same rules (SoundDesk).
+//
+
+import SwiftUI
+import DirectorsChairCore
+import DirectorsChairServices
+import DirectorsChairViews
+
+struct SoundView: View {
+    @EnvironmentObject var coordinator: AppCoordinator
+    @EnvironmentObject var projectViewModel: ProjectViewModel
+    @StateObject private var desk = SoundDeskModel()
+    @StateObject private var playback = PlaybackViewModel()
+    @AppStorage("sound.mode") private var storedMode = SoundMode.score.rawValue
+    @State private var showSettings = false
+    @State private var toVoice: [SoundDesk.Line] = []
+    @State private var confirmVoicing = false
+
+    private var project: Project { projectViewModel.project }
+
+    var body: some View {
+        let score = desk.score(of: project)
+        VStack(spacing: 0) {
+            toolbar(score)
+            Rectangle().fill(SoundLook.hairline).frame(height: 1)
+            HStack(spacing: 0) {
+                ZStack(alignment: .bottom) {
+                    content(score)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 10) {
+                        toast
+                        if desk.mode != .cast { transport(score) }
+                    }
+                    .padding(.bottom, 20)
+                    // In the Table Read the transport sits under the page, clear of the scene list.
+                    .padding(.leading, desk.mode == .read ? 250 : 0)
+                }
+                if desk.showInspector, desk.mode != .cast {
+                    Rectangle().fill(SoundLook.hairline).frame(width: 1)
+                    SoundInspector(desk: desk, project: project, score: score, askToVoice: ask)
+                        .frame(width: 336)
+                }
+            }
+        }
+        .background(SoundLook.stage)
+        .foregroundColor(SoundLook.text)
+        .preferredColorScheme(.dark)
+        .accessibilityIdentifier("sound-view")
+        .onAppear {
+            desk.mode = SoundMode(rawValue: storedMode) ?? .score
+            if desk.sceneID.isEmpty {
+                desk.sceneID = coordinator.selectedScene?.uuid ?? score.scenes.first(where: { $0.lines > 0 })?.id
+                    ?? score.scenes.first?.id ?? ""
+            }
+            // Start on the scene, so the inspector has something to show.
+            if desk.selection == .none, !desk.sceneID.isEmpty { desk.selection = .scene(desk.sceneID) }
+            if desk.castID.isEmpty { desk.castID = project.characters.first?.characterId ?? "" }
+            playback.volume = 0.9
+        }
+        .onChange(of: desk.mode) { _, mode in
+            storedMode = mode.rawValue
+            playback.pause()
+            desk.stop()
+        }
+        .task(id: clock(score)) {
+            // The Score plays through Playback's own engine; give it the film as it is now.
+            let wasAt = playback.currentTime
+            playback.pause()
+            playback.buildPlaylist(from: project, basePath: projectViewModel.projectPath?.deletingLastPathComponent())
+            playback.seekTo(time: min(wasAt, playback.totalDuration))
+        }
+        .onDisappear {
+            playback.stop()
+            desk.stop()
+        }
+        .alert("Voice \(toVoice.count) line\(toVoice.count == 1 ? "" : "s")?", isPresented: $confirmVoicing) {
+            Button("Voice") { let lines = toVoice; Task { await desk.voice(lines) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("About $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: toVoice)))) with the dialogue voice service. Each line is spoken in its character's voice, following its direction. Characters without a voice are given one first.")
+        }
+    }
+
+    /// Changes when what Playback would play changes: takes, lengths, music.
+    private func clock(_ score: SoundScore) -> String {
+        let takes = score.clips.map { $0.line.hasTake ? "1" : "0" }.joined()
+        let music = project.soundtracks.map { "\($0.id)\($0.startTimeOffset)\($0.volume)\($0.isMuted)" }.joined()
+        return "\(score.total)|\(takes)|\(music)"
+    }
+
+    private func ask(_ lines: [SoundDesk.Line]) {
+        toVoice = lines.filter { !$0.hasTake }
+        if !toVoice.isEmpty { confirmVoicing = true }
+    }
+
+    // MARK: - Toolbar
+
+    private func toolbar(_ score: SoundScore) -> some View {
+        let voiced = score.clips.filter { $0.line.hasTake }.count
+        return ZStack {
+            HStack(spacing: 2) {
+                ForEach(SoundMode.allCases) { mode in
+                    Button {
+                        desk.mode = mode
+                    } label: {
+                        Text(mode.title)
+                            .font(.system(size: 12, weight: desk.mode == mode ? .semibold : .medium))
+                            .foregroundColor(desk.mode == mode ? SoundLook.text : SoundLook.soft)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(desk.mode == mode ? Color(white: 0.185) : Color.clear))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sound-mode-\(mode.rawValue)")
+                    .accessibilityAddTraits(desk.mode == mode ? [.isSelected] : [])
+                }
+            }
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(white: 0.055)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(SoundLook.hairline, lineWidth: 1))
+
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Sound").font(.system(size: 15, weight: .bold))
+                    Text(project.name).font(.system(size: 11)).foregroundColor(SoundLook.dim).lineLimit(1)
+                }
+                Spacer()
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.14), lineWidth: 3)
+                        Circle().trim(from: 0, to: score.clips.isEmpty ? 0 : CGFloat(voiced) / CGFloat(score.clips.count))
+                            .stroke(SoundLook.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 18, height: 18)
+                    Text(score.clips.isEmpty ? "No dialogue yet" : "\(voiced) of \(score.clips.count) lines voiced")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundColor(SoundLook.soft)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("sound-coverage")
+                Menu {
+                    ForEach(SoundDesk.Report.allCases) { report in
+                        Button("\(report.title)…") { desk.save(report, for: project) }
+                    }
+                } label: {
+                    Text("Export")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .buttonStyle(SoundButtonStyle())
+                .help("Lists for the sound team, as CSV: dialogue list, voice cast, music cue sheet, sound cue list")
+                .accessibilityIdentifier("sound-export")
+                Button { showSettings.toggle() } label: { Image(systemName: "gearshape").font(.system(size: 13)) }
+                    .buttonStyle(.plain)
+                    .foregroundColor(SoundLook.soft)
+                    .help("Which services speak, the narrator's voice, how lines are directed")
+                    .accessibilityLabel("Sound settings")
+                    .accessibilityIdentifier("sound-settings")
+                    .popover(isPresented: $showSettings, arrowEdge: .bottom) { SoundSettingsPopover() }
+                if desk.mode != .cast {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { desk.showInspector.toggle() }
+                    } label: {
+                        Image(systemName: "sidebar.right").font(.system(size: 13))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(desk.showInspector ? SoundLook.text : SoundLook.soft)
+                    .help(desk.showInspector ? "Hide the inspector" : "Show the inspector")
+                    .accessibilityLabel("Inspector")
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 54)
+        .background(SoundLook.panel)
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder
+    private func content(_ score: SoundScore) -> some View {
+        switch desk.mode {
+        case .score: SoundScoreView(desk: desk, playback: playback, project: project, score: score)
+        case .cast: SoundCastView(desk: desk, project: project)
+        case .read: SoundTableReadView(desk: desk, project: project, score: score, askToVoice: ask)
+        }
+    }
+
+    @ViewBuilder
+    private var toast: some View {
+        if let text = desk.problem ?? desk.notice {
+            let isProblem = desk.problem != nil
+            HStack(spacing: 8) {
+                Image(systemName: isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundColor(isProblem ? SoundLook.amber : SoundLook.accent)
+                Text(text).font(.system(size: 12)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Button {
+                    desk.problem = nil
+                    desk.notice = nil
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(SoundLook.soft)
+                .accessibilityLabel("Dismiss")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: 560)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .accessibilityIdentifier(isProblem ? "sound-problem" : "sound-notice")
+        }
+    }
+
+    // MARK: - Transport
+
+    private func transport(_ score: SoundScore) -> some View {
+        let sceneLines = score.clips.filter { $0.line.sceneUUID == desk.sceneID }.map(\.line)
+        let missing = (desk.mode == .read || !desk.sceneID.isEmpty ? sceneLines : score.clips.map(\.line)).filter { !$0.hasTake }
+        return HStack(spacing: 12) {
+            if desk.mode == .read {
+                Button { desk.step(-1) } label: { Image(systemName: "backward.end.fill").font(.system(size: 13)) }
+                    .buttonStyle(.plain).disabled(!desk.isReading).accessibilityLabel("Previous line")
+            }
+            Button {
+                play(score, sceneLines: sceneLines)
+            } label: {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 15))
+                    .foregroundColor(SoundLook.stage)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(SoundLook.text))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.space, modifiers: [])
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("sound-play")
+            if desk.mode == .read {
+                Button { desk.step(1) } label: { Image(systemName: "forward.end.fill").font(.system(size: 13)) }
+                    .buttonStyle(.plain).disabled(!desk.isReading).accessibilityLabel("Next line")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(transportTitle(score, sceneLines: sceneLines))
+                    .font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(transportDetail(score, sceneLines: sceneLines))
+                    .font(.system(size: 10).monospacedDigit()).foregroundColor(SoundLook.soft).lineLimit(1)
+            }
+            .frame(minWidth: 170, alignment: .leading)
+            Spacer(minLength: 8)
+            if desk.directing || !desk.busyLines.isEmpty {
+                ProgressView().controlSize(.small)
+                Text(progressText).font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                if !desk.busyLines.isEmpty {
+                    Button("Stop") { desk.batch.cancel() }.buttonStyle(SoundButtonStyle(round: true))
+                }
+            } else if !missing.isEmpty {
+                Button("Voice \(missing.count) missing line\(missing.count == 1 ? "" : "s") · about $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: missing))))") {
+                    ask(missing)
+                }
+                .buttonStyle(SoundButtonStyle(kind: .tinted, round: true))
+                .requiresTier(.creator, feature: "Voice all dialogue")
+                .accessibilityIdentifier("sound-voice-missing")
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 10)
+        .frame(width: 640, height: 56)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 20, y: 12)
+    }
+
+    private var isPlaying: Bool { desk.mode == .score ? (playback.isPlaying || desk.isReading) : desk.isReading }
+
+    private func play(_ score: SoundScore, sceneLines: [SoundDesk.Line]) {
+        if isPlaying {
+            playback.pause()
+            desk.stop()
+            return
+        }
+        if desk.mode == .score, !playback.playlistItems.isEmpty {
+            desk.stop()
+            playback.play()
+        } else {
+            // The read: this scene's lines one after another, its ambience underneath.
+            let ambience = SoundDesk.notes(in: project, scene: desk.sceneID, kind: "ambient").first(where: \.hasFile)
+            var from: String?
+            if case .line(let id) = desk.selection { from = id }
+            desk.read(sceneLines, from: from, under: ambience)
+        }
+    }
+
+    private func transportTitle(_ score: SoundScore, sceneLines: [SoundDesk.Line]) -> String {
+        if desk.isReading, let index = sceneLines.firstIndex(where: { $0.uuid == desk.readingLine }) {
+            return "Line \(index + 1) of \(sceneLines.count) · \(sceneLines[index].character)"
+        }
+        if desk.mode == .score { return score.scene(at: Double(playback.currentTime))?.name ?? project.name }
+        return score.scenes.first { $0.id == desk.sceneID }?.name ?? "Choose a scene"
+    }
+
+    private func transportDetail(_ score: SoundScore, sceneLines: [SoundDesk.Line]) -> String {
+        if desk.mode == .score, !desk.isReading {
+            return "\(SoundDesk.clock(Double(playback.currentTime))) of \(SoundDesk.clock(score.total))"
+        }
+        let voiced = sceneLines.filter(\.hasTake).count
+        return desk.isReading ? "Lines without a voice are skipped" : "\(voiced) of \(sceneLines.count) lines voiced"
+    }
+
+    private var progressText: String {
+        if desk.directing { return "Reading the scene…" }
+        if case .running(let done, let total, let character) = desk.batch.state {
+            return "Voicing \(done + 1) of \(total) · \(character)"
+        }
+        return "Voicing…"
+    }
+}
+
+/// Behind the gear: which services speak, the narrator, how lines are directed.
+struct SoundSettingsPopover: View {
+    @AppStorage(AIFunction.speech.preferenceKey) private var speechService = "google"
+    @AppStorage(AIFunction.voiceReplies.preferenceKey) private var replyVoice = "gemini"
+    @AppStorage(AIFunction.text.preferenceKey) private var textService = "google"
+    @AppStorage("pref.voice.directFromScene") private var directFirst = true
+    @AppStorage(StorytellerVoice.voiceKey) private var narrator = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Sound settings").font(.system(size: 13, weight: .semibold))
+            row("Dialogue voices", "Speaks every character's lines") {
+                Picker("Dialogue voices", selection: $speechService) {
+                    ForEach(AIProviderCatalog.options(for: .speech)) { Text($0.displayName).tag($0.wireId) }
+                }
+                .accessibilityIdentifier("sound-speech-service")
+            }
+            row("Narrator", "Tells the story in Playback's Storyteller mode") {
+                Picker("Narrator", selection: $narrator) {
+                    Text("\(VoiceCasting.label(StorytellerVoice.defaultVoice)) (standard)").tag("")
+                    Section("Women") {
+                        ForEach(VoiceCasting.femaleVoices.filter { $0 != StorytellerVoice.defaultVoice }, id: \.self) {
+                            Text(VoiceCasting.label($0)).tag($0)
+                        }
+                    }
+                    Section("Men") { ForEach(VoiceCasting.maleVoices, id: \.self) { Text(VoiceCasting.label($0)).tag($0) } }
+                }
+                .accessibilityIdentifier("sound-narrator")
+            }
+            row("Assistant replies", "Reads the assistant's answers aloud") {
+                Picker("Assistant replies", selection: $replyVoice) {
+                    ForEach(AIProviderCatalog.options(for: .voiceReplies)) { Text($0.displayName).tag($0.wireId) }
+                }
+                .accessibilityIdentifier("sound-reply-voice")
+            }
+            Divider()
+            Toggle(isOn: $directFirst) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Direct each line from its scene before voicing").font(.system(size: 12))
+                    Text(directionLine).font(.system(size: 11)).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .accessibilityIdentifier("sound-direct-first")
+        }
+        .padding(18)
+        .frame(width: 420)
+    }
+
+    /// Who writes the directions, and why it is not the model on this Mac.
+    private var directionLine: String {
+        let chosen = AIProvider(rawValue: textService) ?? .google
+        let writer = DialogueDeliveryDirector.provider(chosen: chosen)
+        let name = AIProviderCatalog.options(for: .text).first { $0.wireId == writer.rawValue }?.displayName
+            ?? writer.rawValue.capitalized
+        let base = "\(name) reads the scene and decides how every line is spoken. A direction already on a line is kept."
+        return chosen == .onDevice ? base + " The text model on this Mac is not used for this." : base
+    }
+
+    private func row<Content: View>(_ title: String, _ detail: String, @ViewBuilder _ control: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 12, weight: .medium))
+                Text(detail).font(.system(size: 11)).foregroundColor(.secondary)
+            }
+            Spacer()
+            control().labelsHidden().frame(width: 170)
+        }
+    }
+}

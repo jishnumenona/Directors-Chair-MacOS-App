@@ -516,48 +516,11 @@ struct TimelineContainer: View {
 
     private func importSoundtrackFile(url: URL) {
         guard let projectPath = projectViewModel.projectPath else { return }
-        let projectDir = projectPath.deletingLastPathComponent()
-
-        // Start security-scoped access
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-
         Task {
             do {
-                // Extract waveform data
-                let waveformData = try WaveformExtractor.extract(from: url)
-
-                // Create soundtrack directory
-                let soundtrackDir = projectDir.appendingPathComponent("assets/audio/soundtracks")
-                try FileManager.default.createDirectory(at: soundtrackDir, withIntermediateDirectories: true)
-
-                // Copy audio file
-                let trackId = UUID().uuidString
-                let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
-                let destFileName = "\(trackId).\(ext)"
-                let destURL = soundtrackDir.appendingPathComponent(destFileName)
-                try FileManager.default.copyItem(at: url, to: destURL)
-
-                let relativePath = "assets/audio/soundtracks/\(destFileName)"
-
-                // Assign a color based on existing track count
-                let colors = ["#00BCD4", "#E91E63", "#4CAF50", "#FF9800", "#9C27B0", "#03A9F4"]
-                let colorIndex = timelineViewModel.soundtrackTracks.count % colors.count
-
-                // Create track model
-                let track = SoundtrackTrack(
-                    id: trackId,
-                    name: url.deletingPathExtension().lastPathComponent,
-                    audioFilePath: relativePath,
-                    startTimeOffset: 0,
-                    duration: waveformData.duration,
-                    volume: 1.0,
-                    color: colors[colorIndex],
-                    isMuted: false,
-                    waveformSamples: waveformData.samples,
-                    sortOrder: timelineViewModel.soundtrackTracks.count
-                )
-
+                // The one importer (DC-0148) — the Audio section uses it too.
+                let track = try SoundtrackImporter.makeTrack(
+                    from: url, projectFile: projectPath, existing: timelineViewModel.soundtrackTracks.count)
                 await MainActor.run {
                     timelineViewModel.addSoundtrack(track)
                 }

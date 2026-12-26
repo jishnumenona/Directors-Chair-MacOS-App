@@ -1,0 +1,348 @@
+//
+//  SoundCastView.swift
+//  DirectorsChair-Desktop
+//
+//  DC-0148: the Cast — the characters as a wall of portraits, each with
+//  the voice that speaks for them. Choosing one opens their casting: voices
+//  to audition on the character's own line, and how they should sound.
+//
+
+import SwiftUI
+import DirectorsChairCore
+import DirectorsChairServices
+
+struct SoundCastView: View {
+    @ObservedObject var desk: SoundDeskModel
+    let project: Project
+    @EnvironmentObject var coordinator: AppCoordinator
+    @State private var showAllVoices = false
+
+    static let tones = ["Warm", "Cold", "Gentle", "Defiant", "Weary", "Playful", "Authoritative", "Bright"]
+    static let paces = ["Slow", "Normal", "Fast"]
+    static let ages = ["Young", "Middle-aged", "Elderly"]
+
+    private var folder: URL? { desk.bridge.projectFolder }
+    private var selected: Character? {
+        project.characters.first { $0.characterId == desk.castID } ?? project.characters.first
+    }
+
+    var body: some View {
+        let counts = SoundDesk.lineCounts(in: project)
+        let suggested = VoiceCasting.assignments(for: project.characters)
+        let uncast = project.characters.filter { !VoiceCasting.isCast($0) }
+        if project.characters.isEmpty {
+            ContentUnavailableView("No characters yet", systemImage: "person.2",
+                                   description: Text("Add them in Story Design, or import a screenplay."))
+        } else {
+            HStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 8) {
+                            ForEach(SoundCastFilter.allCases) { filter in
+                                SoundChip(title: filter == .uncast ? "\(filter.title) (\(uncast.count))" : filter.title,
+                                          isOn: desk.castFilter == filter) { desk.castFilter = filter }
+                            }
+                            Spacer()
+                            Text("\(project.characters.count - uncast.count) of \(project.characters.count) have a voice")
+                                .font(.system(size: 11).monospacedDigit()).foregroundColor(SoundLook.soft)
+                                .accessibilityIdentifier("sound-cast-summary")
+                            if !uncast.isEmpty {
+                                Button(uncast.count == project.characters.count ? "Cast all \(uncast.count)" : "Cast the other \(uncast.count)") { desk.change { VoiceCasting.fill(&$0.characters) } }
+                                    .buttonStyle(SoundButtonStyle(kind: .tinted))
+                                    .help("Gives every character without a voice one of their own, by gender and age.")
+                                    .accessibilityIdentifier("sound-cast-all")
+                            }
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 16)], spacing: 16) {
+                            ForEach(shown(counts)) { person in
+                                card(person, lines: counts[person.name.lowercased()] ?? 0,
+                                     suggested: suggested[person.characterId])
+                            }
+                        }
+                    }
+                    .padding(24)
+                }
+                if let person = selected {
+                    Rectangle().fill(SoundLook.hairline).frame(width: 1)
+                    ScrollView {
+                        casting(person, lines: counts[person.name.lowercased()] ?? 0,
+                                suggested: suggested[person.characterId])
+                            .padding(22)
+                    }
+                    .frame(width: 380)
+                    .background(SoundLook.panel)
+                }
+            }
+        }
+    }
+
+    private func shown(_ counts: [String: Int]) -> [Character] {
+        switch desk.castFilter {
+        case .everyone: return project.characters
+        case .speaking: return project.characters.filter { (counts[$0.name.lowercased()] ?? 0) > 0 }
+        case .uncast: return project.characters.filter { !VoiceCasting.isCast($0) }
+        }
+    }
+
+    /// A take of theirs to play on the card: free, already made.
+    private func sample(of person: Character) -> String {
+        SoundDesk.lines(in: project, character: person.name, filter: .voiced).first?.take ?? ""
+    }
+
+    // MARK: - The wall
+
+    private func card(_ person: Character, lines: Int, suggested: String?) -> some View {
+        let cast = VoiceCasting.isCast(person)
+        let isSelected = person.characterId == selected?.characterId
+        let tint = SoundLook.tint(person.color)
+        let take = sample(of: person)
+        return VStack(alignment: .leading, spacing: 0) {
+            SoundPortrait(character: person, folder: folder, dimmed: !cast)
+                .frame(height: 170)
+                .frame(maxWidth: .infinity)
+                .clipped()
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(person.name).font(.system(size: 15, weight: .bold)).lineLimit(1)
+                    Text(person.soundCaption(lines: lines)).font(.system(size: 11)).foregroundColor(SoundLook.dim).lineLimit(1)
+                }
+                if cast {
+                    HStack(spacing: 8) {
+                        SoundPlayButton(desk: desk, path: take)
+                            .help(take.isEmpty ? "None of \(person.name)'s lines is voiced yet. Audition the voice in the panel."
+                                               : "Hear one of \(person.name)'s lines")
+                        SoundWave(samples: desk.wave(take), color: tint).frame(height: 22)
+                        Text(VoiceCasting.catalogName(person.voice ?? "")).font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1).fixedSize()
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        Text(suggested.map { "No voice yet · suggested: \($0)" } ?? "No voice yet")
+                            .font(.system(size: 11)).foregroundColor(SoundLook.amber).lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let suggested {
+                            SoundChip(title: "Cast") {
+                                desk.change { try SoundDesk.setVoice(.init(voice: suggested), of: person.characterId, in: &$0) }
+                            }
+                        }
+                    }
+                    .frame(minHeight: 26)
+                }
+            }
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 14)
+        }
+        .background(Color(white: 0.11))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14)
+            .stroke(cast ? Color.white.opacity(0.07) : Color.white.opacity(0.28),
+                    style: StrokeStyle(lineWidth: 1, dash: cast ? [] : [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(SoundLook.text, lineWidth: isSelected ? 2 : 0).padding(-3))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .onTapGesture {
+            desk.castID = person.characterId
+            showAllVoices = false
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sound-cast-\(person.characterId)")
+    }
+
+    // MARK: - Casting one character
+
+    private func casting(_ person: Character, lines: Int, suggested: String?) -> some View {
+        let cast = VoiceCasting.isCast(person)
+        let current = cast ? VoiceCasting.catalogName(person.voice ?? "") : ""
+        let best = VoiceCasting.candidates(for: person)
+        var voices = showAllVoices ? best + VoiceCasting.otherVoices : Array(best.prefix(5))
+        if !current.isEmpty, !voices.contains(current) { voices.insert(current, at: 0) }
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                SoundPortrait(character: person, folder: folder).frame(width: 56, height: 56).clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(person.name).font(.system(size: 18, weight: .bold))
+                    Text(person.soundCaption(lines: lines)).font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                }
+            }
+
+            SoundLook.label("Voice")
+            VStack(spacing: 2) {
+                ForEach(voices, id: \.self) { voice in
+                    voiceRow(voice, person: person, chosen: voice == current, suggested: voice == suggested && !cast)
+                }
+                HStack {
+                    Button(showAllVoices ? "Show fewer" : "\(max(0, best.count + VoiceCasting.otherVoices.count - voices.count)) more voices") {
+                        showAllVoices.toggle()
+                    }
+                    .buttonStyle(.plain).font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                    Spacer()
+                }
+                .padding(.horizontal, 10).padding(.top, 4)
+                Text(lines > 0 ? "The play buttons speak one of \(person.name)'s own lines in that voice. Each is one paid voice call; nothing is kept."
+                               : "The play buttons speak a short greeting in that voice. Each is one paid voice call; nothing is kept.")
+                    .font(.system(size: 11)).foregroundColor(SoundLook.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10).padding(.top, 2)
+            }
+
+            SoundLook.label("Sounds")
+            flow(Self.tones) { tone in
+                SoundChip(title: tone, isOn: has(tone, in: person.voiceTone)) {
+                    set(person, .init(tone: toggled(tone, in: person.voiceTone)))
+                }
+            }
+            HStack(spacing: 6) {
+                Text("Pace").font(.system(size: 11)).foregroundColor(SoundLook.soft).frame(width: 44, alignment: .leading)
+                ForEach(Self.paces, id: \.self) { pace in
+                    let isOn = (person.voicePace ?? "Normal").caseInsensitiveCompare(pace) == .orderedSame
+                    SoundChip(title: pace, isOn: isOn) { set(person, .init(pace: pace == "Normal" ? "" : pace)) }
+                }
+            }
+            HStack(spacing: 6) {
+                Text("Age").font(.system(size: 11)).foregroundColor(SoundLook.soft).frame(width: 44, alignment: .leading)
+                ForEach(Self.ages, id: \.self) { age in
+                    let isOn = (person.voiceAge ?? "").caseInsensitiveCompare(age) == .orderedSame
+                    SoundChip(title: age, isOn: isOn) { set(person, .init(age: isOn ? "" : age)) }
+                }
+            }
+            HStack(spacing: 6) {
+                Text("Accent").font(.system(size: 11)).foregroundColor(SoundLook.soft).frame(width: 44, alignment: .leading)
+                SoundCommitField(prompt: "None. Type one, such as Kerala Malayalam", value: (person.voiceAccent ?? "").lowercased() == "none" ? "" : (person.voiceAccent ?? "")) {
+                    set(person, .init(accent: $0))
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                .id("accent-\(person.characterId)")
+            }
+            SoundCommitField(prompt: "In your own words: how do they speak? “Goes quiet instead of loud when angry.”",
+                             value: person.voiceStyle ?? "", axis: .vertical) { set(person, .init(style: $0)) }
+                .font(.system(size: 13).italic())
+                .lineLimit(2...5)
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 10).fill(SoundLook.stage))
+                .id("style-\(person.characterId)")
+
+            HStack(spacing: 8) {
+                Button("Hear their lines") {
+                    if let line = SoundDesk.lines(in: project, character: person.name).first {
+                        desk.open(scene: line.sceneUUID, in: .read)
+                    }
+                }
+                .disabled(lines == 0)
+                Button("Character page") {
+                    coordinator.surfaceMemory.designTab = "voice"
+                    coordinator.selectCharacter(person)
+                }
+            }
+            .buttonStyle(SoundButtonStyle())
+            Text("A change here is heard the next time one of \(person.name)'s lines is voiced.")
+                .font(.system(size: 11)).foregroundColor(SoundLook.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func voiceRow(_ voice: String, person: Character, chosen: Bool, suggested: Bool) -> some View {
+        let name = "audition:\(person.characterId):\(voice)"
+        let making = desk.auditioning == name
+        let isPlaying = desk.playing == name
+        return HStack(spacing: 10) {
+            Button {
+                if isPlaying { desk.stop() } else { Task { await desk.audition(person, voice: voice, project: project) } }
+            } label: {
+                ZStack {
+                    Circle().fill(chosen ? SoundLook.text : Color.clear)
+                    Circle().stroke(Color.white.opacity(chosen ? 0 : 0.2), lineWidth: 1)
+                    if making {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: isPlaying ? "stop.fill" : "play.fill").font(.system(size: 9))
+                            .foregroundColor(chosen ? SoundLook.stage : SoundLook.text)
+                    }
+                }
+                .frame(width: 26, height: 26)
+            }
+            .buttonStyle(.plain)
+            .disabled(desk.isBusy && !making)
+            .accessibilityLabel("Audition \(voice)")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(voice).font(.system(size: 13, weight: chosen ? .semibold : .regular))
+                Text(VoiceCasting.character[voice] ?? "").font(.system(size: 11)).foregroundColor(SoundLook.dim)
+            }
+            Spacer()
+            if chosen {
+                Text("Chosen").font(.system(size: 11, weight: .semibold)).foregroundColor(SoundLook.accent)
+            } else if suggested {
+                Text("Suggested").font(.system(size: 11)).foregroundColor(SoundLook.amber)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(chosen ? 0.08 : 0)))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture { set(person, .init(voice: voice)) }
+        .help(chosen ? "\(voice) is \(person.name)'s voice" : "Click to give \(person.name) this voice")
+        .accessibilityIdentifier("sound-voice-\(voice)")
+    }
+
+    // MARK: - Small rules
+
+    private func set(_ person: Character, _ change: SoundDesk.VoiceChange) {
+        desk.change { try SoundDesk.setVoice(change, of: person.characterId, in: &$0) }
+    }
+
+    private func parts(_ value: String?) -> [String] {
+        (value ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    private func has(_ word: String, in value: String?) -> Bool {
+        parts(value).contains { $0.caseInsensitiveCompare(word) == .orderedSame }
+    }
+
+    private func toggled(_ word: String, in value: String?) -> String {
+        var words = parts(value)
+        if let index = words.firstIndex(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) {
+            words.remove(at: index)
+        } else {
+            words.append(word)
+        }
+        return words.joined(separator: ", ")
+    }
+
+    /// Chips that wrap onto as many rows as they need.
+    private func flow<Item: Hashable, Cell: View>(_ items: [Item], @ViewBuilder cell: @escaping (Item) -> Cell) -> some View {
+        SoundFlow(spacing: 6) { ForEach(items, id: \.self) { cell($0) } }
+    }
+}
+
+/// Lays its children out left to right, wrapping to a new row when one is full.
+struct SoundFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? rows.width, height: rows.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = arrange(subviews, width: bounds.width)
+        for (index, point) in rows.points.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], width: CGFloat, height: CGFloat) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (points, widest, y + rowHeight)
+    }
+}

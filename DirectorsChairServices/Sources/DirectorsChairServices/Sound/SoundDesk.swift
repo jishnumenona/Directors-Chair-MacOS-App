@@ -1,0 +1,584 @@
+// DirectorsChairServices/Sound/SoundDesk.swift
+//
+// DC-0148: everything the Sound section and the sound tools know about a
+// project, in one pure place — what there is to hear (lines, voices,
+// music, sound notes), what is still missing, the changes either of them
+// can make, and the lists a sound team is handed. The section's tabs and
+// the MCP tools both call this, so a number or a rule cannot differ
+// between the screen and an agent.
+
+import DirectorsChairCore
+import Foundation
+
+public enum SoundDesk {
+
+    public struct Problem: Error, Equatable, LocalizedError {
+        public let message: String
+        public init(_ message: String) { self.message = message }
+        public var errorDescription: String? { message }
+    }
+
+    // MARK: - Text
+
+    /// The spoken text of a line: script markup stripped, whitespace trimmed.
+    public static func plainText(_ text: String) -> String {
+        var result = text
+        if result.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<"),
+           let regex = try? NSRegularExpression(pattern: "<[^>]+>", options: .caseInsensitive) {
+            let range = NSRange(location: 0, length: result.utf16.count)
+            result = regex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "")
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// "3:07" or "1:02:45".
+    public static func clock(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds).rounded())
+        let (hours, minutes, rest) = (total / 3600, (total % 3600) / 60, total % 60)
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest)
+                         : String(format: "%d:%02d", minutes, rest)
+    }
+
+    // MARK: - Lines
+
+    public struct Line: Identifiable, Equatable, Sendable {
+        public var id: String { uuid }
+        public var uuid: String
+        public var sceneUUID: String
+        public var sceneName: String
+        public var character: String
+        /// Plain spoken text.
+        public var text: String
+        public var tags: [String]
+        public var delivery: String
+        /// Project-relative path of the voice take, "" when there is none.
+        public var take: String
+
+        public var hasTake: Bool { !take.isEmpty }
+        public var hasDirection: Bool { !delivery.isEmpty }
+    }
+
+    public enum LineFilter: String, CaseIterable, Sendable {
+        case all, unvoiced, voiced, undirected
+        public var title: String {
+            switch self {
+            case .all: return "All lines"
+            case .unvoiced: return "No voice take"
+            case .voiced: return "Voiced"
+            case .undirected: return "No direction"
+            }
+        }
+    }
+
+    /// Every line with something to say, in story order.
+    public static func lines(in project: Project, scene: String? = nil, character: String? = nil,
+                             filter: LineFilter = .all) -> [Line] {
+        var found: [Line] = []
+        for item in project.sequences.flatMap(\.scenes) where scene == nil || matches(item, scene ?? "") {
+            let ordered = item.dialogues.enumerated()
+                .sorted { ($0.element.chronologyNumber, $0.offset) < ($1.element.chronologyNumber, $1.offset) }
+                .map(\.element)
+            for dialogue in ordered {
+                let text = plainText(dialogue.text)
+                guard !text.isEmpty else { continue }
+                if let character, dialogue.character.caseInsensitiveCompare(character) != .orderedSame { continue }
+                let line = Line(uuid: dialogue.uuid, sceneUUID: item.uuid, sceneName: item.name,
+                                character: dialogue.character, text: text, tags: dialogue.tags,
+                                delivery: (dialogue.delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                                take: dialogue.audioFilePath ?? "")
+                switch filter {
+                case .all: found.append(line)
+                case .unvoiced: if !line.hasTake { found.append(line) }
+                case .voiced: if line.hasTake { found.append(line) }
+                case .undirected: if !line.hasDirection { found.append(line) }
+                }
+            }
+        }
+        return found
+    }
+
+    /// A scene is named by its uuid or its name (case-insensitive).
+    static func matches(_ scene: Scene, _ wanted: String) -> Bool {
+        scene.uuid == wanted || scene.name.caseInsensitiveCompare(wanted) == .orderedSame
+    }
+
+    public static func scene(_ wanted: String, in project: Project) -> Scene? {
+        project.sequences.flatMap(\.scenes).first { matches($0, wanted) }
+    }
+
+    // MARK: - Overview
+
+    public struct SceneSound: Identifiable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var sequence: String
+        public var lines = 0
+        public var voiced = 0
+        public var directed = 0
+        public var soundNotes = 0
+        public var soundNotesWithFile = 0
+        public var musicCues = 0
+    }
+
+    /// One thing still to do, most useful first.
+    public struct Gap: Identifiable, Equatable, Sendable {
+        public enum Kind: String, Sendable { case cast, direct, voice, attach, music }
+        public var kind: Kind
+        public var count: Int
+        public var text: String
+        public var id: String { kind.rawValue }
+    }
+
+    public struct Overview: Equatable, Sendable {
+        public var lines = 0
+        public var voiced = 0
+        public var directed = 0
+        public var characters = 0
+        public var speakingCharacters = 0
+        public var charactersWithVoice = 0
+        public var musicTracks = 0
+        public var musicSeconds: Double = 0
+        public var soundNotes = 0
+        public var soundNotesWithFile = 0
+        public var musicCues = 0
+        public var scenes: [SceneSound] = []
+
+        public var charactersWithoutVoice: Int { characters - charactersWithVoice }
+
+        public var gaps: [Gap] {
+            var found: [Gap] = []
+            func people(_ count: Int) -> String { count == 1 ? "1 character has" : "\(count) characters have" }
+            func lines(_ count: Int) -> String { count == 1 ? "1 line has" : "\(count) lines have" }
+            if charactersWithoutVoice > 0 {
+                found.append(Gap(kind: .cast, count: charactersWithoutVoice, text: "\(people(charactersWithoutVoice)) no voice"))
+            }
+            if self.lines - directed > 0 {
+                found.append(Gap(kind: .direct, count: self.lines - directed, text: "\(lines(self.lines - directed)) no delivery direction"))
+            }
+            if self.lines - voiced > 0 {
+                found.append(Gap(kind: .voice, count: self.lines - voiced, text: "\(lines(self.lines - voiced)) no voice take"))
+            }
+            let silent = soundNotes - soundNotesWithFile
+            if silent > 0 {
+                found.append(Gap(kind: .attach, count: silent,
+                                 text: silent == 1 ? "1 sound note has no sound file" : "\(silent) sound notes have no sound file"))
+            }
+            if musicCues > 0, musicTracks == 0 {
+                found.append(Gap(kind: .music, count: musicCues,
+                                 text: musicCues == 1 ? "1 music cue is written and the project has no music"
+                                                      : "\(musicCues) music cues are written and the project has no music"))
+            }
+            return found
+        }
+    }
+
+    public static func overview(of project: Project) -> Overview {
+        var result = Overview()
+        var speakers: Set<String> = []
+        for sequence in project.sequences {
+            for scene in sequence.scenes {
+                var row = SceneSound(id: scene.uuid, name: scene.name, sequence: sequence.name)
+                for dialogue in scene.dialogues where !plainText(dialogue.text).isEmpty {
+                    row.lines += 1
+                    speakers.insert(dialogue.character.lowercased())
+                    if !(dialogue.audioFilePath ?? "").isEmpty { row.voiced += 1 }
+                    if !(dialogue.delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { row.directed += 1 }
+                }
+                row.soundNotes = scene.soundNotes.count
+                row.soundNotesWithFile = scene.soundNotes.filter { !($0.audioFilePath ?? "").isEmpty }.count
+                row.musicCues = scene.soundNotes.filter { $0.soundType.lowercased() == "music" }.count
+                result.lines += row.lines
+                result.voiced += row.voiced
+                result.directed += row.directed
+                result.soundNotes += row.soundNotes
+                result.soundNotesWithFile += row.soundNotesWithFile
+                result.musicCues += row.musicCues
+                result.scenes.append(row)
+            }
+        }
+        result.characters = project.characters.count
+        result.speakingCharacters = project.characters.filter { speakers.contains($0.name.lowercased()) }.count
+        result.charactersWithVoice = project.characters.filter(VoiceCasting.isCast).count
+        result.musicTracks = project.soundtracks.count
+        result.musicSeconds = project.soundtracks.reduce(0) { $0 + $1.duration }
+        return result
+    }
+
+    /// How many lines each character speaks, by lowercased name.
+    public static func lineCounts(in project: Project) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for line in lines(in: project) { counts[line.character.lowercased(), default: 0] += 1 }
+        return counts
+    }
+
+    // MARK: - Voices
+
+    /// The changes one call can make to a character's voice. nil = leave.
+    public struct VoiceChange: Equatable, Sendable {
+        public var voice: String?
+        public var style: String?
+        public var tone: String?
+        public var personality: String?
+        public var pace: String?
+        public var accent: String?
+        public var age: String?
+        public init(voice: String? = nil, style: String? = nil, tone: String? = nil, personality: String? = nil,
+                    pace: String? = nil, accent: String? = nil, age: String? = nil) {
+            self.voice = voice; self.style = style; self.tone = tone; self.personality = personality
+            self.pace = pace; self.accent = accent; self.age = age
+        }
+    }
+
+    /// A character by id or name (case-insensitive).
+    public static func characterIndex(_ wanted: String, in project: Project) -> Int? {
+        project.characters.firstIndex { $0.characterId == wanted }
+            ?? project.characters.firstIndex { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }
+    }
+
+    /// An empty string clears a field.
+    public static func setVoice(_ change: VoiceChange, of character: String, in project: inout Project) throws {
+        guard let index = characterIndex(character, in: project) else {
+            throw Problem("There is no character called “\(character)”.")
+        }
+        func value(_ text: String) -> String? {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let voice = change.voice { project.characters[index].voice = value(voice).map(VoiceCasting.catalogName) }
+        if let style = change.style { project.characters[index].voiceStyle = value(style) }
+        if let tone = change.tone { project.characters[index].voiceTone = value(tone) }
+        if let personality = change.personality { project.characters[index].voicePersonality = value(personality) }
+        if let pace = change.pace { project.characters[index].voicePace = value(pace) }
+        if let accent = change.accent { project.characters[index].voiceAccent = value(accent) }
+        if let age = change.age { project.characters[index].voiceAge = value(age) }
+    }
+
+    // MARK: - Line directions
+
+    static func locate(line uuid: String, in project: Project) -> (sequence: Int, scene: Int, dialogue: Int)? {
+        for (s, sequence) in project.sequences.enumerated() {
+            for (c, scene) in sequence.scenes.enumerated() {
+                if let d = scene.dialogues.firstIndex(where: { $0.uuid == uuid }) { return (s, c, d) }
+            }
+        }
+        return nil
+    }
+
+    /// An empty direction clears it: the line is voiced from its tags.
+    public static func setDirection(_ direction: String, line uuid: String, in project: inout Project) throws {
+        guard let at = locate(line: uuid, in: project) else { throw Problem("There is no line with the id “\(uuid)”.") }
+        let trimmed = direction.trimmingCharacters(in: .whitespacesAndNewlines)
+        project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].delivery = trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Forgets a line's voice take. The file is left on disk.
+    public static func clearTake(line uuid: String, in project: inout Project) throws {
+        guard let at = locate(line: uuid, in: project) else { throw Problem("There is no line with the id “\(uuid)”.") }
+        project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].audioFilePath = nil
+    }
+
+    // MARK: - Music
+
+    public struct MusicChange: Equatable, Sendable {
+        public var name: String?
+        /// 0…1.
+        public var level: Double?
+        public var muted: Bool?
+        /// Seconds from the start of the timeline.
+        public var start: Double?
+        public init(name: String? = nil, level: Double? = nil, muted: Bool? = nil, start: Double? = nil) {
+            self.name = name; self.level = level; self.muted = muted; self.start = start
+        }
+    }
+
+    /// A track by id or name (case-insensitive).
+    public static func trackIndex(_ wanted: String, in project: Project) -> Int? {
+        project.soundtracks.firstIndex { $0.id == wanted }
+            ?? project.soundtracks.firstIndex { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }
+    }
+
+    public static func updateMusic(_ change: MusicChange, track: String, in project: inout Project) throws {
+        guard let index = trackIndex(track, in: project) else { throw Problem("There is no music track called “\(track)”.") }
+        if let name = change.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty { project.soundtracks[index].name = name }
+        if let level = change.level { project.soundtracks[index].volume = min(1, max(0, level)) }
+        if let muted = change.muted { project.soundtracks[index].isMuted = muted }
+        if let start = change.start { project.soundtracks[index].startTimeOffset = max(0, start) }
+    }
+
+    public static func addMusic(_ track: SoundtrackTrack, to project: inout Project) {
+        var track = track
+        track.sortOrder = project.soundtracks.count
+        project.soundtracks.append(track)
+    }
+
+    /// Takes the track off the timeline. The file is left on disk.
+    public static func removeMusic(track: String, from project: inout Project) throws {
+        guard let index = trackIndex(track, in: project) else { throw Problem("There is no music track called “\(track)”.") }
+        project.soundtracks.remove(at: index)
+        for position in project.soundtracks.indices { project.soundtracks[position].sortOrder = position }
+    }
+
+    // MARK: - Sound notes
+
+    public static let noteKinds = ["ambient", "music", "effects", "dialogue_sfx"]
+
+    public static func kindName(_ soundType: String) -> String {
+        switch soundType.lowercased() {
+        case "ambient": return "Ambience"
+        case "music": return "Music cue"
+        case "effects": return "Effect"
+        case "dialogue_sfx": return "Voice effect"
+        default: return soundType.isEmpty ? "Sound" : soundType.capitalized
+        }
+    }
+
+    public struct Note: Identifiable, Equatable, Sendable {
+        public var id: String
+        public var sceneUUID: String
+        public var sceneName: String
+        public var kind: String
+        public var description: String
+        /// Project-relative path of the sound file, "" when there is none.
+        public var file: String
+        /// 0…100.
+        public var level: Int
+        public var loop: Bool
+        public var fadeIn: Double
+        public var fadeOut: Double
+
+        public var hasFile: Bool { !file.isEmpty }
+    }
+
+    /// Every sound note, in story order. `kind` is a stored sound type.
+    public static func notes(in project: Project, scene: String? = nil, kind: String? = nil) -> [Note] {
+        project.sequences.flatMap(\.scenes).filter { scene == nil || matches($0, scene ?? "") }.flatMap { item in
+            item.soundNotes.sorted { $0.chronologyNumber < $1.chronologyNumber }
+                .filter { kind == nil || $0.soundType.lowercased() == kind?.lowercased() }
+                .map { note in
+                    Note(id: note.uuid, sceneUUID: item.uuid, sceneName: item.name, kind: note.soundType,
+                         description: note.description, file: note.audioFilePath ?? "", level: note.volume,
+                         loop: note.loop, fadeIn: note.fadeInDuration, fadeOut: note.fadeOutDuration)
+                }
+        }
+    }
+
+    public struct NoteChange: Equatable, Sendable {
+        public var kind: String?
+        public var description: String?
+        /// Project-relative path; "" detaches the file.
+        public var file: String?
+        public var level: Int?
+        public var loop: Bool?
+        public var fadeIn: Double?
+        public var fadeOut: Double?
+        public init(kind: String? = nil, description: String? = nil, file: String? = nil, level: Int? = nil,
+                    loop: Bool? = nil, fadeIn: Double? = nil, fadeOut: Double? = nil) {
+            self.kind = kind; self.description = description; self.file = file; self.level = level
+            self.loop = loop; self.fadeIn = fadeIn; self.fadeOut = fadeOut
+        }
+    }
+
+    static func locate(note uuid: String, in project: Project) -> (sequence: Int, scene: Int, note: Int)? {
+        for (s, sequence) in project.sequences.enumerated() {
+            for (c, scene) in sequence.scenes.enumerated() {
+                if let n = scene.soundNotes.firstIndex(where: { $0.uuid == uuid }) { return (s, c, n) }
+            }
+        }
+        return nil
+    }
+
+    private static func apply(_ change: NoteChange, to note: inout SoundNote) throws {
+        if let kind = change.kind {
+            guard noteKinds.contains(kind.lowercased()) else {
+                throw Problem("A sound note is one of: \(noteKinds.joined(separator: ", ")).")
+            }
+            note.soundType = kind.lowercased()
+        }
+        if let description = change.description { note.description = description.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let file = change.file { note.audioFilePath = file.isEmpty ? nil : file }
+        if let level = change.level { note.volume = min(100, max(0, level)) }
+        if let loop = change.loop { note.loop = loop }
+        if let fadeIn = change.fadeIn { note.fadeInDuration = max(0, fadeIn) }
+        if let fadeOut = change.fadeOut { note.fadeOutDuration = max(0, fadeOut) }
+    }
+
+    /// Adds a sound note at the end of a scene and returns its id.
+    @discardableResult
+    public static func addNote(_ change: NoteChange, toScene wanted: String, in project: inout Project) throws -> String {
+        guard (change.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
+            throw Problem("A sound note needs a description of the sound.")
+        }
+        for s in project.sequences.indices {
+            for c in project.sequences[s].scenes.indices where matches(project.sequences[s].scenes[c], wanted) {
+                let scene = project.sequences[s].scenes[c]
+                let last = (scene.soundNotes.map(\.chronologyNumber) + scene.dialogues.map(\.chronologyNumber)).max() ?? 0
+                var note = SoundNote(chronologyNumber: last + 1)
+                try apply(change, to: &note)
+                project.sequences[s].scenes[c].soundNotes.append(note)
+                return note.uuid
+            }
+        }
+        throw Problem("There is no scene called “\(wanted)”.")
+    }
+
+    public static func updateNote(_ change: NoteChange, note uuid: String, in project: inout Project) throws {
+        guard let at = locate(note: uuid, in: project) else { throw Problem("There is no sound note with the id “\(uuid)”.") }
+        try apply(change, to: &project.sequences[at.sequence].scenes[at.scene].soundNotes[at.note])
+    }
+
+    public static func removeNote(_ uuid: String, from project: inout Project) throws {
+        guard let at = locate(note: uuid, in: project) else { throw Problem("There is no sound note with the id “\(uuid)”.") }
+        project.sequences[at.sequence].scenes[at.scene].soundNotes.remove(at: at.note)
+    }
+
+    // MARK: - Lists for the sound team
+
+    public enum Report: String, CaseIterable, Identifiable, Sendable {
+        case dialogue, voices, music, sound
+        public var id: String { rawValue }
+
+        public var title: String {
+            switch self {
+            case .dialogue: return "Dialogue list"
+            case .voices: return "Voice cast"
+            case .music: return "Music cue sheet"
+            case .sound: return "Sound cue list"
+            }
+        }
+
+        public var purpose: String {
+            switch self {
+            case .dialogue: return "Every line in story order with its speaker, direction and whether it has a voice take. For a table read, a recording session or a dub."
+            case .voices: return "Each character with their voice, how it should sound and how many lines they speak. For casting and recording."
+            case .music: return "The music tracks with where each starts and how long it runs, then every music cue written into a scene. For the composer and for clearances."
+            case .sound: return "Every ambience and effect written into a scene, with its level, loop and fades and whether a sound file is attached. For the sound designer."
+            }
+        }
+
+        public var fileName: String { title.replacingOccurrences(of: " ", with: "-").lowercased() + ".csv" }
+    }
+
+    static func csv(_ rows: [[String]]) -> String {
+        rows.map { row in
+            row.map { field in
+                field.contains(where: { ",\"\n\r".contains($0) })
+                    ? "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+                    : field
+            }.joined(separator: ",")
+        }.joined(separator: "\n") + "\n"
+    }
+
+    public static func report(_ kind: Report, for project: Project) -> String {
+        switch kind {
+        case .dialogue:
+            var rows = [["#", "Scene", "Character", "Line", "Direction", "Tags", "Voice take"]]
+            for (index, line) in lines(in: project).enumerated() {
+                rows.append(["\(index + 1)", line.sceneName, line.character, line.text, line.delivery,
+                             line.tags.joined(separator: "; "), line.take])
+            }
+            return csv(rows)
+        case .voices:
+            let counts = lineCounts(in: project)
+            var rows = [["Character", "Role", "Gender", "Age", "Voice", "Tone", "Personality", "Pace", "Accent", "Voice age", "Style notes", "Lines"]]
+            for person in project.characters {
+                rows.append([person.name, person.role, person.gender, person.age > 0 ? "\(person.age)" : "",
+                             person.voice ?? "", person.voiceTone ?? "", person.voicePersonality ?? "",
+                             person.voicePace ?? "", person.voiceAccent ?? "", person.voiceAge ?? "",
+                             person.voiceStyle ?? "", "\(counts[person.name.lowercased()] ?? 0)"])
+            }
+            return csv(rows)
+        case .music:
+            var rows = [["Kind", "Title or scene", "Starts", "Length", "Level", "Muted", "Description or file"]]
+            for track in project.soundtracks.sorted(by: { $0.sortOrder < $1.sortOrder }) {
+                rows.append(["Track", track.name, clock(track.startTimeOffset), clock(track.duration),
+                             "\(Int((track.volume * 100).rounded()))%", track.isMuted ? "yes" : "no", track.audioFilePath])
+            }
+            for note in notes(in: project, kind: "music") {
+                rows.append(["Cue", note.sceneName, "", "", "\(note.level)%", "", note.description])
+            }
+            return csv(rows)
+        case .sound:
+            var rows = [["Scene", "Kind", "Sound", "Level", "Loop", "Fade in", "Fade out", "Sound file"]]
+            for note in notes(in: project) where note.kind.lowercased() != "music" {
+                rows.append([note.sceneName, kindName(note.kind), note.description, "\(note.level)%",
+                             note.loop ? "yes" : "no", String(format: "%.1f s", note.fadeIn),
+                             String(format: "%.1f s", note.fadeOut), note.file])
+            }
+            return csv(rows)
+        }
+    }
+}
+
+// MARK: - Files
+
+extension SoundDesk {
+    /// Where sound files attached to sound notes are kept in a project.
+    public static let noteFolder = "assets/audio/sound"
+
+    /// Copies a sound file into the project and returns its project-relative
+    /// path. A file already inside the project is used where it is.
+    public static func bringIn(_ file: URL, named name: String, folder: String, projectFolder: URL) throws -> String {
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            throw Problem("There is no file at \(file.path).")
+        }
+        let root = projectFolder.standardizedFileURL.path + "/"
+        let path = file.standardizedFileURL.path
+        if path.hasPrefix(root) { return String(path.dropFirst(root.count)) }
+        let directory = projectFolder.appendingPathComponent(folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileName = "\(name).\(file.pathExtension.isEmpty ? "wav" : file.pathExtension.lowercased())"
+        let destination = directory.appendingPathComponent(fileName)
+        if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+        try FileManager.default.copyItem(at: file, to: destination)
+        return "\(folder)/\(fileName)"
+    }
+
+    /// What voicing some lines costs, in dollars (gateway rate: $0.30 per 1,000 characters).
+    public static func voicingCost(of lines: [Line]) -> Double {
+        lines.reduce(0) { $0 + 0.30 * Double(max(1, $1.text.count)) / 1000.0 }
+    }
+}
+
+// MARK: - A scene as a script page
+
+extension SoundDesk {
+    /// One thing on a scene's page, in the order it happens: a spoken line
+    /// or a sound written into the scene.
+    public enum ScriptItem: Identifiable, Equatable, Sendable {
+        case line(Line)
+        case note(Note)
+
+        public var id: String {
+            switch self {
+            case .line(let line): return "line-" + line.uuid
+            case .note(let note): return "note-" + note.id
+            }
+        }
+    }
+
+    /// A scene's lines and sound notes interleaved by their place in the scene.
+    public static func script(of wanted: String, in project: Project) -> [ScriptItem] {
+        guard let scene = scene(wanted, in: project) else { return [] }
+        let lines = Dictionary(uniqueKeysWithValues: lines(in: project, scene: scene.uuid).map { ($0.uuid, $0) })
+        let notes = Dictionary(uniqueKeysWithValues: notes(in: project, scene: scene.uuid).map { ($0.id, $0) })
+        var placed: [(order: Int, tie: Int, item: ScriptItem)] = []
+        for (index, dialogue) in scene.dialogues.enumerated() {
+            if let line = lines[dialogue.uuid] { placed.append((dialogue.chronologyNumber, index, .line(line))) }
+        }
+        for (index, note) in scene.soundNotes.enumerated() {
+            // A sound at the same place as a line is heard under it: it comes first.
+            if let found = notes[note.uuid] { placed.append((note.chronologyNumber, -1000 + index, .note(found))) }
+        }
+        return placed.sorted { ($0.order, $0.tie) < ($1.order, $1.tie) }.map(\.item)
+    }
+
+    /// Makes a file already in the project a line's voice take (a recording
+    /// of an actor, or a take made elsewhere).
+    public static func setTake(_ path: String, line uuid: String, in project: inout Project) throws {
+        guard let at = locate(line: uuid, in: project) else { throw Problem("There is no line with the id “\(uuid)”.") }
+        project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].audioFilePath = path.isEmpty ? nil : path
+    }
+
+    /// Where voice takes are kept in a project.
+    public static let takeFolder = "assets/audio/dialogues"
+}

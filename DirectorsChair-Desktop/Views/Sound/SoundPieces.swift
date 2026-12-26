@@ -1,0 +1,321 @@
+//
+//  SoundPieces.swift
+//  DirectorsChair-Desktop
+//
+//  DC-0148: the Sound section's look and its small parts — the stage
+//  colours, waveforms, portraits and scene stills, chips and buttons.
+//
+
+import AppKit
+import ImageIO
+import SwiftUI
+import DirectorsChairCore
+import DirectorsChairServices
+import DirectorsChairViews
+
+/// The section is a dark stage: the only strong colours are the characters'.
+enum SoundLook {
+    static let stage = Color(red: 0.071, green: 0.071, blue: 0.071)
+    static let panel = Color(red: 0.102, green: 0.102, blue: 0.102)
+    static let raised = Color(red: 0.122, green: 0.122, blue: 0.122)
+    static let hairline = Color.white.opacity(0.08)
+    static let text = Color(red: 0.95, green: 0.95, blue: 0.95)
+    static let soft = Color(red: 0.71, green: 0.71, blue: 0.71)
+    static let dim = Color(red: 0.6, green: 0.6, blue: 0.6)
+    static let accent = Color(red: 0.176, green: 0.831, blue: 0.749)
+    static let onAccent = Color(red: 0.024, green: 0.137, blue: 0.122)
+    static let amber = Color(red: 0.91, green: 0.70, blue: 0.22)
+    static let music = Color(red: 0.22, green: 0.78, blue: 0.85)
+    static let bed = Color(red: 0.165, green: 0.227, blue: 0.188)
+
+    /// A character's colour made readable on the dark stage: a dark or
+    /// muddy colour is lifted, a bright one is left as it is.
+    static func tint(_ hex: String?) -> Color {
+        let color = NSColor(Color(hex: hex ?? "#8a8a8a")).usingColorSpace(.deviceRGB) ?? .gray
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        return Color(hue: Double(hue), saturation: Double(min(saturation, 0.78)), brightness: Double(max(brightness, 0.8)))
+    }
+
+    static func label(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(1.4)
+            .foregroundColor(dim)
+    }
+}
+
+/// A waveform drawn as mirrored bars. With no samples yet it draws a quiet line.
+struct SoundWave: View {
+    var samples: [Float]?
+    var color: Color
+    /// 0…1: the part already heard is drawn brighter.
+    var progress: Double? = nil
+
+    var body: some View {
+        Canvas { context, size in
+            let step: CGFloat = 4
+            let count = max(1, Int(size.width / step))
+            let values = samples ?? []
+            let peak = max(values.max() ?? 1, 0.0001)
+            for index in 0..<count {
+                var level: CGFloat = 0.08
+                if !values.isEmpty {
+                    let at = min(values.count - 1, index * values.count / count)
+                    level = max(0.08, CGFloat(values[at] / peak))
+                }
+                let height = max(2, level * size.height)
+                let rect = CGRect(x: CGFloat(index) * step, y: (size.height - height) / 2, width: 2, height: height)
+                let heard = progress.map { Double(index) / Double(count) <= $0 } ?? true
+                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color.opacity(heard ? 1 : 0.4)))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Pictures from the project folder, read once at the size they are shown.
+final class SoundPictures {
+    static let shared = SoundPictures()
+    private let cache = NSCache<NSString, NSImage>()
+    private init() { cache.countLimit = 200 }
+
+    func cached(_ key: String) -> NSImage? { cache.object(forKey: key as NSString) }
+
+    func load(_ url: URL, maxPixel: Int) -> NSImage? {
+        let key = "\(url.path)#\(maxPixel)"
+        if let known = cached(key) { return known }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+                                        kCGImageSourceCreateThumbnailWithTransform: true]
+        guard let made = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = NSImage(cgImage: made, size: NSSize(width: made.width, height: made.height))
+        cache.setObject(image, forKey: key as NSString)
+        return image
+    }
+}
+
+/// A picture from the project folder, filling its frame; `fallback` shows
+/// when there is none.
+struct SoundPicture<Fallback: View>: View {
+    let path: String
+    let folder: URL?
+    var maxPixel = 480
+    /// Which part of the picture is kept when it is cropped to its frame.
+    var alignment: Alignment = .center
+    @ViewBuilder var fallback: () -> Fallback
+    @State private var image: NSImage?
+
+    var body: some View {
+        GeometryReader { space in
+            if let image {
+                Image(nsImage: image).resizable().scaledToFill()
+                    .frame(width: space.size.width, height: space.size.height, alignment: alignment)
+                    .clipped()
+            } else {
+                fallback().frame(width: space.size.width, height: space.size.height)
+            }
+        }
+        .task(id: path) {
+            guard !path.isEmpty, let folder else { image = nil; return }
+            let url = folder.appendingPathComponent(path)
+            let size = maxPixel
+            image = await Task.detached(priority: .utility) { SoundPictures.shared.load(url, maxPixel: size) }.value
+        }
+    }
+}
+
+/// A character's face: their portrait from Story Design, else a figure in their colour.
+struct SoundPortrait: View {
+    let character: Character?
+    let folder: URL?
+    var dimmed = false
+
+    var body: some View {
+        let tint = dimmed ? Color(white: 0.29) : SoundLook.tint(character?.color)
+        SoundPicture(path: character?.representativeImage ?? "", folder: folder, alignment: .top) {
+            GeometryReader { space in
+                let side = min(space.size.width, space.size.height)
+                ZStack {
+                    tint.opacity(0.28)
+                    Circle().fill(tint)
+                        .frame(width: side * 0.34, height: side * 0.34)
+                        .position(x: space.size.width / 2, y: space.size.height * 0.36)
+                    Ellipse().fill(tint)
+                        .frame(width: side * 0.82, height: side * 0.7)
+                        .position(x: space.size.width / 2, y: space.size.height * 0.92)
+                }
+            }
+        }
+        .saturation(dimmed ? 0 : 1)
+        .opacity(dimmed ? 0.55 : 1)
+        .clipped()
+    }
+}
+
+/// A capsule that is on or off: filters, tones, kinds.
+struct SoundChip: View {
+    let title: String
+    var isOn = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: isOn ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .foregroundColor(isOn ? SoundLook.stage : SoundLook.text.opacity(0.85))
+                .background(Capsule().fill(isOn ? SoundLook.text : Color.clear))
+                .overlay(Capsule().stroke(Color.white.opacity(isOn ? 0 : 0.16), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+}
+
+/// The section's buttons: `solid` for the main action, `tinted` for the paid
+/// one, `outline` for the rest.
+struct SoundButtonStyle: ButtonStyle {
+    enum Kind { case solid, tinted, outline, dashed }
+    var kind: Kind = .outline
+    var round = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: round ? 16 : 8)
+        return configuration.label
+            .font(.system(size: 12, weight: kind == .outline || kind == .dashed ? .medium : .semibold))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
+            .foregroundColor(kind == .solid ? SoundLook.stage : kind == .tinted ? SoundLook.onAccent : SoundLook.text)
+            .background(shape.fill(kind == .solid ? SoundLook.text : kind == .tinted ? SoundLook.accent : Color.clear))
+            .overlay(shape.stroke(Color.white.opacity(kind == .outline || kind == .dashed ? 0.18 : 0),
+                                  style: StrokeStyle(lineWidth: 1, dash: kind == .dashed ? [4, 3] : [])))
+            .contentShape(shape)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+    }
+}
+
+/// A round play / stop button for a sound in the project folder.
+struct SoundPlayButton: View {
+    @ObservedObject var desk: SoundDeskModel
+    let path: String
+    var size: CGFloat = 26
+    var filled = false
+
+    var body: some View {
+        let isPlaying = !path.isEmpty && desk.playing == path
+        Button {
+            desk.toggle(path)
+        } label: {
+            Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                .font(.system(size: size * 0.36))
+                .foregroundColor(filled ? SoundLook.stage : SoundLook.text)
+                .frame(width: size, height: size)
+                .background(Circle().fill(filled ? SoundLook.text : Color.clear))
+                .overlay(Circle().stroke(Color.white.opacity(filled ? 0 : 0.2), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(path.isEmpty)
+        .opacity(path.isEmpty ? 0.35 : 1)
+        .help(isPlaying ? "Stop" : "Play")
+        .accessibilityLabel(isPlaying ? "Stop" : "Play")
+    }
+}
+
+/// Text that is edited in place: it keeps what is typed to itself and hands
+/// it over on Return or when the field is left, so the project changes once
+/// per edit and not once per keystroke.
+struct SoundCommitField: View {
+    let prompt: String
+    let value: String
+    var axis: Axis = .horizontal
+    let commit: (String) -> Void
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(prompt, text: $draft, axis: axis)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onAppear { draft = value }
+            .onChange(of: value) { _, now in if !focused { draft = now } }
+            .onChange(of: focused) { _, isFocused in if !isFocused { send() } }
+            .onSubmit { send() }
+    }
+
+    private func send() {
+        if draft != value { commit(draft) }
+    }
+}
+
+extension Character {
+    /// "Lead · 34 · 12 lines".
+    func soundCaption(lines: Int) -> String {
+        var parts: [String] = []
+        if !role.isEmpty { parts.append(role) }
+        if age > 0 { parts.append("\(age)") }
+        parts.append(lines == 0 ? "no lines" : "\(lines) line\(lines == 1 ? "" : "s")")
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension Project {
+    func soundCharacter(named name: String) -> Character? {
+        characters.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+}
+
+/// A line's direction, shown the way a screenplay shows it: in brackets
+/// under the name. Click it to rewrite it.
+struct SoundDirection: View {
+    let line: SoundDesk.Line
+    @ObservedObject var desk: SoundDeskModel
+    @State private var editing = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Group {
+            if editing {
+                TextField("How is it spoken? Emotion, volume, pace, pauses", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit { finish() }
+                    .onChange(of: focused) { _, isFocused in if !isFocused { finish() } }
+                    .onExitCommand { editing = false }
+            } else {
+                Text(shown)
+                    .foregroundColor(line.hasDirection ? Color(white: 0.66) : SoundLook.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        draft = line.delivery
+                        editing = true
+                        focused = true
+                    }
+                    .help("Click to rewrite how this line is spoken")
+            }
+        }
+        .accessibilityLabel("Direction")
+        .accessibilityValue(line.delivery)
+    }
+
+    private var shown: String {
+        if line.hasDirection { return "(\(line.delivery))" }
+        return line.tags.isEmpty ? "(click to say how this is spoken)" : "(\(line.tags.joined(separator: ", ")))"
+    }
+
+    private func finish() {
+        guard editing else { return }
+        editing = false
+        if draft != line.delivery {
+            desk.change { try SoundDesk.setDirection(draft, line: line.uuid, in: &$0) }
+        }
+    }
+}

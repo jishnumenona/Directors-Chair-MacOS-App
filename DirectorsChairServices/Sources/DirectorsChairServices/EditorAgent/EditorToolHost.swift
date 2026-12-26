@@ -45,6 +45,8 @@ public final class EditorToolHost {
     public var confirm: ((String) async -> Bool)?
     /// The open project, for reading its media again (sources_rescan).
     public var currentProject: (@MainActor () -> Project?)?
+    /// The app's open project, for the sound tools that change it (DC-0148).
+    public weak var sound: SoundProjectBridge?
     private var counter = 0
 
     public init(session: EditSession, engine: EditEngine? = nil) {
@@ -56,7 +58,10 @@ public final class EditorToolHost {
 
     // MARK: Catalogue
 
-    public static let hostSpecs: [EditToolSpec] = [
+    /// Tools that need the machine or the project, after the pure edits.
+    public static let hostSpecs: [EditToolSpec] = machineSpecs + SoundTools.specs
+
+    static let machineSpecs: [EditToolSpec] = [
         EditToolSpec(id: "timeline_apply_edits", category: "Session", title: "Apply several edits",
                      summary: "Apply a list of edits as one step: all succeed or none are kept, the preview updates once, and one undo reverses the lot. Prefer this for any change that takes more than one tool. Each edit is {\"tool\": name, \"args\": {...}} using the other editing tools' names and arguments. Ids created by an earlier edit in the same list are only known after the call returns, so build in stages when a later edit needs a new id.",
                      params: [
@@ -180,6 +185,7 @@ public final class EditorToolHost {
     }
 
     private func run(_ name: String, _ args: EditArguments, raw: EditValue?, actor: String, images: inout [Data]) async throws -> EditValue {
+        if SoundTools.ids.contains(name) { return try await runSound(name, args) }
         switch name {
         case "timeline_apply_edits":
             guard let list = args.value("edits")?.arrayValue, !list.isEmpty else {
@@ -602,6 +608,7 @@ public enum EditorGuide {
     - Shaky footage: clip_stabilize measures the camera path and steadies the clip; check the result and the crop with render_contact_sheet, tune with clip_stabilize_adjust.
     - HDR: timeline_set_settings dynamicRange hlg or pq makes the edit HDR (Rec. 2020, 10-bit). HDR sources keep their highlights; ordinary pictures, titles and colours sit at reference white. Frames you render for checking are shown in SDR.
     - Sound: audio_set_gain, audio_pan (left-right placement; keyframe "pan" to move a sound), audio_fade, audio_duck (music under voice), crossfade transitions on audio cuts. Measure with audio_measure_loudness.
+    - The project's sound (not the edit): sound_overview first, then the sound_* tools cast voices, direct and voice dialogue lines, manage music tracks and sound notes, and write the sound team's lists. They change the project itself; new takes and music reach the edit with sources_rescan.
 
     Craft (what makes an edit feel professional)
     - Cut for emotion and story before continuity (Murch: emotion 51%, story 23%, rhythm 10%, eye-trace 7%, two-dimensional plane 5%, three-dimensional space 4%).
