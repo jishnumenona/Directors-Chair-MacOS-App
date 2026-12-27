@@ -170,3 +170,16 @@ final class AppSoundBridge: SoundProjectBridge {
                                   skipped: summary.skipped + (lines.count - plan.lines.count), problem: summary.firstError)
     }
 }
+
+extension SoundDesk {
+    /// Whether dialogue is voiced by a downloaded model on this Mac (DC-0158).
+    static var voicedOnThisMac: Bool { AIProviderSelection.shared.provider(for: .speech) == .onDevice }
+
+    /// "about $0.06" or "free on this Mac", for the voice service in use.
+    static func price(of lines: [Line], takes: Int = 1) -> String {
+        voicingPrice(of: lines, takes: takes, onThisMac: voicedOnThisMac)
+    }
+
+    /// "One paid voice call" or "Spoken on this Mac, free".
+    static var callNote: String { voicedOnThisMac ? "Spoken on this Mac, free" : "One paid voice call" }
+}

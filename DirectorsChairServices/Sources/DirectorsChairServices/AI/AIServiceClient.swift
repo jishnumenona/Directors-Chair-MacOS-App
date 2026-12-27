@@ -622,6 +622,11 @@ public actor AIServiceClient {
     nonisolated(unsafe) public static var onDeviceImageEngine: any StoryboardEngine
         = LocalImageEngine.shared
 
+    /// DC-0158: the engine behind `.onDevice` SPEECH requests: a
+    /// downloaded voice model on this Mac (tests substitute a scripted one).
+    nonisolated(unsafe) public static var onDeviceSpeechEngine: any OnDeviceSpeechGenerating
+        = LocalVoiceEngine.shared
+
     /// DC-0138: the engine behind `.comfyUI` image requests (tests
     /// substitute a scripted one).
     nonisolated(unsafe) public static var comfyImageEngine: any ComfyImageGenerating
@@ -1421,6 +1426,12 @@ public actor AIServiceClient {
 
     /// Generate speech audio from text using TTS
     public func generateSpeech(_ request: SpeechGenerationRequest) async throws -> SpeechGenerationResponse {
+        // DC-0158: a line voiced on this Mac never reaches the server and
+        // is not metered: it costs nothing.
+        if request.provider == .onDevice {
+            let audio = try await Self.onDeviceSpeechEngine.speak(request)
+            return SpeechGenerationResponse(audioData: audio, mimeType: "audio/wav")
+        }
         let url = baseURL.appendingPathComponent("generate/speech")
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"

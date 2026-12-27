@@ -193,7 +193,7 @@ struct SoundTableReadView: View {
                     Button("Voice this line") { Task { await desk.voice([line]) } }
                         .buttonStyle(SoundButtonStyle(kind: .dashed, round: true))
                         .disabled(desk.isBusy)
-                        .help("One paid voice call, about $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: [line]))))")
+                        .help(SoundDesk.voicedOnThisMac ? SoundDesk.callNote : "One paid voice call, \(SoundDesk.price(of: [line]))")
                 }
             }
             .frame(width: 136, alignment: .trailing)

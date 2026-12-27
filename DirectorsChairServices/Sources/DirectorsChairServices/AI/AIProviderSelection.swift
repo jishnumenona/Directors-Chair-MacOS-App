@@ -164,6 +164,9 @@ public enum AIProviderCatalog {
             return [
                 AIServiceOption(wireId: "google", displayName: "Google Gemini", healthKey: "google"),
                 AIServiceOption(wireId: "elevenlabs", displayName: "ElevenLabs", healthKey: "elevenlabs"),
+                // DC-0158: a downloaded voice model (Qwen3-TTS or
+                // svara-TTS) speaking the line on this Mac.
+                AIServiceOption(wireId: "device", displayName: "On this Mac", healthKey: nil),
             ]
         case .voiceReplies:
             return [

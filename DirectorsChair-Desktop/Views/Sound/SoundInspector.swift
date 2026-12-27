@@ -103,7 +103,7 @@ struct SoundInspector: View {
                 }
                 .buttonStyle(SoundButtonStyle(kind: line.hasTake ? .outline : .solid))
                 .disabled(desk.isBusy)
-                .help("One paid voice call, about $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: [line]))))")
+                .help(SoundDesk.voicedOnThisMac ? SoundDesk.callNote : "One paid voice call, \(SoundDesk.price(of: [line]))")
                 Menu {
                     SoundLineMenu(desk: desk, line: line, project: project)
                 } label: {

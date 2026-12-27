@@ -35,6 +35,8 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
     case storyboard
     /// The user's own ComfyUI and the models installed for it.
     case comfyUI
+    /// The downloadable voice models that speak dialogue (Qwen3-TTS, svara-TTS via MLX).
+    case localVoice
     /// The voice built into macOS.
     case systemVoice
 
@@ -45,6 +47,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .localText: return "Built-in text model"
         case .storyboard: return "Built-in picture model"
         case .comfyUI: return "Your ComfyUI"
+        case .localVoice: return "Dialogue voices"
         case .systemVoice: return "System voice"
         }
     }
@@ -54,6 +57,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .localText: return "brain"
         case .storyboard: return "pencil.and.outline"
         case .comfyUI: return "square.stack.3d.up"
+        case .localVoice: return "waveform"
         case .systemVoice: return "speaker.wave.2"
         }
     }
@@ -63,6 +67,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .localText: return "Writes text and answers questions. Downloaded once, then works offline."
         case .storyboard: return "Draws sketch and comic frames, edits pictures and uses references. Downloaded once, then works offline."
         case .comfyUI: return "Makes pictures with the models and workflows you installed yourself."
+        case .localVoice: return "Speaks dialogue in each character's voice, with the line's emotion. Downloaded once, then works offline and costs nothing per line."
         case .systemVoice: return "Reads the assistant's replies aloud. Built into macOS."
         }
     }
@@ -73,6 +78,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case (.chat, "device"), (.text, "device"): return .localText
         case (.image, "device"): return .storyboard
         case (.image, "comfyui"): return .comfyUI
+        case (.speech, "device"): return .localVoice
         case (.voiceReplies, "device"): return .systemVoice
         default: return nil
         }
@@ -89,11 +95,13 @@ public struct AILocalReadiness: Equatable, Sendable {
     public var localText: Bool
     public var storyboard: Bool
     public var comfyUI: Bool
+    public var localVoice: Bool
 
-    public init(localText: Bool, storyboard: Bool, comfyUI: Bool) {
+    public init(localText: Bool, storyboard: Bool, comfyUI: Bool, localVoice: Bool = false) {
         self.localText = localText
         self.storyboard = storyboard
         self.comfyUI = comfyUI
+        self.localVoice = localVoice
     }
 
     public func isReady(_ engine: AILocalEngine) -> Bool {
@@ -101,6 +109,7 @@ public struct AILocalReadiness: Equatable, Sendable {
         case .localText: return localText
         case .storyboard: return storyboard
         case .comfyUI: return comfyUI
+        case .localVoice: return localVoice
         case .systemVoice: return true
         }
     }
@@ -124,8 +133,8 @@ public enum AIServicePreset: String, Sendable {
     /// This Mac: text, pictures and voice replies move to a local engine
     /// that is ready (your ComfyUI before the built-in picture model).
     /// The assistant stays where it is: the local model can talk but
-    /// cannot carry out project actions. Video and dialogue voices have no
-    /// local engine.
+    /// cannot carry out project actions. Dialogue voices move once a voice
+    /// model is downloaded. Video has no local engine.
     ///
     /// Cloud: every function goes to its first cloud service.
     public func choices(readiness: AILocalReadiness) -> [AIFunction: String] {
@@ -133,6 +142,7 @@ public enum AIServicePreset: String, Sendable {
         case .thisMac:
             var result: [AIFunction: String] = [.voiceReplies: "device"]
             if readiness.localText { result[.text] = "device" }
+            if readiness.localVoice { result[.speech] = "device" }
             if readiness.comfyUI {
                 result[.image] = "comfyui"
             } else if readiness.storyboard {

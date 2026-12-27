@@ -176,8 +176,8 @@ struct SoundCastView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 10).padding(.top, 4)
-                Text(lines > 0 ? "The play buttons speak one of \(person.name)'s own lines in that voice. Each is one paid voice call; nothing is kept."
-                               : "The play buttons speak a short greeting in that voice. Each is one paid voice call; nothing is kept.")
+                Text(lines > 0 ? "The play buttons speak one of \(person.name)'s own lines in that voice. \(SoundDesk.voicedOnThisMac ? "They are spoken on this Mac, free" : "Each is one paid voice call"); nothing is kept."
+                               : "The play buttons speak a short greeting in that voice. \(SoundDesk.voicedOnThisMac ? "They are spoken on this Mac, free" : "Each is one paid voice call"); nothing is kept.")
                     .font(.system(size: 11)).foregroundColor(SoundLook.dim)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.top, 2)

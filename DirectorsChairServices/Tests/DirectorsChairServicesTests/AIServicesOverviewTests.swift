@@ -4,7 +4,7 @@ import XCTest
 @testable import DirectorsChairServices
 
 final class AIServicesOverviewTests: XCTestCase {
-    func testEveryTaskHasAnOnlineSideAndOnlyFourHaveALocalOne() {
+    func testEveryTaskHasAnOnlineSideAndAllButVideoHaveALocalOne() {
         var local: [AIFunction] = []
         for function in AIFunction.allCases {
             let options = AIProviderCatalog.options(for: function)
@@ -12,7 +12,7 @@ final class AIServicesOverviewTests: XCTestCase {
             if options.contains(where: \.runsOnThisMac) { local.append(function) }
             XCTAssertFalse(function.purpose.isEmpty)
         }
-        XCTAssertEqual(local, [.chat, .text, .image, .voiceReplies])
+        XCTAssertEqual(local, [.chat, .text, .image, .speech, .voiceReplies])
     }
 
     func testEveryLocalChoiceHasAnEngineAndNoOnlineChoiceDoes() {
@@ -28,6 +28,7 @@ final class AIServicesOverviewTests: XCTestCase {
         XCTAssertEqual(AILocalEngine.engine(for: .voiceReplies, wireId: "device"), .systemVoice)
         // The speech task's "google" is a server, whatever voice replies calls its engines.
         XCTAssertNil(AILocalEngine.engine(for: .speech, wireId: "google"))
+        XCTAssertEqual(AILocalEngine.engine(for: .speech, wireId: "device"), .localVoice)
     }
 
     func testAnEngineKnowsWhichTasksUseIt() {

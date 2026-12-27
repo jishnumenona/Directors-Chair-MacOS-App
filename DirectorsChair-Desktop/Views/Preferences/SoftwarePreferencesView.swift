@@ -1030,6 +1030,15 @@ final class ServiceHealthModel: ObservableObject {
     /// core) — what the Image Generation on-device chip gates on.
     @Published private(set) var storyboardGenerationAvailability: InsightAvailability?
 
+    /// DC-0158: each downloadable voice model's state, the last download
+    /// problem for each, and which one speaks lines either could.
+    @Published private(set) var voiceStates: [String: InsightAvailability] = [:]
+    @Published private(set) var voiceErrors: [String: String] = [:]
+    @Published private(set) var selectedVoiceModelId: String = LocalVoiceCatalog.selected().id
+
+    /// Whether any voice model can speak right now.
+    var voicesReady: Bool { voiceStates.values.contains(.ready) }
+
     var health: AIProviderHealth? {
         if case .checked(let health) = state { return health }
         return nil
@@ -1042,6 +1051,7 @@ final class ServiceHealthModel: ObservableObject {
     func refresh() async {
         state = .checking
         refreshLocalModels()
+        refreshVoiceModels()
         insightsAvailability = await MLXInsightEngine.shared.availability()
         storyboardAvailability = await LocalImageEngine.shared.availability()
         storyboardGenerationAvailability = await LocalImageEngine.shared.generationAvailability()
@@ -1057,6 +1067,55 @@ final class ServiceHealthModel: ObservableObject {
         downloadedLocalModels = Set(LocalModelCatalog.options
             .filter { MLXInsightEngine.shared.isModelDownloaded($0.id) }
             .map(\.id))
+    }
+
+    func refreshVoiceModels() {
+        selectedVoiceModelId = LocalVoiceCatalog.selected().id
+        for model in LocalVoiceCatalog.options {
+            voiceStates[model.id] = LocalVoiceEngine.shared.availability(of: model)
+        }
+    }
+
+    func chooseVoiceModel(_ model: LocalVoiceModel) {
+        UserDefaults.standard.set(model.id, forKey: LocalVoiceCatalog.preferenceKey)
+        selectedVoiceModelId = model.id
+    }
+
+    /// Downloads a voice model, started by the user from its row. The
+    /// problem, if any, stays on the row as guidance.
+    func downloadVoiceModel(_ model: LocalVoiceModel) async {
+        voiceErrors[model.id] = nil
+        voiceStates[model.id] = .downloading(progress: 0)
+        let poll = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                let current = LocalVoiceEngine.shared.availability(of: model)
+                await MainActor.run { [weak self] in
+                    if case .downloading = current { self?.voiceStates[model.id] = current }
+                }
+            }
+        }
+        defer { poll.cancel() }
+        do {
+            try await LocalVoiceEngine.shared.prepare(model)
+        } catch StoryboardEngineError.cancelled {
+            voiceErrors[model.id] = nil
+        } catch let error as StoryboardEngineError {
+            voiceErrors[model.id] = Self.storyboardErrorText(error)
+        } catch {
+            voiceErrors[model.id] = "Download failed — \(error.localizedDescription)"
+        }
+        refreshVoiceModels()
+    }
+
+    func cancelVoiceDownload(_ model: LocalVoiceModel) {
+        LocalVoiceEngine.shared.cancelDownload(of: model)
+    }
+
+    func removeVoiceModel(_ model: LocalVoiceModel) async {
+        await LocalVoiceEngine.shared.remove(model)
+        voiceErrors[model.id] = nil
+        refreshVoiceModels()
     }
 
     /// Consent-gated download of the SELECTED local model, with progress

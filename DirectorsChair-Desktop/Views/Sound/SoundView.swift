@@ -126,7 +126,7 @@ struct SoundView: View {
             Button("Voice") { let lines = toVoice; Task { await desk.voice(lines) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("About $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: toVoice)))) with the dialogue voice service. Each line is spoken in its character's voice, following its direction. Characters without a voice are given one first.")
+            Text("\(SoundDesk.voicedOnThisMac ? "Free: the lines are spoken by the voice model on this Mac." : "About $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: toVoice)))) with the dialogue voice service.") Each line is spoken in its character's voice, following its direction. Characters without a voice are given one first.")
         }
     }
 
@@ -307,7 +307,7 @@ struct SoundView: View {
                     Button("Stop") { desk.batch.cancel() }.buttonStyle(SoundButtonStyle(round: true))
                 }
             } else if !missing.isEmpty {
-                Button("Voice \(missing.count) missing line\(missing.count == 1 ? "" : "s") · about $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: missing))))") {
+                Button("Voice \(missing.count) missing line\(missing.count == 1 ? "" : "s") · \(SoundDesk.price(of: missing))") {
                     ask(missing)
                 }
                 .buttonStyle(SoundButtonStyle(kind: .tinted, round: true))

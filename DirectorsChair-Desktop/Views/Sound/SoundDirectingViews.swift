@@ -202,12 +202,12 @@ struct SoundDirectingDock: View {
                         .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.1), lineWidth: 1))
                         .onSubmit(perform)
                         .accessibilityIdentifier("sound-direct-words")
-                    Button(String(format: "Perform 3 takes · about $%.2f", max(0.01, SoundDirector.cost(of: line))), action: perform)
+                    Button("Perform 3 takes · \(SoundDesk.price(of: [line], takes: 3))", action: perform)
                         .buttonStyle(SoundButtonStyle(kind: .tinted))
                         .disabled(!canPerform)
                         .requiresTier(.creator, feature: "Voice all dialogue")
                         .soundTip(editor.editing.isChanged ? "Save your edits first: the answers are made from the saved take."
-                              : "The voice is given the scene's direction for the line, plus this. Three voice calls.")
+                              : "The voice is given the scene's direction for the line, plus this. \(SoundDesk.voicedOnThisMac ? "Three takes, spoken on this Mac." : "Three voice calls.")")
                         .accessibilityIdentifier("sound-direct-perform")
                 }
             }

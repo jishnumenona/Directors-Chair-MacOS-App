@@ -1,0 +1,299 @@
+// DC-0158: dialogue voiced by a downloaded model on this Mac — which model
+// speaks a line, what it is asked for, the downloads' state on disk, and
+// the route that keeps such a line off the server.
+
+import XCTest
+@testable import DirectorsChairServices
+
+final class LocalVoiceTests: XCTestCase {
+    private var root: URL!
+    private var defaults: UserDefaults!
+    private var savedQwen: (any QwenVoiceRunning)?
+    private var savedSvara: (any SvaraVoiceRunning)?
+    private var savedEngine: (any OnDeviceSpeechGenerating)!
+
+    private actor Qwen: QwenVoiceRunning {
+        var asked: [(text: String, language: String, instruct: String, seed: UInt64?, folder: URL)] = []
+        var unloads = 0
+        func speak(text: String, language: String, instruct: String, seed: UInt64?, weightsDirectory: URL) async throws -> LocalVoiceAudio {
+            asked.append((text, language, instruct, seed, weightsDirectory))
+            return LocalVoiceAudio(samples: (0..<2_400).map { sin(Float($0) * 0.1) * 0.5 }, sampleRate: 24_000)
+        }
+        func unload() async { unloads += 1 }
+    }
+
+    private actor Svara: SvaraVoiceRunning {
+        var asked: [(text: String, voice: String, folder: URL, codec: URL)] = []
+        var silent = false
+        var unloads = 0
+        func beSilent() { silent = true }
+        func speak(text: String, voice: String, seed: UInt64?, weightsDirectory: URL, codecDirectory: URL) async throws -> LocalVoiceAudio {
+            asked.append((text, voice, weightsDirectory, codecDirectory))
+            return LocalVoiceAudio(samples: silent ? [Float](repeating: 0, count: 100) : [0.2, -0.2, 0.4], sampleRate: 24_000)
+        }
+        func unload() async { unloads += 1 }
+    }
+
+    override func setUp() {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("dc-voice-\(UUID().uuidString)")
+        defaults = UserDefaults(suiteName: "dc-voice-\(UUID().uuidString)")
+        savedQwen = LocalVoiceEngine.qwenRunner
+        savedSvara = LocalVoiceEngine.svaraRunner
+        savedEngine = AIServiceClient.onDeviceSpeechEngine
+    }
+
+    override func tearDown() {
+        LocalVoiceEngine.qwenRunner = savedQwen
+        LocalVoiceEngine.svaraRunner = savedSvara
+        AIServiceClient.onDeviceSpeechEngine = savedEngine
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func markReady(_ model: LocalVoiceModel) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data().write(to: root.appendingPathComponent(".ready-" + model.id.replacingOccurrences(of: "/", with: "_")))
+    }
+
+    // MARK: - The catalogue
+
+    func testTheCatalogueHoldsTheTwoModelsAndAChoiceThatDegradesSafely() {
+        XCTAssertEqual(LocalVoiceCatalog.options.map(\.kind), [.qwenVoiceDesign, .svara])
+        XCTAssertEqual(LocalVoiceCatalog.svara.repositories.map(\.id), [LocalVoiceCatalog.svara.id, LocalVoiceCatalog.svaraCodec],
+                       "svara-TTS is downloaded with the decoder it speaks through")
+        XCTAssertGreaterThan(LocalVoiceCatalog.svara.approxBytes, 3_500_000_000)
+        XCTAssertTrue(LocalVoiceCatalog.svara.languages.contains("Malayalam"))
+        XCTAssertEqual(LocalVoiceCatalog.selected(in: defaults), LocalVoiceCatalog.qwen)
+        defaults.set(LocalVoiceCatalog.svara.id, forKey: LocalVoiceCatalog.preferenceKey)
+        XCTAssertEqual(LocalVoiceCatalog.selected(in: defaults), LocalVoiceCatalog.svara)
+        defaults.set("a model that was withdrawn", forKey: LocalVoiceCatalog.preferenceKey)
+        XCTAssertEqual(LocalVoiceCatalog.selected(in: defaults), LocalVoiceCatalog.qwen)
+    }
+
+    func testALinesScriptDecidesItsLanguage() {
+        XCTAssertEqual(LocalVoiceScript.indianLanguage(of: "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ."), "Malayalam")
+        XCTAssertEqual(LocalVoiceScript.indianLanguage(of: "नमस्ते, आप कैसे हैं?"), "Hindi")
+        XCTAssertEqual(LocalVoiceScript.indianLanguage(of: "வணக்கம் Ravi"), "Tamil")
+        XCTAssertNil(LocalVoiceScript.indianLanguage(of: "You sleep here again."))
+        XCTAssertNil(LocalVoiceScript.indianLanguage(of: "Her name is മീര, as you know very well."),
+                     "one name in another script does not change the line's language")
+        XCTAssertNil(LocalVoiceScript.indianLanguage(of: "… 12!"))
+        XCTAssertEqual(LocalVoiceScript.qwenLanguage(of: "You sleep here again."), "Auto")
+        XCTAssertEqual(LocalVoiceScript.qwenLanguage(of: "你又睡在这里了。"), "Chinese")
+        XCTAssertEqual(LocalVoiceScript.qwenLanguage(of: "またここで寝たの？"), "Japanese")
+        XCTAssertEqual(LocalVoiceScript.qwenLanguage(of: "또 여기서 잤어?"), "Korean")
+        XCTAssertEqual(LocalVoiceScript.qwenLanguage(of: "Ты опять спал здесь."), "Russian")
+    }
+
+    func testWhichModelSpeaksALine() {
+        let qwen = LocalVoiceCatalog.qwen, svara = LocalVoiceCatalog.svara
+        let malayalam = "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ."
+        XCTAssertEqual(LocalVoiceCatalog.model(for: malayalam, preferred: qwen, downloaded: [qwen.id, svara.id]), .success(svara),
+                       "an Indian-script line goes to the one model that can say it")
+        XCTAssertEqual(LocalVoiceCatalog.model(for: malayalam, preferred: qwen, downloaded: [qwen.id]),
+                       .failure(.needsModel(svara, forLanguage: "Malayalam")))
+        XCTAssertEqual(LocalVoiceCatalog.model(for: "Run. Now.", preferred: qwen, downloaded: [qwen.id, svara.id]), .success(qwen))
+        XCTAssertEqual(LocalVoiceCatalog.model(for: "Run. Now.", preferred: svara, downloaded: [qwen.id, svara.id]), .success(svara))
+        XCTAssertEqual(LocalVoiceCatalog.model(for: "Run. Now.", preferred: qwen, downloaded: [svara.id]), .success(svara),
+                       "the model that is here speaks when the preferred one is not")
+        XCTAssertEqual(LocalVoiceCatalog.model(for: "Run. Now.", preferred: qwen, downloaded: []), .failure(.noModel))
+        XCTAssertTrue(LocalVoiceError.needsModel(svara, forLanguage: "Malayalam").errorDescription?.contains("Malayalam") == true)
+    }
+
+    // MARK: - What each model is asked for
+
+    func testQwenIsToldWhoSpeaksThenHowTheLineIsSpoken() {
+        let request = SpeechGenerationRequest(text: "Run. Now.", provider: .onDevice, voiceName: "kore",
+                                              emotion: "Say in an urgent whisper, clipped.", characterName: "Mara",
+                                              voiceTone: "Warm", voicePersonality: "none", voicePace: "Slow",
+                                              voiceAccent: "Irish", voiceAge: "Older")
+        XCTAssertEqual(LocalVoicePrompt.qwenInstruct(for: request),
+                       "An older woman, firm voice, warm tone, slow pace, Irish accent. This line is spoken: in an urgent whisper, clipped.")
+        XCTAssertEqual(LocalVoicePrompt.qwenInstruct(for: SpeechGenerationRequest(text: "x", voiceName: "Charon")),
+                       "A man, informative voice.")
+        XCTAssertEqual(LocalVoicePrompt.qwenInstruct(for: SpeechGenerationRequest(text: "x")), "A speaker.")
+        XCTAssertEqual(LocalVoicePrompt.gender(ofVoice: "Gacrux"), nil, "a voice sources disagree on is not called either")
+    }
+
+    func testACharacterAlwaysStartsFromTheSameSeed() {
+        let one = SpeechGenerationRequest(text: "a", voiceName: "Kore", characterName: "Mara")
+        let two = SpeechGenerationRequest(text: "something else entirely", voiceName: "Leda", emotion: "angry", characterName: "mara")
+        XCTAssertEqual(LocalVoicePrompt.seed(for: one), LocalVoicePrompt.seed(for: two))
+        XCTAssertNotEqual(LocalVoicePrompt.seed(for: one),
+                          LocalVoicePrompt.seed(for: SpeechGenerationRequest(text: "a", characterName: "Ilya")))
+    }
+
+    func testSvaraIsGivenAVoiceForTheLanguageAndTheNearestEmotionTag() {
+        let line = SpeechGenerationRequest(text: "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ.", voiceName: "Charon",
+                                           emotion: "quiet, exhausted, close to tears")
+        XCTAssertEqual(LocalVoicePrompt.svaraVoice(for: line), "Malayalam (Male)")
+        XCTAssertEqual(LocalVoicePrompt.svaraText(for: line), "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ. <sad>")
+        XCTAssertEqual(LocalVoicePrompt.svaraVoice(for: SpeechGenerationRequest(text: "Sit down.", voiceName: "Kore")),
+                       "English (Indian) (Female)")
+        XCTAssertEqual(LocalVoicePrompt.svaraTag(for: "furious, spitting the words"), "<anger>")
+        XCTAssertEqual(LocalVoicePrompt.svaraTag(for: "an urgent whisper, afraid of being heard"), "<fear>")
+        XCTAssertEqual(LocalVoicePrompt.svaraTag(for: "warm, teasing, a half laugh"), "<happy>")
+        XCTAssertEqual(LocalVoicePrompt.svaraTag(for: "tired at first, then angry"), "<sad>", "the first feeling named leads")
+        XCTAssertNil(LocalVoicePrompt.svaraTag(for: "flat, measured"))
+        XCTAssertNil(LocalVoicePrompt.svaraTag(for: nil))
+        XCTAssertEqual(LocalVoicePrompt.svaraText(for: SpeechGenerationRequest(text: " Sit down. ")), "Sit down.")
+    }
+
+    func testSamplesBecomeAWavFile() {
+        let wav = LocalVoiceSound.wav(samples: [0, 1, -1, 2, .nan], sampleRate: 24_000)
+        XCTAssertTrue(PCMWAVWrapper.hasRIFFHeader(wav))
+        XCTAssertEqual(wav.count, 44 + 10)
+        let body = [UInt8](wav.suffix(10))
+        XCTAssertEqual(Array(body[2..<4]), [0xFF, 0x7F], "full scale is the largest 16-bit value")
+        XCTAssertEqual(Array(body[6..<8]), [0xFF, 0x7F], "a sample beyond full scale is held at it")
+        XCTAssertEqual(Array(body[8..<10]), [0, 0], "a sample that is not a number is silence")
+    }
+
+    func testAVeryQuietTakeIsRaisedAndALoudOneIsLeftAlone() {
+        func level(_ samples: [Float]) -> Float {
+            20 * log10((samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)).squareRoot())
+        }
+        let quiet = (0..<4_800).map { sin(Float($0) * 0.2) * 0.02 }
+        XCTAssertEqual(level(quiet), -37, accuracy: 0.2)
+        XCTAssertEqual(level(LocalVoiceSound.audible(quiet)), LocalVoiceSound.quietestLevel, accuracy: 0.2)
+        let loud = (0..<4_800).map { sin(Float($0) * 0.2) * 0.4 }
+        XCTAssertEqual(LocalVoiceSound.audible(loud), loud)
+        var spiky = quiet
+        spiky[100] = 0.9
+        XCTAssertLessThanOrEqual(LocalVoiceSound.audible(spiky).map(abs).max() ?? 0, 0.951, "a raised take never clips")
+        XCTAssertEqual(LocalVoiceSound.audible([0, 0, 0]), [0, 0, 0], "silence is not amplified into noise")
+    }
+
+    // MARK: - The engine
+
+    func testAModelIsReadyOnlyWhenItsMarkerIsOnDiskAndItCanRun() throws {
+        LocalVoiceEngine.qwenRunner = Qwen()
+        LocalVoiceEngine.svaraRunner = nil
+        let engine = LocalVoiceEngine(storageRoot: root, defaults: defaults)
+        #if arch(arm64)
+        XCTAssertEqual(engine.availability(of: LocalVoiceCatalog.qwen), .needsDownload(expectedBytes: LocalVoiceCatalog.qwen.approxBytes))
+        guard case .unavailable = engine.availability(of: LocalVoiceCatalog.svara) else {
+            return XCTFail("a model with no runner in this build is not offered")
+        }
+        try markReady(LocalVoiceCatalog.qwen)
+        XCTAssertEqual(engine.availability(of: LocalVoiceCatalog.qwen), .ready)
+        XCTAssertEqual(engine.availability(), .ready)
+        XCTAssertEqual(engine.downloadedModels, [LocalVoiceCatalog.qwen.id])
+        #endif
+    }
+
+    func testRemovingAModelTakesItsMarkerItsFilesAndWhatItNeeded() async throws {
+        LocalVoiceEngine.svaraRunner = Svara()
+        let engine = LocalVoiceEngine(storageRoot: root, defaults: defaults)
+        try markReady(LocalVoiceCatalog.svara)
+        for repository in LocalVoiceCatalog.svara.repositories {
+            let folder = engine.directory(of: repository.id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("w".utf8).write(to: folder.appendingPathComponent("model.safetensors"))
+        }
+        await engine.remove(LocalVoiceCatalog.svara)
+        XCTAssertFalse(engine.isDownloaded(LocalVoiceCatalog.svara))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: engine.directory(of: LocalVoiceCatalog.svara.id).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: engine.directory(of: LocalVoiceCatalog.svaraCodec).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("models/mlx-community").path),
+                       "the owner's folder goes when nothing is left in it")
+    }
+
+    #if arch(arm64)
+    func testALineGoesToItsModelWithItsFolderAndComesBackAsWav() async throws {
+        let qwen = Qwen(), svara = Svara()
+        LocalVoiceEngine.qwenRunner = qwen
+        LocalVoiceEngine.svaraRunner = svara
+        let engine = LocalVoiceEngine(storageRoot: root, defaults: defaults)
+        try markReady(LocalVoiceCatalog.qwen)
+        try markReady(LocalVoiceCatalog.svara)
+
+        let english = try await engine.speak(SpeechGenerationRequest(text: " Run. Now. ", provider: .onDevice, voiceName: "Kore",
+                                                                     emotion: "urgent", characterName: "Mara"))
+        XCTAssertTrue(PCMWAVWrapper.hasRIFFHeader(english))
+        XCTAssertEqual(english.count, 44 + 4_800)
+        let asked = await qwen.asked
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(asked[0].text, "Run. Now.")
+        XCTAssertEqual(asked[0].language, "Auto")
+        XCTAssertEqual(asked[0].instruct, "A woman, firm voice. This line is spoken: urgent.")
+        XCTAssertEqual(asked[0].folder, engine.directory(of: LocalVoiceCatalog.qwen.id))
+        XCTAssertNotNil(asked[0].seed)
+
+        _ = try await engine.speak(SpeechGenerationRequest(text: "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ.", provider: .onDevice,
+                                                           voiceName: "Kore", emotion: "furious"))
+        let spoken = await svara.asked
+        XCTAssertEqual(spoken.map(\.voice), ["Malayalam (Female)"])
+        XCTAssertEqual(spoken[0].text, "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ. <anger>")
+        XCTAssertEqual(spoken[0].codec, engine.directory(of: LocalVoiceCatalog.svaraCodec))
+        let unloads = await qwen.unloads
+        XCTAssertEqual(unloads, 1, "the other model leaves memory before this one speaks")
+    }
+
+    func testTheEngineRefusesWhatItCannotSpeak() async throws {
+        let svara = Svara()
+        LocalVoiceEngine.qwenRunner = Qwen()
+        LocalVoiceEngine.svaraRunner = svara
+        let engine = LocalVoiceEngine(storageRoot: root, defaults: defaults)
+        do {
+            _ = try await engine.speak(SpeechGenerationRequest(text: "Run.", provider: .onDevice))
+            XCTFail("nothing is downloaded")
+        } catch { XCTAssertEqual(error as? LocalVoiceError, .noModel) }
+
+        try markReady(LocalVoiceCatalog.qwen)
+        do {
+            _ = try await engine.speak(SpeechGenerationRequest(text: "नमस्ते", provider: .onDevice))
+            XCTFail("the Indian-language model is not downloaded")
+        } catch { XCTAssertEqual(error as? LocalVoiceError, .needsModel(LocalVoiceCatalog.svara, forLanguage: "Hindi")) }
+
+        try markReady(LocalVoiceCatalog.svara)
+        await svara.beSilent()
+        do {
+            _ = try await engine.speak(SpeechGenerationRequest(text: "नमस्ते", provider: .onDevice))
+            XCTFail("silence is not a take")
+        } catch { XCTAssertEqual(error as? LocalVoiceError, .empty) }
+    }
+    #endif
+
+    // MARK: - The route
+
+    private struct Scripted: OnDeviceSpeechGenerating {
+        let result: Result<Data, LocalVoiceError>
+        func speak(_ request: SpeechGenerationRequest) async throws -> Data { try result.get() }
+    }
+
+    func testALineForThisMacNeverReachesTheServer() async throws {
+        let wav = LocalVoiceSound.wav(samples: [0.1, 0.2], sampleRate: 24_000)
+        AIServiceClient.onDeviceSpeechEngine = Scripted(result: .success(wav))
+        let client = AIServiceClient(baseURL: "https://invalid.invalid")
+        let response = try await client.generateSpeech(SpeechGenerationRequest(text: "Run.", provider: .onDevice))
+        XCTAssertEqual(response.audioData, wav)
+        XCTAssertEqual(response.mimeType, "audio/wav")
+    }
+
+    func testARefusalOnThisMacIsReportedNotSentOnline() async {
+        AIServiceClient.onDeviceSpeechEngine = Scripted(result: .failure(.noModel))
+        let client = AIServiceClient(baseURL: "https://invalid.invalid")
+        do {
+            _ = try await client.generateSpeech(SpeechGenerationRequest(text: "Run.", provider: .onDevice))
+            XCTFail("an unready engine must refuse")
+        } catch { XCTAssertEqual(error as? LocalVoiceError, .noModel) }
+    }
+
+    func testDialogueVoicesOfferThisMacAfterTheOnlineServices() {
+        let options = AIProviderCatalog.options(for: .speech)
+        XCTAssertEqual(options.map(\.wireId), ["google", "elevenlabs", "device"])
+        XCTAssertEqual(AIProviderCatalog.defaultOption(for: .speech).wireId, "google", "the default stays a service everyone has")
+        XCTAssertEqual(AIProvider(rawValue: "device"), .onDevice)
+        XCTAssertEqual(AIServicePreset.thisMac.choices(readiness: .init(localText: false, storyboard: false, comfyUI: false, localVoice: true))[.speech],
+                       "device")
+        XCTAssertNil(AIServicePreset.thisMac.choices(readiness: .init(localText: false, storyboard: false, comfyUI: false))[.speech])
+    }
+
+    func testThePriceOfVoicingIsFreeOnThisMac() {
+        let line = SoundDesk.Line(uuid: "x", sceneUUID: "s", sceneName: "S", character: "Mara",
+                                  text: String(repeating: "a", count: 200), tags: [], delivery: "", take: "")
+        XCTAssertEqual(SoundDesk.voicingPrice(of: [line], onThisMac: false), "about $0.06")
+        XCTAssertEqual(SoundDesk.voicingPrice(of: [line], takes: 3, onThisMac: false), "about $0.18")
+        XCTAssertEqual(SoundDesk.voicingPrice(of: [line], takes: 3, onThisMac: true), "free on this Mac")
+    }
+}

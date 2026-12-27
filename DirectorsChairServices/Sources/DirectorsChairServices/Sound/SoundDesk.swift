@@ -544,6 +544,13 @@ extension SoundDesk {
     public static func voicingCost(of lines: [Line]) -> Double {
         lines.reduce(0) { $0 + 0.30 * Double(max(1, $1.text.count)) / 1000.0 }
     }
+
+    /// The price of voicing some lines as it is shown: "about $0.06" with
+    /// a voice service, "free on this Mac" when a downloaded model speaks.
+    public static func voicingPrice(of lines: [Line], takes: Int = 1, onThisMac: Bool) -> String {
+        if onThisMac { return "free on this Mac" }
+        return String(format: "about $%.2f", max(0.01, voicingCost(of: lines) * Double(max(1, takes))))
+    }
 }
 
 // MARK: - A scene as a script page

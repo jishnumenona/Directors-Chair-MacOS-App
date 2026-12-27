@@ -24,13 +24,15 @@ struct AIServicesPane: View {
 
     @AppStorage(AIProviderSelection.reviewImagePromptsKey) private var reviewImagePrompts = false
     @AppStorage(AIProviderSelection.visualStyleKey) private var visualStyle = VisualStyle.sketch.rawValue
-    @State private var expanded: Set<AILocalEngine> = []
+    /// The engines whose details are open. Settable so a caller can open one (the Sound settings link, tests).
+    @State var expanded: Set<AILocalEngine> = []
     @State private var facts = MacFacts.current
 
     private var readiness: AILocalReadiness {
         AILocalReadiness(localText: health.insightsAvailability == .ready,
                          storyboard: health.storyboardGenerationAvailability == .ready,
-                         comfyUI: comfy.isConfigured)
+                         comfyUI: comfy.isConfigured,
+                         localVoice: health.voicesReady)
     }
 
     /// The preferences field each task's choice lives in. The keys are
@@ -188,6 +190,7 @@ struct AIServicesPane: View {
                     case .localText: localTextDetail
                     case .storyboard: storyboardDetail
                     case .comfyUI: ComfyUISettingsView(model: comfy)
+                    case .localVoice: localVoiceDetail
                     case .systemVoice: EmptyView()
                     }
                 }
@@ -201,6 +204,7 @@ struct AIServicesPane: View {
         switch engine {
         case .localText: return health.insightsAvailability
         case .storyboard: return health.storyboardAvailability
+        case .localVoice: return voiceAvailability
         default: return nil
         }
     }
@@ -212,8 +216,27 @@ struct AIServicesPane: View {
         case .comfyUI:
             let count = comfy.entries.filter(\.isUsable).count
             return count == 0 ? "" : "\(count) workflow\(count == 1 ? "" : "s") ready"
+        case .localVoice:
+            let ready = LocalVoiceCatalog.options.filter { health.voiceStates[$0.id] == .ready }
+            return ready.isEmpty ? "" : ready.map(\.displayName).joined(separator: " + ")
         case .systemVoice: return "macOS"
         }
+    }
+
+    /// The voice engine as a whole: ready when either model is, downloading
+    /// while one is on its way, otherwise what the smaller download costs.
+    private var voiceAvailability: InsightAvailability? {
+        let states = LocalVoiceCatalog.options.compactMap { health.voiceStates[$0.id] }
+        if states.isEmpty { return nil }
+        if states.contains(.ready) { return .ready }
+        for state in states { if case .downloading = state { return state } }
+        if let reason = states.compactMap({ state -> String? in
+            if case .unavailable(let reason) = state { return reason }
+            return nil
+        }).first, states.allSatisfy({ if case .unavailable = $0 { return true } else { return false } }) {
+            return .unavailable(reason: reason)
+        }
+        return .needsDownload(expectedBytes: LocalVoiceCatalog.options.map(\.approxBytes).min() ?? 0)
     }
 
     private func engineState(_ engine: AILocalEngine) -> (text: String, tone: AIStatePill.Tone, action: String) {
@@ -224,7 +247,7 @@ struct AIServicesPane: View {
             if !comfy.isConfigured { return ("Not set up", .idle, "Set Up") }
             if comfy.running == true { return ("Running", .good, "Settings") }
             return (comfy.settings.startWhenNeeded ? "Ready · starts when needed" : "Not running", .good, "Settings")
-        case .localText, .storyboard:
+        case .localText, .storyboard, .localVoice:
             switch engineAvailability(engine) {
             case .ready: return ("Ready", .good, "Settings")
             case .needsDownload(let bytes):
@@ -286,6 +309,80 @@ struct AIServicesPane: View {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.system(size: 10)).foregroundColor(.orange)
             }
         }
+    }
+
+    /// The dialogue voice models (DC-0158): each one's languages, its
+    /// download with a way to stop it, its removal, and which of the two
+    /// speaks a line either could.
+    private var localVoiceDetail: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("A line written in an Indian script is always spoken by svara-TTS. Any other line is spoken by the model marked as preferred. To use these, set Dialogue Voices to On this Mac in the tasks above.")
+                .font(.system(size: 10))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(LocalVoiceCatalog.options) { model in
+                voiceModelRow(model)
+            }
+        }
+    }
+
+    private func voiceModelRow(_ model: LocalVoiceModel) -> some View {
+        let state = health.voiceStates[model.id]
+        let preferred = health.selectedVoiceModelId == model.id
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Circle().fill(state == .ready ? Color.green : Color.secondary.opacity(0.4)).frame(width: 6, height: 6)
+                Text(model.displayName).font(.system(size: 11, weight: .semibold))
+                Text(ByteCountFormatter.string(fromByteCount: model.approxBytes, countStyle: .file))
+                    .font(.system(size: 9)).foregroundColor(.secondary)
+                Spacer()
+                if state == .ready {
+                    Button(preferred ? "Preferred" : "Prefer") { health.chooseVoiceModel(model) }
+                        .controlSize(.small).font(.system(size: 10))
+                        .disabled(preferred)
+                        .help("The preferred model speaks lines that either model could.")
+                        .accessibilityIdentifier("local-voice-prefer-\(model.kind.rawValue)")
+                    Button("Remove") { Task { await health.removeVoiceModel(model) } }
+                        .controlSize(.small).font(.system(size: 10))
+                        .help("Delete this model's files from this Mac. It can be downloaded again.")
+                        .accessibilityIdentifier("local-voice-remove-\(model.kind.rawValue)")
+                }
+            }
+            Text(model.detail)
+                .font(.system(size: 10)).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Speaks: " + model.languages)
+                .font(.system(size: 9)).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            switch state {
+            case .needsDownload(let bytes)?:
+                downloadButton(bytes: bytes, id: "local-voice-download-\(model.kind.rawValue)") {
+                    Task { await health.downloadVoiceModel(model) }
+                }
+            case .downloading(let progress)?:
+                HStack(spacing: 8) {
+                    ProgressView(value: progress).progressViewStyle(.linear).controlSize(.small)
+                    Text("\(Int(progress * 100))%").font(.system(size: 9).monospacedDigit()).foregroundColor(.secondary)
+                    Button("Stop") { health.cancelVoiceDownload(model) }
+                        .controlSize(.small).font(.system(size: 10))
+                        .help("Stop the download. What has arrived is kept, so starting again carries on.")
+                        .accessibilityIdentifier("local-voice-stop-\(model.kind.rawValue)")
+                }
+            case .unavailable(let reason)?:
+                Label(reason, systemImage: "exclamationmark.triangle").font(.system(size: 10)).foregroundColor(.orange)
+            case .ready?, nil:
+                EmptyView()
+            }
+            if let error = health.voiceErrors[model.id] {
+                Label(error, systemImage: "externaldrive.badge.exclamationmark")
+                    .font(.system(size: 10)).foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("local-voice-error-\(model.kind.rawValue)")
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .quaternarySystemFill).opacity(0.6)))
+        .accessibilityIdentifier("local-voice-\(model.kind.rawValue)")
     }
 
     /// The built-in picture model (DC-0063): its download, with the disk
@@ -615,6 +712,10 @@ private struct AITaskRow: View {
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            case .localVoice?:
+                let ready = LocalVoiceCatalog.options.filter { model.voiceStates[$0.id] == .ready }
+                modelText(ready.isEmpty ? "No voice model downloaded yet: see Dialogue voices under On this Mac"
+                          : ready.map(\.displayName).joined(separator: " + "))
             case .systemVoice?:
                 modelText("The voice chosen in macOS System Settings")
             case nil:
@@ -641,6 +742,7 @@ private struct AITaskRow: View {
         case .comfyUI?: return "your ComfyUI and workflows folders are not chosen yet"
         case .storyboard?: return "the built-in picture model is not downloaded yet"
         case .localText?: return "the built-in text model is not downloaded yet"
+        case .localVoice?: return "no voice model is downloaded yet"
         case .systemVoice?: return "the system voice is not available"
         case nil: return "it is not enabled on the server right now"
         }

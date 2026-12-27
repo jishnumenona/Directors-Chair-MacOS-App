@@ -14,7 +14,8 @@ final class AIServicesPaneTests: XCTestCase {
         let health = ServiceHealthModel()
         let comfy = ComfySetupModel()
         await comfy.refresh()
-        let pane = AIServicesPane(prefs: .shared, health: health, comfy: comfy)
+        let open: Set<AILocalEngine> = ProcessInfo.processInfo.environment["DC_AI_PANE_SNAPSHOT"] == nil ? [] : [.localVoice]
+        let pane = AIServicesPane(prefs: .shared, health: health, comfy: comfy, expanded: open)
             .padding(28)
             .frame(width: 600)
             .fixedSize(horizontal: false, vertical: true)
@@ -34,7 +35,7 @@ final class AIServicesPaneTests: XCTestCase {
         try await Task.sleep(nanoseconds: 300_000_000)
         let size = hosting.fittingSize
         XCTAssertEqual(size.width, 600, accuracy: 1)
-        XCTAssertGreaterThan(size.height, 600, "six tasks, four engines and the server do not fit in less")
+        XCTAssertGreaterThan(size.height, 600, "six tasks, five engines and the server do not fit in less")
         hosting.frame = NSRect(origin: .zero, size: size)
         window.setContentSize(size)
         hosting.layoutSubtreeIfNeeded()

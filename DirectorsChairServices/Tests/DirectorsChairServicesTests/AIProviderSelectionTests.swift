@@ -63,14 +63,16 @@ final class AIProviderSelectionTests: XCTestCase {
         }
         // DC-0138 adds the user's own ComfyUI to image: local too, gated
         // on a usable workflow being set up.
-        XCTAssertEqual(onDevice.map(\.1.wireId), ["device", "device", "device", "comfyui", "device"])
+        // DC-0158 adds the downloaded voice models to dialogue voices,
+        // gated on the settings pane's engine readiness.
+        XCTAssertEqual(onDevice.map(\.1.wireId), ["device", "device", "device", "comfyui", "device", "device"])
         XCTAssertEqual(onDevice.map(\.1.requiresLocalModel),
-                       [true, true, false, false, false])    // chat/text gate on the TEXT model
+                       [true, true, false, false, false, false])    // chat/text gate on the TEXT model
         XCTAssertEqual(onDevice.map(\.1.requiresStoryboardModel),
-                       [false, false, true, false, false])   // image gates on the SKETCH engine
+                       [false, false, true, false, false, false])   // image gates on the SKETCH engine
         XCTAssertEqual(onDevice.map(\.1.requiresComfyUI),
-                       [false, false, false, true, false])
-        XCTAssertEqual(onDevice.map(\.0), [.chat, .text, .image, .image, .voiceReplies])
+                       [false, false, false, true, false, false])
+        XCTAssertEqual(onDevice.map(\.0), [.chat, .text, .image, .image, .speech, .voiceReplies])
     }
 
     func testLocalModelChoiceResolvesToOnDeviceProvider() {
