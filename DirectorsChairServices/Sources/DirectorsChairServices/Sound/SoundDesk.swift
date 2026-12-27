@@ -582,3 +582,43 @@ extension SoundDesk {
     /// Where voice takes are kept in a project.
     public static let takeFolder = "assets/audio/dialogues"
 }
+
+// MARK: - Saving an edited sound
+
+extension SoundDesk {
+    /// Where an edited sound is written, and what is kept of the sound as it
+    /// was. A WAV is written over itself after a copy of the first version is
+    /// put beside it as "<name>.original.wav" (once: later saves keep that
+    /// first copy). Any other kind of file is left untouched and the edit is
+    /// written beside it as "<name>.wav". Returns the project-relative path
+    /// of the edited sound, which may differ from the path that was opened.
+    public static func saveEdited(_ sound: SoundBuffer, over path: String, projectFolder: URL) throws -> String {
+        let source = projectFolder.appendingPathComponent(path)
+        let isWav = source.pathExtension.lowercased() == "wav"
+        let stem = (path as NSString).deletingPathExtension
+        let target = isWav ? path : stem + ".wav"
+        if isWav {
+            let keep = projectFolder.appendingPathComponent(stem + ".original.wav")
+            if !FileManager.default.fileExists(atPath: keep.path), FileManager.default.fileExists(atPath: source.path) {
+                try FileManager.default.copyItem(at: source, to: keep)
+            }
+        }
+        try sound.write(to: projectFolder.appendingPathComponent(target))
+        return target
+    }
+
+    /// The sound as it first was, if an edit has been saved over it.
+    public static func original(of path: String, projectFolder: URL) -> URL? {
+        let keep = projectFolder.appendingPathComponent((path as NSString).deletingPathExtension + ".original.wav")
+        return FileManager.default.fileExists(atPath: keep.path) ? keep : nil
+    }
+
+    /// Points a music track at a new file and length (after an edit).
+    public static func setMusicFile(_ path: String, seconds: Double, samples: [Float], track: String,
+                                    in project: inout Project) throws {
+        guard let index = trackIndex(track, in: project) else { throw Problem("There is no music track called “\(track)”.") }
+        project.soundtracks[index].audioFilePath = path
+        project.soundtracks[index].duration = seconds
+        project.soundtracks[index].waveformSamples = samples
+    }
+}

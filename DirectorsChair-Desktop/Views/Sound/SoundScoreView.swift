@@ -247,9 +247,9 @@ struct SoundScoreView: View {
             .frame(width: width, height: clipHeight)
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(SoundLook.text, lineWidth: selected ? 2 : 0).padding(-2))
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { desk.select(line: line); if line.hasTake { desk.toggle(line.take) } }
+            .onTapGesture(count: 2) { desk.select(line: line); if line.hasTake { desk.edit(line: line, in: project) } }
             .onTapGesture { desk.select(line: line) }
-            .contextMenu { SoundLineMenu(desk: desk, line: line) }
+            .contextMenu { SoundLineMenu(desk: desk, line: line, project: project) }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first else { return false }
                 desk.useRecording(url, forLine: line.uuid)
@@ -288,6 +288,7 @@ struct SoundScoreView: View {
             .background(RoundedRectangle(cornerRadius: 9).fill(tint.opacity(0.16)))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(SoundLook.text, lineWidth: selected ? 2 : 0).padding(-2))
             .contentShape(Rectangle())
+            .onTapGesture(count: 2) { desk.edit(track: track) }
             .onTapGesture { desk.selection = .track(track.id) }
             .help("\(track.name), from \(SoundDesk.clock(track.startTimeOffset))")
             .offset(x: CGFloat(track.startTimeOffset) * desk.zoom, y: index % 2 == 0 ? 6 : 54 * stretch)
@@ -310,6 +311,7 @@ struct SoundScoreView: View {
             .overlay(Capsule().stroke(selected ? SoundLook.text : Color.white.opacity(cue.note.hasFile ? 0 : 0.3),
                                       style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: cue.note.hasFile || selected ? [] : [4, 3])))
             .contentShape(Capsule())
+            .onTapGesture(count: 2) { if cue.note.hasFile { desk.edit(note: cue.note) } }
             .onTapGesture { desk.selection = .note(cue.id); desk.sceneID = cue.note.sceneUUID }
             .noteDrop(desk, cue.note)
             .help("Music cue: \(cue.note.description)")
@@ -332,7 +334,7 @@ struct SoundScoreView: View {
                 .overlay(Capsule().stroke(selected ? SoundLook.text : Color.white.opacity(cue.note.hasFile ? 0 : 0.3),
                                           style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: cue.note.hasFile || selected ? [] : [4, 3])))
                 .contentShape(Capsule())
-                .onTapGesture(count: 2) { if cue.note.hasFile { desk.toggle(cue.note.file) } }
+                .onTapGesture(count: 2) { if cue.note.hasFile { desk.edit(note: cue.note) } }
                 .onTapGesture { desk.selection = .note(cue.id); desk.sceneID = cue.note.sceneUUID }
                 .noteDrop(desk, cue.note)
                 .help("Ambience: \(cue.note.description)")
@@ -360,7 +362,7 @@ struct SoundScoreView: View {
             .fixedSize(horizontal: true, vertical: false)
             .background(Capsule().fill(selected ? Color.white.opacity(0.12) : Color.clear))
             .contentShape(Capsule())
-            .onTapGesture(count: 2) { if cue.note.hasFile { desk.toggle(cue.note.file) } }
+            .onTapGesture(count: 2) { if cue.note.hasFile { desk.edit(note: cue.note) } }
             .onTapGesture { desk.selection = .note(cue.id); desk.sceneID = cue.note.sceneUUID }
             .noteDrop(desk, cue.note)
             .help("\(SoundDesk.kindName(cue.note.kind)): \(cue.note.description)")
@@ -402,7 +404,7 @@ struct SoundScoreView: View {
                 Image(systemName: "diamond.fill").font(.system(size: 8)).foregroundColor(SoundLook.amber)
                 Text("Music cue from the script")
             }
-            Text("Each colour is a character. Drop a sound file on a dashed shape to fill it.")
+            Text("Each colour is a character. Double-click a sound to open it. Drop a file on a dashed shape to fill it.")
             Spacer()
             Image(systemName: "minus.magnifyingglass")
             Slider(value: $desk.zoom, in: 4...48).frame(width: 110).controlSize(.mini)
@@ -420,10 +422,12 @@ struct SoundScoreView: View {
 struct SoundLineMenu: View {
     @ObservedObject var desk: SoundDeskModel
     let line: SoundDesk.Line
+    let project: Project
 
     var body: some View {
         if line.hasTake {
             Button("Play") { desk.toggle(line.take) }
+            Button("Open in the editor") { desk.edit(line: line, in: project) }
         }
         Button(line.hasTake ? "New take" : "Voice this line") { Task { await desk.voice([line]) } }
             .disabled(desk.isBusy)

@@ -38,6 +38,19 @@ struct SoundView: View {
 
     var body: some View {
         let score = desk.score(of: project)
+        ZStack {
+            section(score)
+            // A sound opened on its own covers the section until it is closed.
+            if let editor = desk.editor {
+                SoundEditorView(desk: desk, editor: editor, project: project)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: desk.editor == nil)
+        .onChange(of: desk.editor == nil) { _, closed in if !closed { playback.pause() } }
+    }
+
+    private func section(_ score: SoundScore) -> some View {
         VStack(spacing: 0) {
             toolbar(score)
             Rectangle().fill(SoundLook.hairline).frame(height: 1)
@@ -74,6 +87,8 @@ struct SoundView: View {
             if desk.selection == .none, !desk.sceneID.isEmpty { desk.selection = .scene(desk.sceneID) }
             if desk.castID.isEmpty { desk.castID = project.characters.first?.characterId ?? "" }
             playback.volume = 0.9
+            // An agent editing a sound file over MCP: draw and play the new one.
+            desk.bridge.onSoundChanged = { [weak desk] path in desk?.soundChanged(path) }
         }
         .onChange(of: desk.mode) { _, mode in
             storedMode = mode.rawValue
@@ -103,7 +118,7 @@ struct SoundView: View {
     private func clock(_ score: SoundScore) -> String {
         let takes = score.clips.map { $0.line.hasTake ? "1" : "0" }.joined()
         let music = project.soundtracks.map { "\($0.id)\($0.startTimeOffset)\($0.volume)\($0.isMuted)" }.joined()
-        return "\(score.total)|\(takes)|\(music)"
+        return "\(score.total)|\(takes)|\(music)|\(desk.soundRevision)"
     }
 
     private func ask(_ lines: [SoundDesk.Line]) {
@@ -255,6 +270,7 @@ struct SoundView: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.space, modifiers: [])
+            .disabled(desk.editor != nil)
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("sound-play")
             if desk.mode == .read {

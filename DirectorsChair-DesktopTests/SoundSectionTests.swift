@@ -58,6 +58,12 @@ final class SoundSectionTests: XCTestCase {
         project.soundtracks = [SoundtrackTrack(id: "t1", name: "Theme", duration: 125)]
         projectVM = ProjectViewModel(project: project)
         projectVM.projectPath = folder.appendingPathComponent("project.json")
+        // d1's take is a real sound: one second, loud in the middle, silent at both ends.
+        let takes = folder.appendingPathComponent("assets/audio/dialogues")
+        try FileManager.default.createDirectory(at: takes, withIntermediateDirectories: true)
+        let rate = 8_000
+        let samples = (0..<rate).map { $0 > 1_000 && $0 < 7_000 ? 0.5 * sin(Float($0) * 0.3) : Float(0) }
+        try SoundBuffer(sampleRate: Double(rate), channels: [samples]).write(to: takes.appendingPathComponent("d1.wav"))
         timeline = TimelineViewModel()
         bridge.configure(projectViewModel: projectVM, timelineViewModel: timeline, coordinator: nil)
     }
@@ -250,6 +256,72 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertEqual(path, DialogueVoicer.relativePath(for: "d2"), "the same place a voiced take goes")
     }
 
+    // MARK: - The waveform editor (DC-0154)
+
+    private func target() -> SoundEditTarget {
+        SoundEditTarget(kind: .line("d1"), path: "assets/audio/dialogues/d1.wav", title: "Mara · “Run. Now.”",
+                        subtitle: "Voice take · Opening", tint: "#F0457B")
+    }
+
+    func testTheEditorEditsInMemoryAndSavesWithTheFirstVersionKept() throws {
+        let editor = try SoundEditorModel(target: target(), folder: folder)
+        XCTAssertEqual(editor.sound.frames, 8_000)
+        XCTAssertEqual(editor.view, 0..<8_000, "it opens showing the whole sound")
+        editor.selection = 2_000..<4_000
+        editor.copy()
+        editor.cut()
+        XCTAssertEqual(editor.sound.frames, 6_000)
+        XCTAssertEqual(editor.playhead, 2_000, "the playhead goes to where the cut was")
+        XCTAssertNil(editor.selection, "what was cut is no longer selected")
+        editor.paste()
+        XCTAssertEqual(editor.sound.frames, 8_000)
+        XCTAssertEqual(editor.selection, 2_000..<4_000, "what was pasted is selected")
+        editor.selection = nil
+        editor.apply(.trimSilentEnds)
+        XCTAssertLessThan(editor.sound.frames, 7_000)
+        XCTAssertEqual(editor.editing.done.count, 3)
+        editor.undo()
+        XCTAssertEqual(editor.sound.frames, 8_000)
+        editor.redo()
+
+        let before = try Data(contentsOf: folder.appendingPathComponent("assets/audio/dialogues/d1.wav"))
+        let path = try editor.save()
+        XCTAssertEqual(path, "assets/audio/dialogues/d1.wav")
+        XCTAssertFalse(editor.editing.isChanged)
+        let kept = try XCTUnwrap(SoundDesk.original(of: path, projectFolder: folder))
+        XCTAssertEqual(try Data(contentsOf: kept), before, "the sound as it first was is kept beside the file")
+        XCTAssertEqual(try SoundBuffer(contentsOf: folder.appendingPathComponent(path)).frames, editor.sound.frames)
+
+        editor.apply(.gain(decibels: -6, nil))
+        _ = try editor.save()
+        XCTAssertEqual(try Data(contentsOf: kept), before, "a second save does not write over the first version")
+    }
+
+    func testAnEditedSoundThatIsNotAWavIsWrittenBesideIt() throws {
+        let music = folder.appendingPathComponent("assets/audio/soundtracks")
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: music.appendingPathComponent("theme.mp3"))
+        let sound = SoundBuffer(sampleRate: 8_000, channels: [[0.1, 0.2, 0.3]])
+        let path = try SoundDesk.saveEdited(sound, over: "assets/audio/soundtracks/theme.mp3", projectFolder: folder)
+        XCTAssertEqual(path, "assets/audio/soundtracks/theme.wav")
+        XCTAssertEqual(try Data(contentsOf: music.appendingPathComponent("theme.mp3")), Data([1, 2, 3]), "the file that was opened is untouched")
+    }
+
+    func testTheEditorKeepsItsViewInsideTheSound() throws {
+        let editor = try SoundEditorModel(target: target(), folder: folder)
+        editor.zoom(by: 4, around: 4_000)
+        XCTAssertEqual(editor.view.count, 2_000)
+        XCTAssertTrue(editor.view.contains(4_000))
+        editor.scroll(by: 1_000_000)
+        XCTAssertEqual(editor.view, 6_000..<8_000)
+        editor.selection = 100..<300
+        editor.fitSelection()
+        XCTAssertTrue(editor.view.lowerBound <= 100 && editor.view.upperBound >= 300)
+        editor.apply(.keep(100..<300))
+        XCTAssertEqual(editor.view, 0..<200, "after the sound got shorter the view is still inside it")
+        XCTAssertEqual(SoundEditorModel.clock(62.5), "1:02.500")
+    }
+
     // MARK: - The views, laid out
 
     func testEveryViewLaysOut() throws {
@@ -258,6 +330,7 @@ final class SoundSectionTests: XCTestCase {
             // A real project, drawn from a copy: its pictures and sounds are
             // reached through links, so nothing in it can be written.
             let source = URL(fileURLWithPath: path).deletingLastPathComponent()
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent("assets"))
             for name in try FileManager.default.contentsOfDirectory(atPath: source.path) where name != "project.json" {
                 try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(name),
                                                            withDestinationURL: source.appendingPathComponent(name))
@@ -294,5 +367,30 @@ final class SoundSectionTests: XCTestCase {
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-\(mode.rawValue).png"))
         }
+
+        // The waveform editor, on the first voiced line.
+        guard let line = SoundDesk.lines(in: projectVM.project, filter: .voiced).first else { return }
+        let desk = SoundDeskModel()
+        desk.edit(line: line, in: projectVM.project)
+        let editor = try XCTUnwrap(desk.editor, desk.problem ?? "the take did not open")
+        editor.selection = (editor.sound.frames * 3 / 10)..<(editor.sound.frames / 2)
+        editor.playhead = editor.sound.frames * 4 / 10
+        editor.apply(.fadeIn(0..<(editor.sound.frames / 12)))
+        let hosting = NSHostingView(rootView: SoundEditorView(desk: desk, editor: editor, project: projectVM.project)
+            .frame(width: 1440, height: 900))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = hosting
+        hosting.frame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertEqual(hosting.bounds.width, 1440, accuracy: 1)
+        guard let out = environment["DC_SOUND_SNAPSHOT"] else { return }
+        let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-editor.png"))
     }
 }

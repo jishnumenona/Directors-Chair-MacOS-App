@@ -83,6 +83,9 @@ struct SoundInspector: View {
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .frame(height: 64)
                     .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.14)))
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { desk.edit(line: line, in: project) }
+                    .help("Double-click to open this take in the editor")
             } else {
                 Text("Not yet heard")
                     .font(.system(size: 11)).foregroundColor(SoundLook.dim)
@@ -94,6 +97,7 @@ struct SoundInspector: View {
                 if line.hasTake {
                     Button(desk.playing == line.take ? "Stop" : "Play take") { desk.toggle(line.take) }
                         .buttonStyle(SoundButtonStyle(kind: .solid))
+                    Button("Edit") { desk.edit(line: line, in: project) }.buttonStyle(SoundButtonStyle())
                 }
                 Button(desk.busyLines.contains(line.uuid) ? "Voicing…" : line.hasTake ? "New take" : "Voice this line") {
                     Task { await desk.voice([line]) }
@@ -102,7 +106,7 @@ struct SoundInspector: View {
                 .disabled(desk.isBusy)
                 .help("One paid voice call, about $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: [line]))))")
                 Menu {
-                    SoundLineMenu(desk: desk, line: line)
+                    SoundLineMenu(desk: desk, line: line, project: project)
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -178,6 +182,7 @@ struct SoundInspector: View {
             HStack(spacing: 8) {
                 Button(desk.playing == track.audioFilePath ? "Stop" : "Play") { desk.toggle(track.audioFilePath) }
                     .buttonStyle(SoundButtonStyle(kind: .solid))
+                Button("Edit") { desk.edit(track: track) }.buttonStyle(SoundButtonStyle())
                 SoundChip(title: track.isMuted ? "Muted" : "Mute", isOn: track.isMuted) {
                     desk.change { try SoundDesk.updateMusic(.init(muted: !track.isMuted), track: track.id, in: &$0) }
                 }
@@ -228,6 +233,7 @@ struct SoundInspector: View {
                 HStack(spacing: 8) {
                     Button(desk.playing == note.file ? "Stop" : "Play") { desk.toggle(note.file) }
                         .buttonStyle(SoundButtonStyle(kind: .solid))
+                    Button("Edit") { desk.edit(note: note) }.buttonStyle(SoundButtonStyle())
                     Button("Replace…") { desk.chooseSound { desk.attach($0, toNote: note.id) } }
                         .buttonStyle(SoundButtonStyle())
                     Button("Detach") { update(.init(file: "")) }.buttonStyle(SoundButtonStyle())

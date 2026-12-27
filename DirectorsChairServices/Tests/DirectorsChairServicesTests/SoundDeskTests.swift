@@ -32,6 +32,9 @@ private final class FakeBridge: SoundProjectBridge {
         return SoundDirectingResult(written: lines.count, scenes: 1)
     }
 
+    var changed: [String] = []
+    func soundChanged(_ path: String) { changed.append(path) }
+
     func voice(lines: [String]) async -> SoundVoicingResult {
         voiced.append(lines)
         try? edit { project in
@@ -231,15 +234,15 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 18)
-        XCTAssertEqual(SoundTools.ids.count, 18, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 21)
+        XCTAssertEqual(SoundTools.ids.count, 21, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")
             XCTAssertTrue(EditorToolHost.hostSpecs.contains { $0.id == spec.id })
         }
         let readOnly = Set(SoundTools.specs.filter(\.readOnly).map(\.id))
-        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list"])
+        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info"])
         XCTAssertTrue(EditorGuide.full.contains("sound_overview"))
     }
 
@@ -304,6 +307,54 @@ final class SoundDeskTests: XCTestCase {
         XCTAssertFalse(SoundDesk.lines(in: bridge.project!)[0].hasTake)
         let directed = try await call(host, "sound_lines_direct", ["scene": "Later", "replace": true])
         XCTAssertEqual(directed["written"]?.intValue, 1)
+    }
+
+    func testSoundFileTools() async throws {
+        var project = fixture()
+        let takes = folder.appendingPathComponent("assets/audio/dialogues")
+        try FileManager.default.createDirectory(at: takes, withIntermediateDirectories: true)
+        let rate = 8_000
+        // A quarter of a second of silence at each end: long enough to count as a pause.
+        let samples = (0..<rate).map { $0 > 2_000 && $0 < 6_000 ? 0.4 * sin(Float($0) * 0.3) : Float(0) }
+        try SoundBuffer(sampleRate: Double(rate), channels: [samples]).write(to: takes.appendingPathComponent("d1.wav"))
+        try SoundBuffer(sampleRate: Double(rate), channels: [samples]).write(to: folder.appendingPathComponent("theme.wav"))
+        project.soundtracks[0].audioFilePath = "theme.wav"
+        let bridge = FakeBridge(project: project, folder: folder)
+        let host = host(bridge)
+
+        let info = try await call(host, "sound_file_info", ["line": "d1"])
+        XCTAssertEqual(info["seconds"]?.doubleValue, 1)
+        XCTAssertEqual(info["pauses"]?.arrayValue?.count, 2, "the silence at each end")
+        XCTAssertEqual(info["firstVersionKept"]?.boolValue, false)
+
+        let edited = try await call(host, "sound_file_edit", ["line": "d1", "edits": [
+            ["op": "trim_silence"], ["op": "fade_in", "from": 0, "to": 0.1], ["op": "gain", "db": 3]]])
+        XCTAssertEqual(edited["steps"]?.arrayValue?.count, 3)
+        XCTAssertLessThan(edited["seconds"]?.doubleValue ?? 9, 0.9)
+        XCTAssertEqual(bridge.changed, ["assets/audio/dialogues/d1.wav"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: takes.appendingPathComponent("d1.original.wav").path))
+
+        let music = try await call(host, "sound_file_edit", ["track": "Theme", "edits": [["op": "keep", "from": 0.25, "to": 0.75]]])
+        XCTAssertEqual(music["seconds"]?.doubleValue, 0.5)
+        XCTAssertEqual(bridge.project?.soundtracks[0].duration, 0.5, "the track's length follows its file")
+        XCTAssertEqual(bridge.project?.soundtracks[0].waveformSamples.count, 2_048)
+
+        let restored = try await call(host, "sound_file_restore", ["line": "d1"])
+        XCTAssertEqual(restored["seconds"]?.doubleValue, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: takes.appendingPathComponent("d1.original.wav").path))
+
+        for (args, expected) in [
+            (["line": "d2", "edits": [["op": "reverse"]]] as EditValue, "no voice take"),
+            (["path": "../outside.wav", "edits": [["op": "reverse"]]], "outside the project"),
+            (["line": "d1", "edits": [["op": "polish"]]], "is not an edit"),
+            (["line": "d1", "edits": [["op": "delete", "from": 0.5, "to": 0.2]]], "must be after"),
+            (["edits": [["op": "reverse"]]], "name the sound"),
+        ] {
+            do {
+                _ = try await call(host, "sound_file_edit", args)
+                XCTFail("expected a refusal: \(expected)")
+            } catch { XCTAssertTrue("\(error)".contains(expected), "\(error)") }
+        }
     }
 
     func testMusicNoteAndReportTools() async throws {

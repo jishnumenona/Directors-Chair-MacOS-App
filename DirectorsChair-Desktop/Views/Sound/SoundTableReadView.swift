@@ -175,6 +175,9 @@ struct SoundTableReadView: View {
                     Text("Playing").font(.system(size: 11, weight: .semibold)).foregroundColor(SoundLook.accent)
                 } else if line.hasTake {
                     SoundWave(samples: desk.wave(line.take), color: tint).frame(width: 62, height: 20)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { desk.edit(line: line, in: project) }
+                        .help("Double-click to open this take in the editor")
                     SoundPlayButton(desk: desk, path: line.take)
                 } else {
                     Button("Voice this line") { Task { await desk.voice([line]) } }
@@ -191,7 +194,7 @@ struct SoundTableReadView: View {
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .onTapGesture(count: 2) { desk.read(lines, from: line.uuid) }
         .onTapGesture { desk.select(line: line) }
-        .contextMenu { SoundLineMenu(desk: desk, line: line) }
+        .contextMenu { SoundLineMenu(desk: desk, line: line, project: project) }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
             desk.useRecording(url, forLine: line.uuid)

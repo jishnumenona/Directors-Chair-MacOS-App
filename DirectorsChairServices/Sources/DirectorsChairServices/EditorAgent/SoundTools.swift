@@ -23,6 +23,8 @@ public protocol SoundProjectBridge: AnyObject {
     func direct(lines: Set<String>, replacing: Bool) async -> SoundDirectingResult
     /// Voices these lines, in order, in each character's voice.
     func voice(lines: [String]) async -> SoundVoicingResult
+    /// A sound file in the project was rewritten: anything showing or playing it should read it again.
+    func soundChanged(_ path: String)
 }
 
 public struct SoundDirectingResult: Equatable, Sendable {
@@ -48,6 +50,14 @@ public enum SoundTools {
     public static let category = "Project sound"
     /// The most lines one sound_lines_voice call will voice.
     public static let voiceLimit = 60
+
+    /// How a tool names one sound: by what it is in the project, or by path.
+    static let targetParams: [EditParamSpec] = [
+        EditParamSpec("line", .string, "A dialogue line's id: its voice take."),
+        EditParamSpec("track", .string, "A music track, by name or id."),
+        EditParamSpec("note", .string, "A sound note's id: its sound file."),
+        EditParamSpec("path", .string, "A sound file's path inside the project folder.")
+    ]
 
     private static let sceneParam = EditParamSpec("scene", .string, "A scene, by name or id. Default: the whole project.")
 
@@ -166,6 +176,18 @@ public enum SoundTools {
         EditToolSpec(id: "sound_note_remove", category: category, title: "Remove a sound note",
                      summary: "Delete a sound note from its scene. An attached file stays in the project folder.",
                      params: [EditParamSpec("note", .string, "The note's id.", required: true)], symbol: "trash"),
+
+        EditToolSpec(id: "sound_file_info", category: category, title: "Measure a sound",
+                     summary: "Facts about one sound in the project: its length, rate and channels, its loudest moment and average level in dB, where its pauses are (for placing edits between words), and whether an earlier version is kept. Name the sound by what it is: a dialogue line's take, a music track, a sound note's file, or a path in the project folder.",
+                     params: SoundTools.targetParams, symbol: "waveform.badge.magnifyingglass", readOnly: true),
+        EditToolSpec(id: "sound_file_edit", category: category, title: "Edit a sound",
+                     summary: "Change one sound in the project and save it: a list of edits applied in order, exactly the edits the waveform editor makes. Times are in seconds from the start of the sound as it is when that edit runs (an earlier delete moves everything after it). ops: delete, keep (keep only from..to), silence, pause (insert silence at `from` for `seconds`), gain (`db`, on from..to or the whole sound), fade_in and fade_out (from..to, or the first or last half second), normalize (to −1 dB peak), reverse, trim_silence (cut the silent ends), speed (`rate` 0.5–2 without changing pitch, and/or `semitones` of pitch; the whole sound). The first version of the file is kept and can be put back with sound_file_restore.",
+                     params: SoundTools.targetParams + [
+                        EditParamSpec("edits", .list, "The edits, in order: {\"op\": \"fade_in\", \"from\": 0, \"to\": 0.3}, {\"op\": \"gain\", \"db\": 3}, …", required: true)
+                     ], symbol: "waveform.path.ecg"),
+        EditToolSpec(id: "sound_file_restore", category: category, title: "Put a sound back as it first was",
+                     summary: "Undo every saved edit to a sound: the first version, kept beside the file, is put back.",
+                     params: SoundTools.targetParams, symbol: "arrow.uturn.backward.circle"),
 
         EditToolSpec(id: "sound_report", category: category, title: "Write a sound list",
                      summary: "Write one of the lists a sound team is handed, as a CSV file in the project's exports folder: dialogue (every line with speaker, direction and take), voices (the cast and how each sounds), music (tracks and music cues), sound (ambience and effects). Returns the path and the number of rows.",
@@ -465,8 +487,185 @@ extension EditorToolHost {
             return ["ok": true, "path": .string(destination.path), "rows": Self.number(rows),
                     "note": .string("\(kind.title): \(rows) row\(rows == 1 ? "" : "s")")]
 
+        case "sound_file_info":
+            let found = try soundFile(args, project: project, bridge: bridge, tool: name)
+            let sound = try readSound(found.url, tool: name)
+            let pauses = sound.quietStretches()
+            return [
+                "path": .string(found.path), "seconds": .number((sound.seconds * 1000).rounded() / 1000),
+                "sampleRate": .number(sound.sampleRate), "channels": Self.number(sound.channels.count),
+                "peakDb": .number((SoundBuffer.decibels(sound.peak()) * 10).rounded() / 10),
+                "levelDb": .number((SoundBuffer.decibels(sound.level()) * 10).rounded() / 10),
+                "pauses": .array(pauses.prefix(60).map {
+                    ["from": .number((sound.time(of: $0.lowerBound) * 100).rounded() / 100),
+                     "to": .number((sound.time(of: $0.upperBound) * 100).rounded() / 100)]
+                }),
+                "firstVersionKept": .bool(bridge.projectFolder.map { SoundDesk.original(of: found.path, projectFolder: $0) != nil } ?? false),
+                "note": .string(String(format: "%.2f s, peak %.1f dB, %d pause%@", sound.seconds,
+                                       SoundBuffer.decibels(sound.peak()), pauses.count, pauses.count == 1 ? "" : "s"))
+            ]
+
+        case "sound_file_edit":
+            let found = try soundFile(args, project: project, bridge: bridge, tool: name)
+            guard let list = args.value("edits")?.arrayValue, !list.isEmpty else {
+                throw EditError.invalid("sound_file_edit: \"edits\" must be a list such as [{\"op\": \"fade_in\", \"from\": 0, \"to\": 0.3}].")
+            }
+            var editing = SoundEditing(try readSound(found.url, tool: name))
+            for (index, entry) in list.enumerated() {
+                let edit = try Self.soundEdit(entry, on: editing.sound, number: index + 1)
+                do { try editing.apply(edit) } catch {
+                    throw EditError.invalid("sound_file_edit: edit \(index + 1) failed: \(error.localizedDescription)")
+                }
+            }
+            guard editing.isChanged else { return ["ok": true, "changed": false, "note": "Those edits change nothing"] }
+            let saved = try keepSound(editing.sound, found: found, bridge: bridge, tool: name)
+            return ["ok": true, "changed": true, "path": .string(saved),
+                    "seconds": .number((editing.sound.seconds * 1000).rounded() / 1000),
+                    "steps": .array(editing.done.map { .string($0) }),
+                    "note": .string(editing.done.joined(separator: "; "))]
+
+        case "sound_file_restore":
+            let found = try soundFile(args, project: project, bridge: bridge, tool: name)
+            guard let folder = bridge.projectFolder, let first = SoundDesk.original(of: found.path, projectFolder: folder) else {
+                throw EditError.conflict("sound_file_restore: no earlier version of \(found.path) is kept; it has not been edited.")
+            }
+            let sound = try readSound(first, tool: name)
+            do {
+                try sound.write(to: found.url)
+                try FileManager.default.removeItem(at: first)
+            } catch {
+                throw EditError.conflict("sound_file_restore: \(error.localizedDescription)")
+            }
+            try pointAtSound(found.path, sound: sound, found: found, bridge: bridge)
+            return ["ok": true, "path": .string(found.path), "seconds": .number((sound.seconds * 1000).rounded() / 1000),
+                    "note": "Put back as it first was"]
+
         default:
             throw EditError.invalid("\(name) is not a sound tool.")
+        }
+    }
+
+    // MARK: Sound files
+
+    private struct FoundSound {
+        enum Kind { case line(String), track(String), note(String), file }
+        var kind: Kind
+        var path: String
+        var url: URL
+    }
+
+    /// The one sound a call names, by line, track, note or path.
+    private func soundFile(_ args: EditArguments, project: Project, bridge: SoundProjectBridge, tool: String) throws -> FoundSound {
+        guard let folder = bridge.projectFolder else {
+            throw EditError.conflict("\(tool): the project has not been saved yet, so it has no sound files.")
+        }
+        var kind = FoundSound.Kind.file
+        var path = ""
+        if let id = args.string("line") {
+            guard let line = SoundDesk.lines(in: project).first(where: { $0.uuid == id }) else {
+                throw EditError.notFound("\(tool): no line has the id \(id). Call sound_lines_list for the current ids.")
+            }
+            guard line.hasTake else { throw EditError.conflict("\(tool): that line has no voice take yet. Voice it with sound_lines_voice first.") }
+            (kind, path) = (.line(id), line.take)
+        } else if let wanted = args.string("track") {
+            guard let index = SoundDesk.trackIndex(wanted, in: project) else {
+                throw EditError.notFound("\(tool): there is no music track called \(wanted). Call sound_music_list.")
+            }
+            (kind, path) = (.track(project.soundtracks[index].id), project.soundtracks[index].audioFilePath)
+        } else if let id = args.string("note") {
+            guard let note = SoundDesk.notes(in: project).first(where: { $0.id == id }) else {
+                throw EditError.notFound("\(tool): no sound note has the id \(id). Call sound_notes_list.")
+            }
+            guard note.hasFile else { throw EditError.conflict("\(tool): that sound note has no sound file attached.") }
+            (kind, path) = (.note(id), note.file)
+        } else if let given = args.string("path") {
+            path = given
+        } else {
+            throw EditError.invalid("\(tool): name the sound with one of line, track, note or path.")
+        }
+        let url = folder.appendingPathComponent(path).standardizedFileURL
+        guard url.path.hasPrefix(folder.standardizedFileURL.path + "/") else {
+            throw EditError.invalid("\(tool): \(path) is outside the project folder.")
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw EditError.notFound("\(tool): there is no file at \(path) in the project folder.")
+        }
+        return FoundSound(kind: kind, path: path, url: url)
+    }
+
+    private func readSound(_ url: URL, tool: String) throws -> SoundBuffer {
+        do { return try SoundBuffer(contentsOf: url) } catch {
+            throw EditError.invalid("\(tool): \(url.lastPathComponent) could not be read as sound: \(error.localizedDescription)")
+        }
+    }
+
+    /// Saves an edited sound (the first version kept) and points the project at it.
+    private func keepSound(_ sound: SoundBuffer, found: FoundSound, bridge: SoundProjectBridge, tool: String) throws -> String {
+        guard let folder = bridge.projectFolder else { throw EditError.conflict("\(tool): the project has not been saved yet.") }
+        let saved: String
+        do { saved = try SoundDesk.saveEdited(sound, over: found.path, projectFolder: folder) } catch {
+            throw EditError.conflict("\(tool): the sound could not be saved: \(error.localizedDescription)")
+        }
+        try pointAtSound(saved, sound: sound, found: found, bridge: bridge)
+        return saved
+    }
+
+    private func pointAtSound(_ path: String, sound: SoundBuffer, found: FoundSound, bridge: SoundProjectBridge) throws {
+        switch found.kind {
+        case .line(let id): try change(bridge) { try SoundDesk.setTake(path, line: id, in: &$0) }
+        case .track(let id):
+            let samples = sound.outline(buckets: 2_048).map { max(abs($0.low), abs($0.high)) }
+            try change(bridge) { try SoundDesk.setMusicFile(path, seconds: sound.seconds, samples: samples, track: id, in: &$0) }
+        case .note(let id): try change(bridge) { try SoundDesk.updateNote(.init(file: path), note: id, in: &$0) }
+        case .file: break
+        }
+        bridge.soundChanged(path)
+    }
+
+    /// One entry of sound_file_edit's list as an edit on the sound as it stands.
+    static func soundEdit(_ entry: EditValue, on sound: SoundBuffer, number: Int) throws -> SoundEdit {
+        guard let op = entry["op"]?.stringValue else {
+            throw EditError.invalid("sound_file_edit: edit \(number) has no \"op\".")
+        }
+        let from = entry["from"]?.doubleValue, to = entry["to"]?.doubleValue
+        var range: Range<Int>?
+        if from != nil || to != nil {
+            let lower = sound.frame(at: from ?? 0), upper = sound.frame(at: to ?? sound.seconds)
+            guard upper > lower else {
+                throw EditError.invalid("sound_file_edit: edit \(number) (\(op)): \"to\" must be after \"from\", inside the sound (\(String(format: "%.2f", sound.seconds)) s long).")
+            }
+            range = lower..<upper
+        }
+        func needRange() throws -> Range<Int> {
+            guard let range else { throw EditError.invalid("sound_file_edit: edit \(number) (\(op)) needs \"from\" and \"to\" in seconds.") }
+            return range
+        }
+        let half = min(sound.frames, Int(sound.sampleRate * 0.5))
+        switch op {
+        case "delete": return .delete(try needRange())
+        case "keep": return .keep(try needRange())
+        case "silence": return .silence(try needRange())
+        case "pause":
+            guard let seconds = entry["seconds"]?.doubleValue, seconds > 0 else {
+                throw EditError.invalid("sound_file_edit: edit \(number) (pause) needs \"seconds\", the length of the pause.")
+            }
+            return .insertSilence(at: sound.frame(at: from ?? 0), seconds: seconds)
+        case "gain":
+            guard let db = entry["db"]?.doubleValue else {
+                throw EditError.invalid("sound_file_edit: edit \(number) (gain) needs \"db\": positive is louder, negative quieter.")
+            }
+            return .gain(decibels: db, range)
+        case "fade_in": return .fadeIn(range ?? 0..<half)
+        case "fade_out": return .fadeOut(range ?? (sound.frames - half)..<sound.frames)
+        case "normalize": return .normalize(peak: entry["db"]?.doubleValue ?? -1, range)
+        case "reverse": return .reverse(range)
+        case "trim_silence": return .trimSilentEnds
+        case "speed":
+            let rate = entry["rate"]?.doubleValue ?? 1, semitones = entry["semitones"]?.doubleValue ?? 0
+            guard rate >= 0.5, rate <= 2 else { throw EditError.invalid("sound_file_edit: edit \(number) (speed): \"rate\" is between 0.5 and 2.") }
+            return .retime(rate: rate, semitones: semitones)
+        default:
+            throw EditError.invalid("sound_file_edit: edit \(number): \"\(op)\" is not an edit. Use delete, keep, silence, pause, gain, fade_in, fade_out, normalize, reverse, trim_silence or speed.")
         }
     }
 

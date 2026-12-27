@@ -83,6 +83,11 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var waves: [String: [Float]] = [:]
     private var wavesAsked: Set<String> = []
 
+    /// The sound open in the waveform editor, if one is.
+    @Published private(set) var editor: SoundEditorModel?
+    /// Counts sounds changed on disk, so players re-read them.
+    @Published private(set) var soundRevision = 0
+
     let batch = DialogueVoicingBatch()
     let bridge = AppSoundBridge.shared
     private var player: AVAudioPlayer?
@@ -122,6 +127,48 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
         sceneID = id
         selection = .scene(id)
         self.mode = mode
+    }
+
+    // MARK: - The waveform editor
+
+    /// Opens a sound on its own, to look at, play and change.
+    func edit(_ target: SoundEditTarget) {
+        guard !target.path.isEmpty, let folder = bridge.projectFolder else { return }
+        stop()
+        do {
+            editor = try SoundEditorModel(target: target, folder: folder)
+            problem = nil
+        } catch {
+            problem = "That sound could not be opened: \(error.localizedDescription)"
+        }
+    }
+
+    func edit(line: SoundDesk.Line, in project: Project) {
+        edit(SoundEditTarget(kind: .line(line.uuid), path: line.take,
+                             title: "\(line.character) · “\(line.text.prefix(48))\(line.text.count > 48 ? "…" : "")”",
+                             subtitle: "Voice take · \(line.sceneName)",
+                             tint: project.soundCharacter(named: line.character)?.color ?? "#8a8a8a"))
+    }
+
+    func edit(track: SoundtrackTrack) {
+        edit(SoundEditTarget(kind: .track(track.id), path: track.audioFilePath, title: track.name,
+                             subtitle: "Music track", tint: track.color))
+    }
+
+    func edit(note: SoundDesk.Note) {
+        edit(SoundEditTarget(kind: .note(note.id), path: note.file, title: note.description,
+                             subtitle: "\(SoundDesk.kindName(note.kind)) · \(note.sceneName)", tint: "#E8B339"))
+    }
+
+    func closeEditor() {
+        editor?.stop()
+        editor = nil
+    }
+
+    /// A sound was rewritten on disk: draw and play the new one.
+    func soundChanged(_ path: String) {
+        forgetWave(path)
+        soundRevision += 1
     }
 
     // MARK: - Waveforms

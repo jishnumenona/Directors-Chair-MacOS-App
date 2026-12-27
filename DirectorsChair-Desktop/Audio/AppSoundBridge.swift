@@ -114,6 +114,11 @@ final class AppSoundBridge: SoundProjectBridge {
         return SoundDirectingResult(written: outcome.written, scenes: outcome.scenes, problem: outcome.firstError)
     }
 
+    /// Told to the Sound section when it is on screen (set by it).
+    var onSoundChanged: ((String) -> Void)?
+
+    func soundChanged(_ path: String) { onSoundChanged?(path) }
+
     func voice(lines: [String]) async -> SoundVoicingResult {
         await voice(lines: lines, batch: DialogueVoicingBatch())
     }
