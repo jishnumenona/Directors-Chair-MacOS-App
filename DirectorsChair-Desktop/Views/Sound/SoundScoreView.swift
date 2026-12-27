@@ -143,7 +143,7 @@ struct SoundScoreView: View {
         return VStack(alignment: .leading, spacing: 0) {
             tile(scene, index: index, width: width, selected: selected)
             VStack(alignment: .leading, spacing: 0) {
-                lane(voiceHeight) { voice(held.clips, from: scene.start) }
+                lane(voiceHeight) { voice(held.clips, from: scene.start, length: scene.duration) }
                 lane(musicHeight) { cues(held.musicCues, from: scene.start) }
                     .dropDestination(for: URL.self) { urls, _ in
                         guard let url = urls.first else { return false }
@@ -224,9 +224,11 @@ struct SoundScoreView: View {
 
     // MARK: - Voice
 
-    private func voice(_ clips: [SoundScore.Clip], from sceneStart: Double) -> some View {
-        ForEach(clips) { clip in
+    private func voice(_ clips: [SoundScore.Clip], from sceneStart: Double, length: Double) -> some View {
+        let room = SoundScoreView.emotionRoom(of: clips, sceneEnd: sceneStart + length)
+        return ForEach(clips) { clip in
             let line = clip.line
+            let emotionWidth = CGFloat(room[line.uuid] ?? 0) * desk.zoom - 8
             let tint = SoundLook.tint(project.soundCharacter(named: line.character)?.color)
             let width = max(8, CGFloat(clip.duration) * desk.zoom - 3)
             let selected = desk.selection == .line(line.uuid)
@@ -255,10 +257,36 @@ struct SoundScoreView: View {
                 desk.useRecording(url, forLine: line.uuid)
                 return true
             }
-            .help("\(line.character): \(line.text)")
-            .accessibilityLabel("\(line.character), \(line.hasTake ? "voiced" : "not voiced"): \(line.text)")
+            // The line's emotion, over its clip, as far as the next line allows.
+            .overlay(alignment: .topLeading) {
+                if !line.emotion.isEmpty, emotionWidth >= 46 {
+                    Text("(\(line.emotion))")
+                        .font(.system(size: 10).italic())
+                        .foregroundColor(tint.opacity(line.hasDirection ? 0.95 : 0.6))
+                        .lineLimit(2).truncationMode(.tail)
+                        .lineSpacing(-1)
+                        .frame(width: emotionWidth, height: 28, alignment: .bottomLeading)
+                        .fixedSize()
+                        .offset(x: 2, y: -32)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .help(line.emotion.isEmpty ? "\(line.character): \(line.text)" : "\(line.character) (\(line.emotion)): \(line.text)")
+            .accessibilityLabel("\(line.character), \(line.hasTake ? "voiced" : "not voiced")\(line.emotion.isEmpty ? "" : ", \(line.emotion)"): \(line.text)")
             .offset(x: CGFloat(clip.start - sceneStart) * desk.zoom + 1, y: (voiceHeight - clipHeight) / 2)
         }
+    }
+
+    /// How many seconds each line's emotion may run: to the start of the
+    /// next line, or the end of the scene for the last.
+    static func emotionRoom(of clips: [SoundScore.Clip], sceneEnd: Double) -> [String: Double] {
+        var room: [String: Double] = [:]
+        for (index, clip) in clips.enumerated() {
+            let next = index + 1 < clips.count ? clips[index + 1].start : max(sceneEnd, clip.start + clip.duration)
+            room[clip.line.uuid] = max(0, next - clip.start)
+        }
+        return room
     }
 
     // MARK: - Music

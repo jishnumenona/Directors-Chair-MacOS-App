@@ -244,6 +244,17 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertEqual(score.scenes[0].lines, 2)
     }
 
+    func testALinesEmotionOnTheScoreRunsToTheNextLine() {
+        let score = SoundScore(project: projectVM.project)
+        let scene = score.scenes[0]
+        let clips = score.content[scene.id]?.clips ?? []
+        XCTAssertEqual(clips.map(\.line.emotion), ["urgent whisper, clipped, eyes on the door", ""])
+        let room = SoundScoreView.emotionRoom(of: clips, sceneEnd: scene.start + scene.duration)
+        XCTAssertEqual(room["d1"] ?? 0, clips[1].start - clips[0].start, accuracy: 0.001)
+        XCTAssertEqual(room["d2"] ?? 0, scene.start + scene.duration - clips[1].start, accuracy: 0.001,
+                       "the last line's emotion may run to the end of the scene")
+    }
+
     func testARecordingBecomesTheLinesTake() throws {
         let recording = folder.appendingPathComponent("actor.wav")
         try PCMWAVWrapper.wrapIfNeeded(Data(count: 4_800), sampleRate: 24_000).write(to: recording)

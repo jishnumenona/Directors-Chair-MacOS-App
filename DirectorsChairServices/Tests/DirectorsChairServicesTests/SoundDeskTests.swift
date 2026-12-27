@@ -157,6 +157,16 @@ final class SoundDeskTests: XCTestCase {
         XCTAssertThrowsError(try SoundDesk.setVoice(.init(voice: "Kore"), of: "Nobody", in: &project))
     }
 
+    func testALinesEmotionIsHowItIsSpokenElseItsTags() {
+        var line = SoundDesk.Line(uuid: "x", sceneUUID: "s", sceneName: "S", character: "Mara", text: "Run.",
+                                  tags: ["urgent", " afraid "], delivery: " a clipped whisper ", take: "")
+        XCTAssertEqual(line.emotion, "a clipped whisper")
+        line.delivery = ""
+        XCTAssertEqual(line.emotion, "urgent, afraid")
+        line.tags = []
+        XCTAssertEqual(line.emotion, "")
+    }
+
     func testDirectionsAndTakes() throws {
         var project = fixture()
         try SoundDesk.setDirection("  flat, tired  ", line: "d2", in: &project)

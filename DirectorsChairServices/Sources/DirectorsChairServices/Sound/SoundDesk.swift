@@ -56,6 +56,13 @@ public enum SoundDesk {
 
         public var hasTake: Bool { !take.isEmpty }
         public var hasDirection: Bool { !delivery.isEmpty }
+        /// The emotion to show on the line wherever it is drawn: how it is
+        /// spoken, else its tags, else nothing.
+        public var emotion: String {
+            let spoken = delivery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !spoken.isEmpty { return spoken }
+            return tags.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
     }
 
     public enum LineFilter: String, CaseIterable, Sendable {
