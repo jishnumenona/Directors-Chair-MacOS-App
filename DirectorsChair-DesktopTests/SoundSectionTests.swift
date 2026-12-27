@@ -111,6 +111,49 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[1].delivery, "wary, almost a whisper")
     }
 
+    // MARK: - Emotion before voice (DC-0153)
+
+    private actor Calls {
+        var count = 0
+        func add() { count += 1 }
+    }
+
+    func testALineWithoutADirectionGetsOneBeforeItIsVoiced() async {
+        let saved = UserDefaults.standard.object(forKey: DialogueVoicer.directFirstKey)
+        defer { UserDefaults.standard.set(saved, forKey: DialogueVoicer.directFirstKey) }
+        UserDefaults.standard.removeObject(forKey: DialogueVoicer.directFirstKey)
+        XCTAssertTrue(DialogueVoicer.directsFirst, "on unless turned off")
+
+        let calls = Calls()
+        bridge.write = { _ in
+            await calls.add()
+            return #"{"L1": "wary, almost a whisper", "L2": "wary, almost a whisper"}"#
+        }
+        let seen = Requests()
+        bridge.generate = { request in
+            await seen.add(request)
+            return Data([1])
+        }
+        // d1 has a direction already; d2 has none.
+        let first = await bridge.directMissing(lines: ["d1", "d2"])
+        XCTAssertEqual(first?.written, 1, "only the line without a direction is written")
+        XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[0].delivery, "urgent whisper, clipped, eyes on the door",
+                       "a direction already there is kept")
+        _ = await bridge.voice(lines: ["d2"])
+        let request = await seen.all.first
+        XCTAssertEqual(request?.emotion, "Say wary, almost a whisper", "the voice is given the emotion just written")
+
+        let again = await bridge.directMissing(lines: ["d1", "d2"])
+        XCTAssertNil(again, "nothing is missing now")
+        let asked = await calls.count
+        XCTAssertEqual(asked, 1, "and no second text request is made")
+
+        UserDefaults.standard.set(false, forKey: DialogueVoicer.directFirstKey)
+        let off = await bridge.directMissing(lines: ["d3"])
+        XCTAssertNil(off, "turned off: the line is voiced from its tags")
+        XCTAssertFalse(SoundDesk.lines(in: projectVM.project)[2].hasDirection)
+    }
+
     func testMusicImportCopiesTheFileIntoTheProject() throws {
         let source = folder.appendingPathComponent("Main Theme.wav")
         try PCMWAVWrapper.wrapIfNeeded(Data(count: 24_000 * 2), sampleRate: 24_000).write(to: source)

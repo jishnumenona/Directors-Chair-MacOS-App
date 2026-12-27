@@ -273,7 +273,11 @@ struct TimelineContainer: View {
 
                 Task {
                     do {
-                        let dialogue = timelineViewModel.findDialogue(sourceItemId: sourceId)
+                        // A line with no direction gets its emotion from the scene first (DC-0153).
+                        await DialogueVoicer.directIfNeeded([sourceId], in: projectViewModel)
+                        let dialogue = DialogueVoicingBatch.locate(uuid: sourceId, in: projectViewModel.project)
+                            .map { projectViewModel.project.sequences[$0.sequence].scenes[$0.scene].dialogues[$0.dialogue] }
+                            ?? timelineViewModel.findDialogue(sourceItemId: sourceId)
                         // A character with no voice is cast first (DC-0147).
                         DialogueVoicer.castVoices(in: projectViewModel)
                         let character = DialogueVoicer.character(named: segment.character, in: projectViewModel.project)

@@ -101,6 +101,19 @@ final class AppSoundBridge: SoundProjectBridge {
         return SoundDirectingResult(written: outcome.written, scenes: outcome.scenes, problem: outcome.firstError)
     }
 
+    /// Before voicing: a direction for each of these lines that has none,
+    /// unless the user turned that off. Nil when nothing was asked for.
+    func directMissing(lines: [String]) async -> SoundDirectingResult? {
+        guard let projectViewModel,
+              let outcome = await DialogueVoicer.directIfNeeded(Set(lines), in: projectViewModel, write: write),
+              outcome.scenes > 0 else { return nil }
+        if outcome.written > 0 {
+            projectViewModel.isDirty = true
+            coordinator?.notifyProjectChanged(.script)
+        }
+        return SoundDirectingResult(written: outcome.written, scenes: outcome.scenes, problem: outcome.firstError)
+    }
+
     func voice(lines: [String]) async -> SoundVoicingResult {
         await voice(lines: lines, batch: DialogueVoicingBatch())
     }

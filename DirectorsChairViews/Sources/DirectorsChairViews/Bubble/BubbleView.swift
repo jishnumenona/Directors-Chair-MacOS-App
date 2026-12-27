@@ -108,6 +108,9 @@ public struct BubbleView: View {
 
     /// Callback when content is added, updated, or deleted (to sync with timeline)
     let onContentChanged: (() -> Void)?
+    /// DC-0153: writes how a line is spoken from its scene, for a line that
+    /// has no direction yet, and returns it. Nil = the line is voiced from its tags.
+    let directLine: ((Dialogue) async -> String?)?
 
     /// Externally selected scene ID (e.g., from OutlineTab sidebar via AppCoordinator)
     /// When this changes, BubbleView syncs its internal selectedScene to match.
@@ -133,6 +136,7 @@ public struct BubbleView: View {
         highlightedBubbleItem: (id: String, type: String, sceneName: String)? = nil,
         onItemsReordered: (() -> Void)? = nil,
         onContentChanged: (() -> Void)? = nil,
+        directLine: ((Dialogue) async -> String?)? = nil,
         externalSelectedSceneId: String? = nil,
         externalRefreshTrigger: Int = 0,
         onDialogueSelected: ((Dialogue?) -> Void)? = nil,
@@ -144,6 +148,7 @@ public struct BubbleView: View {
         self.highlightedBubbleItem = highlightedBubbleItem
         self.onItemsReordered = onItemsReordered
         self.onContentChanged = onContentChanged
+        self.directLine = directLine
         self.externalSelectedSceneId = externalSelectedSceneId
         self.externalRefreshTrigger = externalRefreshTrigger
         self.onDialogueSelected = onDialogueSelected

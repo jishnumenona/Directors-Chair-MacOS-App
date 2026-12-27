@@ -255,6 +255,10 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
         stop()
         let ids = lines.map(\.uuid)
         busyLines.formUnion(ids)
+        // A line is voiced with its emotion: one that has no direction gets one from its scene first.
+        directing = true
+        let directed = await bridge.directMissing(lines: ids)
+        directing = false
         let result = await bridge.voice(lines: ids, batch: batch)
         busyLines.subtract(ids)
         batch.reset()
@@ -263,7 +267,9 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
             problem = result.problem ?? "No line could be voiced."
         } else {
             problem = nil
+            let wrote = directed?.written ?? 0
             notice = "\(result.voiced) line\(result.voiced == 1 ? "" : "s") voiced"
+                + (wrote > 0 ? ", \(wrote) direction\(wrote == 1 ? "" : "s") written first" : "")
         }
     }
 

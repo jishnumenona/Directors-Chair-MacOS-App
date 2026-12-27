@@ -136,6 +136,12 @@ struct CentralViewStack: View {
                     projectViewModel.isDirty = true
                     coordinator.notifyProjectChanged()
                 },
+                // A line voiced from Bubble gets its emotion from the scene first (DC-0153).
+                directLine: { line in
+                    await DialogueVoicer.directIfNeeded([line.uuid], in: projectViewModel)
+                    return DialogueVoicingBatch.locate(uuid: line.uuid, in: projectViewModel.project)
+                        .flatMap { projectViewModel.project.sequences[$0.sequence].scenes[$0.scene].dialogues[$0.dialogue].delivery }
+                },
                 externalSelectedSceneId: coordinator.selectedScene?.id,
                 externalRefreshTrigger: bubbleRefreshTrigger,
                 onDialogueSelected: { dialogue in

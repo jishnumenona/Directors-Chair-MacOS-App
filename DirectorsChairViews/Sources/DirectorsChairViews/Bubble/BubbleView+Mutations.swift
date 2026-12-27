@@ -308,9 +308,26 @@ extension BubbleView {
         playingDialogueId = nil
     }
 
-    func generateAndPlayDialogue(_ dialogue: Dialogue) async {
-        let dialogueId = dialogue.id
+    /// What the voice is told about how a line is spoken: the character's
+    /// voice style, then the line's direction; a line with no direction
+    /// falls back to its tags.
+    static func voiceEmotion(style: String?, tags: [String], delivery: String?) -> String? {
+        var parts: [String] = []
+        if let style, !style.isEmpty { parts.append(style) }
+        let direction = (delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if direction.isEmpty { parts.append(contentsOf: tags) } else { parts.append(direction) }
+        return parts.isEmpty ? nil : "Say \(parts.joined(separator: ", "))"
+    }
+
+    func generateAndPlayDialogue(_ original: Dialogue) async {
+        let dialogueId = original.id
         generatingAudioIds.insert(dialogueId)
+        // DC-0153: a line with no direction gets its emotion from the scene first.
+        var dialogue = original
+        if (dialogue.delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let written = await directLine?(dialogue), !written.isEmpty {
+            dialogue.delivery = written
+        }
 
         do {
             // Look up character voice
@@ -322,15 +339,7 @@ extension BubbleView {
                 ?? character.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] }
                 ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
 
-            // Build emotion from voiceStyle + tags
-            var emotionParts: [String] = []
-            if let style = character?.voiceStyle, !style.isEmpty {
-                emotionParts.append(style)
-            }
-            if !dialogue.tags.isEmpty {
-                emotionParts.append(contentsOf: dialogue.tags)
-            }
-            let emotion = emotionParts.isEmpty ? nil : "Say \(emotionParts.joined(separator: ", "))"
+            let emotion = Self.voiceEmotion(style: character?.voiceStyle, tags: dialogue.tags, delivery: dialogue.delivery)
 
             // Strip HTML from dialogue text
             var text = dialogue.text

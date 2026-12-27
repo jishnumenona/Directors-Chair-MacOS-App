@@ -44,6 +44,28 @@ enum DialogueVoicer {
         VoiceCasting.fill(&pvm.project.characters)
     }
 
+    /// Where "direct each line from its scene before voicing" is stored. On unless turned off.
+    static let directFirstKey = "pref.voice.directFromScene"
+
+    static var directsFirst: Bool {
+        UserDefaults.standard.object(forKey: directFirstKey) == nil ? true : UserDefaults.standard.bool(forKey: directFirstKey)
+    }
+
+    /// The rule every voicing path follows (owner 2026-12-26): a line is
+    /// voiced with its emotion, and a line that has none gets one written
+    /// from its scene first. Lines that already have a direction are left
+    /// alone and cost nothing; with the setting off nothing is written and
+    /// the line is voiced from its tags. A failure never stops the voicing.
+    @MainActor
+    @discardableResult
+    static func directIfNeeded(_ lines: Set<String>, in pvm: ProjectViewModel,
+                               write: @escaping DialogueDeliveryRunner.Write = DialogueDeliveryRunner.live)
+        async -> DialogueDeliveryRunner.Outcome? {
+        guard directsFirst, !lines.isEmpty else { return nil }
+        let provider = DialogueDeliveryDirector.provider(chosen: AIProviderSelection.shared.provider(for: .text))
+        return await DialogueDeliveryRunner.direct(lines: lines, in: pvm, provider: provider, write: write)
+    }
+
     /// Voice casting: the character's cast voice, else the gender default.
     static func voiceName(for character: Character?) -> String {
         if let character, VoiceCasting.isCast(character), let voice = character.voice { return voice }
