@@ -28,6 +28,13 @@ struct SoundEditorView: View {
     @ObservedObject var editor: SoundEditorModel
     let project: Project
 
+    init(desk: SoundDeskModel, editor: SoundEditorModel, project: Project, directing: Bool = false) {
+        self.desk = desk
+        self.editor = editor
+        self.project = project
+        _showDirect = State(initialValue: directing)
+    }
+
     @State private var confirmClose = false
     @State private var showHistory = false
     @State private var showGain = false
@@ -41,12 +48,18 @@ struct SoundEditorView: View {
     @State private var dragAnchor: Int?
     @State private var lastDrag: CGFloat = 0
     @State private var showKeys = false
+    @State private var showDirect: Bool
+    @State private var showTakes = false
     /// Where the waveform is in the window, for trackpad scrolling and pinching over it.
     @State private var waveFrame: CGRect = .zero
     @State private var eventMonitor: Any?
 
     private var tint: Color { SoundLook.tint(editor.target.tint) }
     private var sound: SoundBuffer { editor.sound }
+    /// For a voice take: the line it is a take of, as it is in the project now.
+    private var line: SoundDesk.Line? {
+        editor.target.lineID.flatMap { id in SoundDesk.lines(in: project).first { $0.uuid == id } }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,24 +70,34 @@ struct SoundEditorView: View {
             VStack(alignment: .leading, spacing: 0) {
                 overview.padding(.leading, 92).padding(.trailing, 32)
                 ruler.padding(.leading, 92).padding(.trailing, 32).padding(.top, 12)
+                if let line {
+                    SoundPerformanceLane(editor: editor, book: SoundDirector.book(of: line, folder: editor.folder), text: line.text)
+                        .padding(.leading, 92).padding(.trailing, 32).padding(.top, 6)
+                }
                 HStack(spacing: 8) {
                     trackHeader
                     waveform
                     meter
                 }
                 .padding(.top, 5)
+                if line != nil {
+                    SoundWordsLane(editor: editor)
+                        .padding(.leading, 92).padding(.trailing, 32).padding(.top, 6)
+                }
                 hints
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .frame(maxHeight: .infinity)
+            if showDirect, let line {
+                SoundDirectingDock(desk: desk, editor: editor, line: line)
+            }
             Rectangle().fill(SoundLook.hairline).frame(height: 1)
             transport
         }
         .background(SoundLook.stage)
         .foregroundColor(SoundLook.text)
         .preferredColorScheme(.dark)
-        .background(shortcuts)
         .accessibilityIdentifier("sound-editor")
         .onAppear { watchTrackpad() }
         .onDisappear {
@@ -102,7 +125,7 @@ struct SoundEditorView: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(SoundLook.soft)
-            .help("Back to the Sound section (Esc, when nothing is selected)")
+            .soundTip("Back to the Sound section (Esc, when nothing is selected)")
             .accessibilityIdentifier("sound-editor-back")
             Text(editor.target.title).font(.system(size: 14, weight: .bold)).lineLimit(1)
             Text(editor.target.subtitle).font(.system(size: 11)).foregroundColor(SoundLook.dim).lineLimit(1)
@@ -118,7 +141,7 @@ struct SoundEditorView: View {
             Button("Save") { save() }
                 .buttonStyle(SoundButtonStyle(kind: .solid))
                 .disabled(!editor.editing.isChanged)
-                .help("Save (⌘S)")
+                .soundTip("Save (⌘S)")
                 .accessibilityIdentifier("sound-editor-save")
         }
         .padding(.horizontal, 16)
@@ -130,11 +153,19 @@ struct SoundEditorView: View {
     @discardableResult
     private func save() -> Bool {
         do {
+            // The take as it was before this edit is kept first, if it never was.
+            if let line { try? SoundTakes.keepFirst(of: line, projectFolder: editor.folder) }
             let path = try editor.save()
             let saved = editor.sound
             switch editor.target.kind {
             case .line(let id):
                 desk.change { try SoundDesk.setTake(path, line: id, in: &$0) }
+                // A take edited by hand is a take of its own: kept, and the one in use.
+                if let line {
+                    _ = try? SoundTakes.keep(editor.folder.appendingPathComponent(path), line: id, kind: "edited",
+                                             direction: line.delivery, note: editor.editing.done.suffix(3).joined(separator: "; "),
+                                             inUse: true, projectFolder: editor.folder)
+                }
             case .track(let id):
                 let samples = saved.outline(buckets: 2_048).map { max(abs($0.low), abs($0.high)) }
                 desk.change { try SoundDesk.setMusicFile(path, seconds: saved.seconds, samples: samples, track: id, in: &$0) }
@@ -187,7 +218,7 @@ struct SoundEditorView: View {
                 }
                 .popover(isPresented: $showGain, arrowEdge: .bottom) { gainPanel }
                 .fixedSize()
-                .help("Level: louder or quieter, even out, fades. They act on the selection, or on the whole sound when nothing is selected.")
+                .soundTip("Level: louder or quieter, even out, fades. They act on the selection, or on the whole sound when nothing is selected.")
                 Menu("Time") {
                     Button("Speed and pitch…") { showRetime = true }
                     Button("Reverse") { editor.apply(.reverse(editor.selection)) }
@@ -195,16 +226,32 @@ struct SoundEditorView: View {
                 }
                 .popover(isPresented: $showRetime, arrowEdge: .bottom) { retimePanel }
                 .fixedSize()
-                .help("Time: speed and pitch, reverse, add a pause")
+                .soundTip("Time: speed and pitch, reverse, add a pause")
                 Menu("Clean up") {
                     Button("Trim the silent ends") { editor.apply(.trimSilentEnds); editor.showAll() }
                 }
                 .fixedSize()
-                .help("Clean up: trim the silence off both ends")
+                .soundTip("Clean up: trim the silence off both ends")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .frame(minWidth: 250, alignment: .leading)
+            if let line {
+                group("Direct") {
+                    Button { showDirect.toggle() } label: {
+                        Label("Direct with AI", systemImage: "wand.and.stars")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(showDirect ? SoundLook.onAccent : SoundLook.accent)
+                            .padding(.horizontal, 10).frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(showDirect ? SoundLook.accent : SoundLook.accent.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                    .soundTip("Direct with AI (D): select words, say how they should be spoken, hear three answers")
+                    .accessibilityIdentifier("sound-direct-toggle")
+                    stripButton("square.stack.3d.down.right", "Takes of this line (T)") { showTakes.toggle() }
+                        .popover(isPresented: $showTakes, arrowEdge: .bottom) { SoundTakesList(desk: desk, editor: editor, line: line) }
+                }
+            }
             if editor.isWorking { ProgressView().controlSize(.small).padding(.leading, 12) }
             Spacer()
             group("View", last: true) {
@@ -245,7 +292,7 @@ struct SoundEditorView: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
-        .help(help)
+        .soundTip(help)
         .accessibilityLabel(help)
     }
 
@@ -356,7 +403,7 @@ struct SoundEditorView: View {
                 let centre = Int(Double(drag.location.x / max(1, width)) * Double(frames))
                 editor.scroll(by: centre - editor.view.count / 2 - editor.view.lowerBound)
             })
-            .help("The whole sound. Drag to move what is shown below.")
+            .soundTip("The whole sound. Drag to move what is shown below.")
         }
         .frame(height: 30)
     }
@@ -386,7 +433,7 @@ struct SoundEditorView: View {
                     })
             }
         }
-        .help("Click or drag to move the playhead. A sound that is playing carries on from there.")
+        .soundTip("Click or drag to move the playhead. A sound that is playing carries on from there.")
         .accessibilityHidden(true)
     }
 
@@ -558,7 +605,7 @@ struct SoundEditorView: View {
         RoundedRectangle(cornerRadius: 3).fill(SoundLook.amber)
             .frame(width: 12, height: 12)
             .contentShape(Rectangle().inset(by: -6))
-            .help(help)
+            .soundTip(help)
             .accessibilityLabel(help)
     }
 
@@ -566,7 +613,7 @@ struct SoundEditorView: View {
     @ViewBuilder
     private func selectionBar(size: CGSize, x: @escaping (Int) -> CGFloat) -> some View {
         if let chosen = editor.selection {
-            let left = min(max(8, x(chosen.lowerBound) + 8), max(8, size.width - 330))
+            let left = min(max(8, x(chosen.lowerBound) + 8), max(8, size.width - (line == nil ? 330 : 470)))
             HStack(spacing: 4) {
                 Text(String(format: "%.2f s", sound.time(of: chosen.count)))
                     .font(.system(size: 10).monospacedDigit()).foregroundColor(SoundLook.soft).padding(.horizontal, 4)
@@ -579,6 +626,20 @@ struct SoundEditorView: View {
                 barButton("speaker.slash", "Silence") { editor.apply(.silence(chosen)) }
                 barButton("crop", "Keep only this") { editor.apply(.keep(chosen)); editor.selection = nil; editor.showAll() }
                 barButton("trash", "Delete") { editor.deleteSelection() }
+                if line != nil {
+                    // On a voice take the selection can be directed: this is where the eye already is.
+                    Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 18)
+                    Button { showDirect = true } label: {
+                        Label("Direct with AI", systemImage: "wand.and.stars")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(SoundLook.onAccent)
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(SoundLook.accent))
+                    }
+                    .buttonStyle(.plain)
+                    .soundTip("Say how these words should be spoken and hear three answers (D)")
+                    .accessibilityIdentifier("sound-direct-selection")
+                }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -593,7 +654,7 @@ struct SoundEditorView: View {
             Image(systemName: symbol).font(.system(size: 12)).frame(width: 28, height: 26).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .soundTip(help)
         .accessibilityLabel(help)
     }
 
@@ -639,7 +700,7 @@ struct SoundEditorView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 4)
-                .help("Play the selection, or from the playhead (Space)")
+                .soundTip("Play the selection, or from the playhead (Space)")
                 .accessibilityLabel(editor.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("sound-editor-play")
                 transportButton("stop.fill", "Stop") { editor.stop() }
@@ -652,7 +713,7 @@ struct SoundEditorView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 6)
-                .help("Loop: play it round and round")
+                .soundTip("Loop: play it round and round")
                 .accessibilityLabel("Loop")
                 .accessibilityAddTraits(editor.loops ? [.isSelected] : [])
             }
@@ -691,7 +752,7 @@ struct SoundEditorView: View {
             Image(systemName: symbol).font(.system(size: 14)).frame(width: 34, height: 34).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .soundTip(help)
         .accessibilityLabel(help)
     }
 
@@ -724,8 +785,8 @@ struct SoundEditorView: View {
         var id: String { group + title }
     }
 
-    /// Every action, with its key. The hidden buttons that answer the keys
-    /// and the list shown by ⌘/ are both made from this, so they cannot differ.
+    /// Every action, with its key. The keys the editor answers and the list
+    /// shown by ⌘/ are both made from this, so they cannot differ.
     private var commands: [Command] {
         let step = 0.1
         return [
@@ -784,21 +845,26 @@ struct SoundEditorView: View {
             Command(group: "Tool", title: "Move the view", shown: "H", key: "h") { editor.tool = .move },
             Command(group: "Tool", title: "Zoom", shown: "Z", key: "z") { editor.tool = .zoom },
 
+            Command(group: "Tool", title: "Direct this part (a voice take)", shown: "D", key: "d") { if line != nil { showDirect.toggle() } },
+            Command(group: "Tool", title: "Takes of this line", shown: "T", key: "t") { if line != nil { showTakes.toggle() } },
+
             Command(group: "File", title: "Save", shown: "⌘S", key: "s", modifiers: .command) { if editor.editing.isChanged { save() } },
             Command(group: "File", title: "Export a copy…", shown: "⌥⌘E", key: "e", modifiers: [.command, .option]) { editor.export() },
         ]
     }
 
-    /// The keys an editor answers to, as buttons no one sees.
-    private var shortcuts: some View {
-        ZStack {
-            ForEach(commands) { command in
-                Button("") { command.run() }.keyboardShortcut(command.key, modifiers: command.modifiers)
-            }
-        }
-        .opacity(0)
-        .frame(width: 0, height: 0)
-        .accessibilityHidden(true)
+    /// Whether a key press is a command's key. Compared on the character
+    /// typed and on the four modifier keys, nothing else: the arrow keys
+    /// carry extra flags of their own.
+    static func isPress(of key: KeyEquivalent, _ modifiers: EventModifiers, characters: String,
+                        flags: NSEvent.ModifierFlags) -> Bool {
+        var typed = characters.lowercased()
+        if typed == "\u{7F}" { typed = "\u{8}" }   // the Delete key, as SwiftUI names it
+        guard typed == String(key.character).lowercased() else { return false }
+        return flags.contains(.command) == modifiers.contains(.command)
+            && flags.contains(.shift) == modifiers.contains(.shift)
+            && flags.contains(.option) == modifiers.contains(.option)
+            && flags.contains(.control) == modifiers.contains(.control)
     }
 
     private var keysPanel: some View {
@@ -844,7 +910,20 @@ struct SoundEditorView: View {
     /// events, so they are read from the window while the editor is open.
     private func watchTrackpad() {
         guard eventMonitor == nil else { return }
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify, .keyDown]) { event in
+            if event.type == .keyDown {
+                // Keys are read here, before the app's menus and its own space-bar
+                // handler, so every key in the list does what the list says while a
+                // sound is open. Typing in a field, and keys pressed in a panel, are left alone.
+                guard desk.editor === editor, event.window === NSApp.mainWindow,
+                      !(event.window?.firstResponder is NSTextView),
+                      let characters = event.charactersIgnoringModifiers,
+                      let command = commands.first(where: {
+                          Self.isPress(of: $0.key, $0.modifiers, characters: characters, flags: event.modifierFlags)
+                      }) else { return event }
+                command.run()
+                return nil
+            }
             guard let content = event.window?.contentView, waveFrame.width > 1 else { return event }
             let point = CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
             // The ruler and the whole-sound strip above the waveform answer too.

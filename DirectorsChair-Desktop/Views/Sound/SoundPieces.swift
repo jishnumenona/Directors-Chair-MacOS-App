@@ -222,7 +222,7 @@ struct SoundPlayButton: View {
         .buttonStyle(.plain)
         .disabled(path.isEmpty)
         .opacity(path.isEmpty ? 0.35 : 1)
-        .help(isPlaying ? "Stop" : "Play")
+        .soundTip(isPlaying ? "Stop" : "Play")
         .accessibilityLabel(isPlaying ? "Stop" : "Play")
     }
 }
@@ -299,7 +299,7 @@ struct SoundDirection: View {
                         editing = true
                         focused = true
                     }
-                    .help("Click to rewrite how this line is spoken")
+                    .soundTip("Click to rewrite how this line is spoken")
             }
         }
         .accessibilityLabel("Direction")
@@ -317,5 +317,30 @@ struct SoundDirection: View {
         if draft != line.delivery {
             desk.change { try SoundDesk.setDirection(draft, line: line.uuid, in: &$0) }
         }
+    }
+}
+
+extension View {
+    /// The name of a tool, shown the moment the pointer is over it (the
+    /// system's own tooltip waits; the owner asked for none). A text with an
+    /// explanation after a colon shows only the name before it.
+    func soundTip(_ text: String) -> some View {
+        let name = SoundTip.name(in: text)
+        return onHover { hovering in
+            if hovering {
+                TooltipWindowController.shared.show(text: name, near: NSEvent.mouseLocation)
+            } else {
+                TooltipWindowController.shared.hide()
+            }
+        }
+        .onDisappear { TooltipWindowController.shared.hide() }
+    }
+}
+
+enum SoundTip {
+    /// "Select (S): drag to select…" → "Select (S)".
+    static func name(in text: String) -> String {
+        guard let colon = text.firstIndex(of: ":"), text.distance(from: text.startIndex, to: colon) <= 48 else { return text }
+        return String(text[..<colon])
     }
 }

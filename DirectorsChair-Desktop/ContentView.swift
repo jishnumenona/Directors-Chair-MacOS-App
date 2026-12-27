@@ -601,6 +601,12 @@ struct ContentView: View {
                 return event
             }
 
+            // The Sound section plays its own sound: the Score, a table read, or a sound open in the editor.
+            if coordinator.selectedView == .sound {
+                NotificationCenter.default.post(name: .toggleSoundPlayback, object: nil)
+                return nil
+            }
+
             // Toggle any video player visible in the current view
             NotificationCenter.default.post(name: .toggleShotVideoPlayback, object: nil)
             return nil  // consume the event

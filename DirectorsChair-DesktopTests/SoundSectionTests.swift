@@ -342,6 +342,82 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertEqual(editor.selection, 0..<2_000)
     }
 
+    func testAToolsHoverLabelIsItsName() {
+        XCTAssertEqual(SoundTip.name(in: "Select (S): drag to select, click to place the playhead"), "Select (S)")
+        XCTAssertEqual(SoundTip.name(in: "Cut (⌘X)"), "Cut (⌘X)")
+        XCTAssertEqual(SoundTip.name(in: "Level: louder or quieter, even out, fades."), "Level")
+    }
+
+    func testKeyPressesAreMatchedToTheirCommands() {
+        XCTAssertTrue(SoundEditorView.isPress(of: .space, [], characters: " ", flags: []))
+        XCTAssertFalse(SoundEditorView.isPress(of: .space, [], characters: " ", flags: .command))
+        XCTAssertTrue(SoundEditorView.isPress(of: "z", [.command, .shift], characters: "Z", flags: [.command, .shift]),
+                      "Shift gives a capital; it is the same key")
+        XCTAssertFalse(SoundEditorView.isPress(of: "z", .command, characters: "z", flags: [.command, .shift]))
+        XCTAssertTrue(SoundEditorView.isPress(of: .delete, [], characters: "\u{7F}", flags: []), "the Delete key")
+        XCTAssertTrue(SoundEditorView.isPress(of: .leftArrow, .shift, characters: "\u{F702}", flags: [.shift, .numericPad, .function]),
+                      "an arrow key's own flags do not count")
+        XCTAssertFalse(SoundEditorView.isPress(of: "s", [], characters: "s", flags: .command), "S is a tool; ⌘S is Save")
+    }
+
+    // MARK: - Directing a take (DC-0154, stage 2)
+
+    func testDirectingAPhraseKeepsAnswersUntilOneIsChosen() async throws {
+        let seen = Requests()
+        // Each answer is the take itself, quieter: a different sound of the same length.
+        var quiet = try SoundBuffer(contentsOf: folder.appendingPathComponent("assets/audio/dialogues/d1.wav"))
+        quiet.gain(-12)
+        let scratch = folder.appendingPathComponent("answer.wav")
+        try quiet.write(to: scratch)
+        let answer = try Data(contentsOf: scratch)
+        bridge.generate = { request in
+            await seen.add(request)
+            return answer
+        }
+        XCTAssertEqual(SoundWords.find("now", in: "Run. Now."), 1..<2)
+        let takes = try await SoundDirector.perform(line: "d1", words: 1..<2, direction: "dropping to a whisper",
+                                                    note: "Whisper on “Now.”", count: 3, bridge: bridge)
+        XCTAssertEqual(takes.map(\.id), ["take-2", "take-3", "take-4"], "take-1 is the take that was already there")
+        let requests = await seen.all
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests[0].emotion,
+                       "Say urgent whisper, clipped, eyes on the door; on the words “Now.”: dropping to a whisper",
+                       "the voice is given the line's direction and then the phrase's")
+        var book = SoundTakes.book(line: "d1", projectFolder: folder)
+        XCTAssertEqual(book.current, "take-1", "no answer is in use until one is chosen")
+        XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[0].delivery, "urgent whisper, clipped, eyes on the door",
+                       "and the line's direction is not changed by asking")
+
+        let before = try SoundBuffer(contentsOf: folder.appendingPathComponent("assets/audio/dialogues/d1.wav"))
+        try SoundDirector.use(take: "take-3", line: "d1", words: 1..<2, bridge: bridge)
+        let after = try SoundBuffer(contentsOf: folder.appendingPathComponent("assets/audio/dialogues/d1.wav"))
+        XCTAssertEqual(after.frames, before.frames)
+        XCTAssertEqual(after.peak(in: 1_200..<2_500), before.peak(in: 1_200..<2_500), accuracy: 0.02, "the first word is the old take")
+        XCTAssertLessThan(after.peak(in: 5_000..<6_500), before.peak(in: 5_000..<6_500) * 0.5, "the directed word is the new one")
+        book = SoundTakes.book(line: "d1", projectFolder: folder)
+        XCTAssertEqual(book.inUse?.kind, "edited")
+        XCTAssertEqual(book.phrases, [SoundPhrase(words: "Now.", direction: "dropping to a whisper")])
+        XCTAssertFalse(book.takes.contains { $0.kind == "answer" }, "the answers not chosen are let go")
+        XCTAssertEqual(SoundDesk.lines(in: projectVM.project)[0].delivery,
+                       "urgent whisper, clipped, eyes on the door; on the words “Now.”: dropping to a whisper",
+                       "the line now carries the direction it is performed with")
+        XCTAssertTrue(projectVM.isDirty)
+
+        // Going back to the first take.
+        try SoundDirector.use(take: "take-1", line: "d1", bridge: bridge)
+        XCTAssertEqual(try SoundBuffer(contentsOf: folder.appendingPathComponent("assets/audio/dialogues/d1.wav")).peak(),
+                       before.peak(), accuracy: 0.01)
+    }
+
+    func testDirectingRefusesWhatItCannotDo() async {
+        do {
+            _ = try await SoundDirector.perform(line: "d1", words: nil, direction: "  ", note: "", bridge: bridge)
+            XCTFail("an empty direction is refused")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("how it should be spoken")) }
+        XCTAssertThrowsError(try SoundDirector.use(take: "take-9", line: "d1", bridge: bridge))
+        XCTAssertThrowsError(try SoundDirector.use(take: "take-1", line: "nope", bridge: bridge))
+    }
+
     // MARK: - The views, laid out
 
     func testEveryViewLaysOut() throws {
@@ -350,10 +426,23 @@ final class SoundSectionTests: XCTestCase {
             // A real project, drawn from a copy: its pictures and sounds are
             // reached through links, so nothing in it can be written.
             let source = URL(fileURLWithPath: path).deletingLastPathComponent()
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent("assets"))
-            for name in try FileManager.default.contentsOfDirectory(atPath: source.path) where name != "project.json" {
-                try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(name),
-                                                           withDestinationURL: source.appendingPathComponent(name))
+            let files = FileManager.default
+            try? files.removeItem(at: folder.appendingPathComponent("assets"))
+            // Links for everything except the voice takes, which are copied: directing writes takes.
+            func link(_ relative: String, except copied: String?) throws {
+                let here = folder.appendingPathComponent(relative), there = source.appendingPathComponent(relative)
+                try files.createDirectory(at: here, withIntermediateDirectories: true)
+                for name in try files.contentsOfDirectory(atPath: there.path) where !(relative.isEmpty && name == "project.json") {
+                    if name == copied { continue }
+                    try files.createSymbolicLink(at: here.appendingPathComponent(name), withDestinationURL: there.appendingPathComponent(name))
+                }
+            }
+            try link("", except: "assets")
+            try link("assets", except: "audio")
+            try link("assets/audio", except: "dialogues")
+            if files.fileExists(atPath: source.appendingPathComponent("assets/audio/dialogues").path) {
+                try files.copyItem(at: source.appendingPathComponent("assets/audio/dialogues"),
+                                   to: folder.appendingPathComponent("assets/audio/dialogues"))
             }
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
@@ -407,10 +496,57 @@ final class SoundSectionTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.4))
         hosting.layoutSubtreeIfNeeded()
         XCTAssertEqual(hosting.bounds.width, 1440, accuracy: 1)
+        if let out = environment["DC_SOUND_SNAPSHOT"] {
+            let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-editor.png"))
+        }
+
+        // The same take being directed: a phrase chosen by its words, three answers under it.
+        // (The answers here are the take itself, re-timed and re-levelled, not voice calls.)
+        let words = SoundWords.split(line.text)
+        guard words.count >= 4 else { return }
+        let phrase = (words.count / 2)..<min(words.count, words.count / 2 + 4)
+        let takeSound = try SoundBuffer(contentsOf: folder.appendingPathComponent(line.take))
+        var made = 0
+        let directing = AppSoundBridge()
+        directing.configure(projectViewModel: projectVM, timelineViewModel: timeline, coordinator: nil)
+        directing.generate = { _ in
+            made += 1
+            var variant = try takeSound.retimed(rate: [0.92, 1.0, 1.08][(made - 1) % 3], semitones: 0)
+            variant.gain(Double(made) * -1.5)
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("dc-variant-\(UUID().uuidString).wav")
+            try variant.write(to: scratch)
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            return try Data(contentsOf: scratch)
+        }
+        let semaphore = expectation(description: "answers")
+        Task { @MainActor in
+            _ = try? await SoundDirector.perform(line: line.uuid, words: phrase, direction: "the voice breaking, slower",
+                                                 note: "Breaking, Slower", bridge: directing)
+            semaphore.fulfill()
+        }
+        wait(for: [semaphore], timeout: 30)
+        let second = SoundDeskModel()
+        second.edit(line: line, in: projectVM.project)
+        let directed = try XCTUnwrap(second.editor)
+        directed.select(words: phrase)
+        let dockHost = NSHostingView(rootView: SoundEditorView(desk: second, editor: directed, project: projectVM.project, directing: true)
+            .frame(width: 1440, height: 900))
+        let dockWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        dockWindow.appearance = NSAppearance(named: .darkAqua)
+        dockWindow.contentView = dockHost
+        dockHost.frame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        dockHost.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        dockHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(dockHost.bounds.width, 1440, accuracy: 1)
         guard let out = environment["DC_SOUND_SNAPSHOT"] else { return }
-        let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            .write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-editor.png"))
+        let dockBitmap = try XCTUnwrap(dockHost.bitmapImageRepForCachingDisplay(in: dockHost.bounds))
+        dockHost.cacheDisplay(in: dockHost.bounds, to: dockBitmap)
+        try XCTUnwrap(dockBitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-directing.png"))
     }
 }

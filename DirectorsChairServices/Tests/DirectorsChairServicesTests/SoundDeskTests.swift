@@ -32,6 +32,23 @@ private final class FakeBridge: SoundProjectBridge {
         return SoundDirectingResult(written: lines.count, scenes: 1)
     }
 
+    var performed: [(line: String, phrase: String?, direction: String, count: Int)] = []
+    func perform(line: String, phrase: String?, direction: String, count: Int) async throws -> [SoundTake] {
+        guard let folder = projectFolder else { throw SoundDesk.Problem("No folder") }
+        if let phrase, let text = project.flatMap({ SoundDesk.lines(in: $0).first { $0.uuid == line }?.text }),
+           SoundWords.find(phrase, in: text) == nil { throw SoundDesk.Problem("The words “\(phrase)” are not in that line.") }
+        performed.append((line, phrase, direction, count))
+        let source = folder.appendingPathComponent("assets/audio/dialogues/\(line).wav")
+        return try (0..<count).map { _ in
+            try SoundTakes.keep(source, line: line, kind: "answer", direction: direction, note: phrase ?? "", inUse: false, projectFolder: folder)
+        }
+    }
+
+    func useTake(_ take: String, line: String, phrase: String?) throws -> String {
+        guard let folder = projectFolder else { throw SoundDesk.Problem("No folder") }
+        return try SoundTakes.use(take, line: line, projectFolder: folder)
+    }
+
     var changed: [String] = []
     func soundChanged(_ path: String) { changed.append(path) }
 
@@ -234,15 +251,15 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 21)
-        XCTAssertEqual(SoundTools.ids.count, 21, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 25)
+        XCTAssertEqual(SoundTools.ids.count, 25, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")
             XCTAssertTrue(EditorToolHost.hostSpecs.contains { $0.id == spec.id })
         }
         let readOnly = Set(SoundTools.specs.filter(\.readOnly).map(\.id))
-        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info"])
+        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info", "sound_line_words", "sound_takes_list"])
         XCTAssertTrue(EditorGuide.full.contains("sound_overview"))
     }
 
@@ -342,6 +359,23 @@ final class SoundDeskTests: XCTestCase {
         let restored = try await call(host, "sound_file_restore", ["line": "d1"])
         XCTAssertEqual(restored["seconds"]?.doubleValue, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: takes.appendingPathComponent("d1.original.wav").path))
+
+        // Directing: words, a performance of a phrase, and choosing an answer.
+        let words = try await call(host, "sound_line_words", ["line": "d1"])
+        XCTAssertEqual(words["words"]?.arrayValue?.compactMap { $0["word"]?.stringValue }, ["Run.", "Now."])
+        XCTAssertEqual(words["words"]?.arrayValue?.first?["from"]?.doubleValue, 0.25, "the first word starts after the silence")
+        let performed = try await call(host, "sound_line_perform", ["line": "d1", "phrase": "now", "direction": "a whisper", "count": 2])
+        XCTAssertEqual(performed["answers"]?.arrayValue?.count, 2)
+        XCTAssertEqual(bridge.performed.first?.phrase, "now")
+        let kept = try await call(host, "sound_takes_list", ["line": "d1"])
+        XCTAssertEqual(kept["takes"]?.arrayValue?.count, 2)
+        XCTAssertEqual(kept["inUse"]?.stringValue, "", "an answer is not in use until chosen")
+        let chosen = try await call(host, "sound_take_use", ["line": "d1", "take": "take-2"])
+        XCTAssertEqual(chosen["path"]?.stringValue, "assets/audio/dialogues/d1.wav")
+        do {
+            _ = try await call(host, "sound_line_perform", ["line": "d1", "phrase": "the river", "direction": "x"])
+            XCTFail("a phrase that is not in the line is refused")
+        } catch { XCTAssertTrue("\(error)".contains("are not in that line")) }
 
         for (args, expected) in [
             (["line": "d2", "edits": [["op": "reverse"]]] as EditValue, "no voice take"),

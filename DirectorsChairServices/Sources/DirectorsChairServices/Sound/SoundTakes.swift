@@ -29,6 +29,11 @@ public struct SoundTake: Codable, Equatable, Identifiable, Sendable {
     /// voiced, recorded, edited, or answer (made for a request, not yet chosen).
     public var kind: String
     public var made: Date
+    /// For a take made to answer a request: the phrase that was directed,
+    /// and the direction of the whole line it was made with. Recorded on the
+    /// line when the take is chosen.
+    public var phrase: SoundPhrase? = nil
+    public var base: String? = nil
 
     public var number: Int { Int(id.dropFirst(5)) ?? 0 }
 }

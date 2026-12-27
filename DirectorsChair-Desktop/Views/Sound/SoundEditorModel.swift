@@ -23,7 +23,14 @@ struct SoundEditTarget: Equatable, Identifiable {
     var subtitle: String
     /// Hex colour the waveform is drawn in.
     var tint: String
+    /// For a line's take: the words spoken in it.
+    var text = ""
     var id: String { path }
+
+    var lineID: String? {
+        if case .line(let id) = kind { return id }
+        return nil
+    }
 }
 
 enum SoundEditorTool: String, CaseIterable, Identifiable {
@@ -72,6 +79,10 @@ final class SoundEditorModel: ObservableObject {
     @Published var problem: String?
     @Published private(set) var isWorking = false
     private(set) var clipboard: SoundBuffer?
+    /// For a line's take: where each of its words falls (an estimate from the pauses).
+    @Published private(set) var words: [SoundWords.Word] = []
+    /// What else is being listened to: an answer, a kept take ("" = the sound itself).
+    @Published private(set) var auditioning = ""
 
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
@@ -87,6 +98,28 @@ final class SoundEditorModel: ObservableObject {
         editing = SoundEditing(sound)
         view = 0..<max(1, sound.frames)
         engine.attach(node)
+        placeWords()
+    }
+
+    private func placeWords() {
+        words = target.text.isEmpty ? [] : SoundWords.place(target.text, in: sound)
+    }
+
+    /// The words whose sound is selected.
+    var chosenWords: Range<Int>? { selection.flatMap { SoundWords.words(in: $0, of: words) } }
+
+    func select(words range: Range<Int>) {
+        guard let frames = SoundWords.frames(of: range, in: words) else { return }
+        stop()
+        selection = frames
+        playhead = frames.lowerBound
+    }
+
+    /// Plays another sound through the editor: an answer heard in the line, a kept take.
+    func audition(_ other: SoundBuffer, _ range: Range<Int>? = nil, as name: String) {
+        if auditioning == name { stop(); return }
+        stop()
+        play(other.clamped(range ?? 0..<other.frames), of: other, as: name)
     }
 
     var sound: SoundBuffer { editing.sound }
@@ -106,13 +139,14 @@ final class SoundEditorModel: ObservableObject {
             try editing.apply(edit)
             problem = nil
             keepInView()
+            placeWords()
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    func undo() { stop(); editing.undo(); keepInView() }
-    func redo() { stop(); editing.redo(); keepInView() }
+    func undo() { stop(); editing.undo(); keepInView(); placeWords() }
+    func redo() { stop(); editing.redo(); keepInView(); placeWords() }
 
     func copy() {
         guard let selection else { return }
@@ -195,26 +229,29 @@ final class SoundEditorModel: ObservableObject {
         play(range)
     }
 
-    private func play(_ range: Range<Int>) {
-        let part = sound.clamped(range)
+    private func play(_ range: Range<Int>, of other: SoundBuffer? = nil, as name: String = "") {
+        let source = other ?? sound
+        let part = source.clamped(range)
         guard part.count > 0 else { return }
         do {
-            let buffer = try sound.slice(part).playable()
+            let buffer = try source.slice(part).playable()
             engine.disconnectNodeOutput(node)
             engine.connect(node, to: engine.mainMixerNode, format: buffer.format)
             if !engine.isRunning { try engine.start() }
             playToken += 1
             let token = playToken
-            node.scheduleBuffer(buffer, at: nil, options: loops ? [.loops] : []) { [weak self] in
+            let looping = loops && other == nil
+            node.scheduleBuffer(buffer, at: nil, options: looping ? [.loops] : []) { [weak self] in
                 Task { @MainActor in
-                    guard let self, self.playToken == token, !self.loops else { return }
-                    self.finish(at: part.upperBound)
+                    guard let self, self.playToken == token, !looping else { return }
+                    if other == nil { self.finish(at: part.upperBound) } else { self.stop() }
                 }
             }
             node.play()
             playedFrom = part.lowerBound
             playedCount = part.count
             isPlaying = true
+            auditioning = name
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
             }
@@ -224,7 +261,9 @@ final class SoundEditorModel: ObservableObject {
     }
 
     private func tick() {
-        guard isPlaying, let time = node.lastRenderTime, let played = node.playerTime(forNodeTime: time) else { return }
+        // Another sound being auditioned does not move this sound's playhead.
+        guard isPlaying, auditioning.isEmpty,
+              let time = node.lastRenderTime, let played = node.playerTime(forNodeTime: time) else { return }
         let ratio = sound.sampleRate / max(1, played.sampleRate)
         let along = Int(Double(max(0, played.sampleTime)) * ratio)
         playhead = playedFrom + (loops ? along % max(1, playedCount) : min(along, playedCount))
@@ -248,6 +287,7 @@ final class SoundEditorModel: ObservableObject {
         timer = nil
         if isPlaying { node.stop() }
         isPlaying = false
+        auditioning = ""
         meter = 0
     }
 

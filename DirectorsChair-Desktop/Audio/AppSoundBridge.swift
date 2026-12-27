@@ -67,6 +67,8 @@ final class AppSoundBridge: SoundProjectBridge {
     }
 
     var projectFile: URL? { projectViewModel?.projectPath }
+    /// The open project's own model, for steps that cast voices before a voice call.
+    var voicingProject: ProjectViewModel? { projectViewModel }
     var projectFolder: URL? { projectFile?.deletingLastPathComponent() }
 
     func edit(_ change: (inout Project) throws -> Void) throws {
@@ -112,6 +114,32 @@ final class AppSoundBridge: SoundProjectBridge {
             coordinator?.notifyProjectChanged(.script)
         }
         return SoundDirectingResult(written: outcome.written, scenes: outcome.scenes, problem: outcome.firstError)
+    }
+
+    func perform(line: String, phrase: String?, direction: String, count: Int) async throws -> [SoundTake] {
+        var words: Range<Int>?
+        if let phrase, !phrase.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let text = project.flatMap({ SoundDesk.lines(in: $0).first { $0.uuid == line }?.text }),
+                  let found = SoundWords.find(phrase, in: text) else {
+                throw SoundDesk.Problem("The words “\(phrase)” are not in that line.")
+            }
+            words = found
+        }
+        return try await SoundDirector.perform(line: line, words: words, direction: direction,
+                                               note: phrase.map { "\(direction) on “\($0)”" } ?? direction,
+                                               count: count, bridge: self)
+    }
+
+    func useTake(_ take: String, line: String, phrase: String?) throws -> String {
+        var words: Range<Int>?
+        if let phrase, !phrase.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let text = project.flatMap({ SoundDesk.lines(in: $0).first { $0.uuid == line }?.text }),
+                  let found = SoundWords.find(phrase, in: text) else {
+                throw SoundDesk.Problem("The words “\(phrase)” are not in that line.")
+            }
+            words = found
+        }
+        return try SoundDirector.use(take: take, line: line, words: words, bridge: self)
     }
 
     /// Told to the Sound section when it is on screen (set by it).

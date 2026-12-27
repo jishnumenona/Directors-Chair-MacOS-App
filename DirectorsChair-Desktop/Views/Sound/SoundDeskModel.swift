@@ -147,7 +147,7 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
         edit(SoundEditTarget(kind: .line(line.uuid), path: line.take,
                              title: "\(line.character) · “\(line.text.prefix(48))\(line.text.count > 48 ? "…" : "")”",
                              subtitle: "Voice take · \(line.sceneName)",
-                             tint: project.soundCharacter(named: line.character)?.color ?? "#8a8a8a"))
+                             tint: project.soundCharacter(named: line.character)?.color ?? "#8a8a8a", text: line.text))
     }
 
     func edit(track: SoundtrackTrack) {
@@ -158,6 +158,14 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func edit(note: SoundDesk.Note) {
         edit(SoundEditTarget(kind: .note(note.id), path: note.file, title: note.description,
                              subtitle: "\(SoundDesk.kindName(note.kind)) · \(note.sceneName)", tint: "#E8B339"))
+    }
+
+    /// Opens a line's take again after it was replaced (a take chosen, a part joined in).
+    func reopen(line uuid: String) {
+        guard let project = bridge.project, let line = SoundDesk.lines(in: project).first(where: { $0.uuid == uuid }),
+              line.hasTake else { closeEditor(); return }
+        soundChanged(line.take)
+        edit(line: line, in: project)
     }
 
     func closeEditor() {

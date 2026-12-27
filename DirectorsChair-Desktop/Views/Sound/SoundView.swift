@@ -47,6 +47,15 @@ struct SoundView: View {
             }
         }
         .animation(.easeInOut(duration: 0.18), value: desk.editor == nil)
+        // The space bar. The app reads it before any view does and hands it
+        // on by section, so it is answered here and not by a button's shortcut.
+        .onReceive(NotificationCenter.default.publisher(for: .toggleSoundPlayback)) { _ in
+            if let editor = desk.editor {
+                editor.togglePlay()
+            } else if desk.mode != .cast {
+                play(score, sceneLines: score.clips.filter { $0.line.sceneUUID == desk.sceneID }.map(\.line))
+            }
+        }
         .onChange(of: desk.editor == nil) { _, closed in if !closed { playback.pause() } }
     }
 
@@ -184,12 +193,12 @@ struct SoundView: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .buttonStyle(SoundButtonStyle())
-                .help("Lists for the sound team, as CSV: dialogue list, voice cast, music cue sheet, sound cue list")
+                .soundTip("Lists for the sound team, as CSV: dialogue list, voice cast, music cue sheet, sound cue list")
                 .accessibilityIdentifier("sound-export")
                 Button { showSettings.toggle() } label: { Image(systemName: "gearshape").font(.system(size: 13)) }
                     .buttonStyle(.plain)
                     .foregroundColor(SoundLook.soft)
-                    .help("Which services speak, the narrator's voice, how lines are directed")
+                    .soundTip("Which services speak, the narrator's voice, how lines are directed")
                     .accessibilityLabel("Sound settings")
                     .accessibilityIdentifier("sound-settings")
                     .popover(isPresented: $showSettings, arrowEdge: .bottom) { SoundSettingsPopover() }
@@ -201,7 +210,7 @@ struct SoundView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(desk.showInspector ? SoundLook.text : SoundLook.soft)
-                    .help(desk.showInspector ? "Hide the inspector" : "Show the inspector")
+                    .soundTip(desk.showInspector ? "Hide the inspector" : "Show the inspector")
                     .accessibilityLabel("Inspector")
                 }
             }
@@ -269,8 +278,7 @@ struct SoundView: View {
                     .background(Circle().fill(SoundLook.text))
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.space, modifiers: [])
-            .disabled(desk.editor != nil)
+            .soundTip("Play or pause (Space)")
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("sound-play")
             if desk.mode == .read {
@@ -424,4 +432,9 @@ struct SoundSettingsPopover: View {
             control().labelsHidden().frame(width: 170)
         }
     }
+}
+
+extension Notification.Name {
+    /// The space bar was pressed while the Sound section is showing.
+    static let toggleSoundPlayback = Notification.Name("toggleSoundPlayback")
 }

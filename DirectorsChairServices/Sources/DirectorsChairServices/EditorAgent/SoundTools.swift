@@ -25,6 +25,12 @@ public protocol SoundProjectBridge: AnyObject {
     func voice(lines: [String]) async -> SoundVoicingResult
     /// A sound file in the project was rewritten: anything showing or playing it should read it again.
     func soundChanged(_ path: String)
+    /// Performs a line again with a direction for a phrase of it (or for the
+    /// whole line) and keeps each answer as a take not yet in use.
+    func perform(line: String, phrase: String?, direction: String, count: Int) async throws -> [SoundTake]
+    /// Makes a kept take the one in use: the whole of it, or only a phrase
+    /// of it joined into the take in use. Returns the line's sound path.
+    func useTake(_ take: String, line: String, phrase: String?) throws -> String
 }
 
 public struct SoundDirectingResult: Equatable, Sendable {
@@ -189,6 +195,30 @@ public enum SoundTools {
                      summary: "Undo every saved edit to a sound: the first version, kept beside the file, is put back.",
                      params: SoundTools.targetParams, symbol: "arrow.uturn.backward.circle"),
 
+        EditToolSpec(id: "sound_line_words", category: category, title: "Find a line's words in its take",
+                     summary: "Where each word of a dialogue line falls in its voice take, in seconds, and where the pauses are. Use it to choose a phrase to direct, or to place an edit between words. The times are an estimate made from the pauses in the sound, close enough to choose a phrase, not to cut on a syllable.",
+                     params: [EditParamSpec("line", .string, "The line's id.", required: true)],
+                     symbol: "text.word.spacing", readOnly: true),
+        EditToolSpec(id: "sound_takes_list", category: category, title: "List a line's takes",
+                     summary: "Every performance of a dialogue line that has been kept: which is in use, how each was directed, what was asked for. Also the line's direction as a whole and the directions given to phrases of it.",
+                     params: [EditParamSpec("line", .string, "The line's id.", required: true)],
+                     symbol: "square.stack.3d.down.right", readOnly: true),
+        EditToolSpec(id: "sound_line_perform", category: category, title: "Direct a line, or part of it",
+                     summary: "Direct the performance like an actor's: have a dialogue line spoken again with a direction for one phrase of it (\"the voice breaking, close to tears\" on \"then whose is it\"), or, with no phrase, for the whole line. The direction is in plain words: the emotion and its strength, volume, pace, a pause or a breath, a word to lean on; it should fit the character and what the scene needs at that moment. Returns `count` answers as takes that are NOT yet in use; listen with sound_file_info or choose with sound_take_use. SPENDS: each answer is one voice call for the line, about $0.30 per 1,000 characters.",
+                     params: [
+                        EditParamSpec("line", .string, "The line's id.", required: true),
+                        EditParamSpec("direction", .string, "How it should be spoken.", required: true),
+                        EditParamSpec("phrase", .string, "The words of the line the direction is for, as written in the line. Leave out to direct the whole line."),
+                        EditParamSpec("count", .integer, "How many answers to make.", default: 3, min: 1, max: 5)
+                     ], symbol: "wand.and.stars"),
+        EditToolSpec(id: "sound_take_use", category: category, title: "Choose a take",
+                     summary: "Make one of a line's kept takes the take in use. With a phrase, only those words are taken from it and joined into the take in use with a short blend, leaving the rest of the performance as it was; without one, the whole take replaces it. The line's direction is updated to the one the take was made with. The take that was in use stays in the list.",
+                     params: [
+                        EditParamSpec("line", .string, "The line's id.", required: true),
+                        EditParamSpec("take", .string, "The take's id from sound_takes_list or sound_line_perform, such as take-3.", required: true),
+                        EditParamSpec("phrase", .string, "Take only these words from it.")
+                     ], symbol: "checkmark.circle"),
+
         EditToolSpec(id: "sound_report", category: category, title: "Write a sound list",
                      summary: "Write one of the lists a sound team is handed, as a CSV file in the project's exports folder: dialogue (every line with speaker, direction and take), voices (the cast and how each sounds), music (tracks and music cues), sound (ambience and effects). Returns the path and the number of rows.",
                      params: [
@@ -230,6 +260,12 @@ extension EditorToolHost {
         ["id": .string(note.id), "scene": .string(note.sceneName), "kind": .string(note.kind),
          "description": .string(note.description), "file": .string(note.file), "level": number(note.level),
          "loop": .bool(note.loop), "fadeIn": .number(note.fadeIn), "fadeOut": .number(note.fadeOut)]
+    }
+
+    private static func value(_ take: SoundTake) -> EditValue {
+        ["id": .string(take.id), "file": .string(take.file), "kind": .string(take.kind),
+         "direction": .string(take.direction), "asked": .string(take.note),
+         "made": .string(ISO8601DateFormatter().string(from: take.made))]
     }
 
     private static func value(_ track: SoundtrackTrack) -> EditValue {
@@ -486,6 +522,58 @@ extension EditorToolHost {
             let rows = max(0, text.split(separator: "\n").count - 1)
             return ["ok": true, "path": .string(destination.path), "rows": Self.number(rows),
                     "note": .string("\(kind.title): \(rows) row\(rows == 1 ? "" : "s")")]
+
+        case "sound_line_words":
+            let id = try args.requireString("line")
+            let found = try soundFile(EditArguments(["line": .string(id)], tool: name), project: project, bridge: bridge, tool: name)
+            let sound = try readSound(found.url, tool: name)
+            let text = SoundDesk.lines(in: project).first { $0.uuid == id }?.text ?? ""
+            let placed = SoundWords.place(text, in: sound)
+            func time(_ frame: Int) -> EditValue { .number((sound.time(of: frame) * 100).rounded() / 100) }
+            return ["line": .string(id), "text": .string(text), "seconds": .number((sound.seconds * 100).rounded() / 100),
+                    "words": .array(placed.map { ["word": .string($0.text), "from": time($0.frames.lowerBound), "to": time($0.frames.upperBound)] }),
+                    "pauses": .array(sound.quietStretches().map { ["from": time($0.lowerBound), "to": time($0.upperBound)] }),
+                    "note": .string("\(placed.count) words placed by the pauses in the sound (an estimate)")]
+
+        case "sound_takes_list":
+            let id = try args.requireString("line")
+            guard let folder = bridge.projectFolder else { throw EditError.conflict("sound_takes_list: the project has not been saved yet.") }
+            guard SoundDesk.lines(in: project).contains(where: { $0.uuid == id }) else {
+                throw EditError.notFound("sound_takes_list: no line has the id \(id). Call sound_lines_list for the current ids.")
+            }
+            let book = SoundTakes.book(line: id, projectFolder: folder)
+            return ["line": .string(id), "inUse": .string(book.current ?? ""),
+                    "direction": .string(book.base),
+                    "phrases": .array(book.phrases.map { ["words": .string($0.words), "direction": .string($0.direction)] }),
+                    "takes": .array(book.takes.map(Self.value)),
+                    "note": .string(book.takes.isEmpty ? "No takes kept yet" : "\(book.takes.count) take\(book.takes.count == 1 ? "" : "s") kept")]
+
+        case "sound_line_perform":
+            let id = try args.requireString("line")
+            let direction = try args.requireString("direction")
+            let phrase = args.string("phrase")
+            let takes: [SoundTake]
+            do {
+                takes = try await bridge.perform(line: id, phrase: phrase, direction: direction,
+                                                 count: min(5, max(1, args.int("count") ?? 3)))
+            } catch let problem as SoundDesk.Problem {
+                throw EditError.notFound("sound_line_perform: \(problem.message)")
+            } catch {
+                throw EditError.conflict("sound_line_perform: \(error.localizedDescription)")
+            }
+            return ["ok": true, "line": .string(id), "answers": .array(takes.map(Self.value)),
+                    "note": .string("\(takes.count) answer\(takes.count == 1 ? "" : "s") made; none is in use until chosen with sound_take_use")]
+
+        case "sound_take_use":
+            let id = try args.requireString("line"), take = try args.requireString("take")
+            let path: String
+            do { path = try bridge.useTake(take, line: id, phrase: args.string("phrase")) } catch let problem as SoundDesk.Problem {
+                throw EditError.notFound("sound_take_use: \(problem.message)")
+            } catch {
+                throw EditError.conflict("sound_take_use: \(error.localizedDescription)")
+            }
+            return ["ok": true, "line": .string(id), "path": .string(path),
+                    "note": .string(args.has("phrase") ? "Those words now come from \(take)" : "\(take) is in use")]
 
         case "sound_file_info":
             let found = try soundFile(args, project: project, bridge: bridge, tool: name)
