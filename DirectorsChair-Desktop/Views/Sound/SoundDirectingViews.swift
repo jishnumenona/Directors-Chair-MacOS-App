@@ -40,7 +40,7 @@ struct SoundPerformanceLane: View {
             let scale = SoundScale(view: editor.view, width: space.size.width)
             ZStack(alignment: .topLeading) {
                 // The whole line's direction lies under the phrases.
-                Text(book.base.isEmpty ? "No direction for the line yet" : book.base)
+                Text(book.base.isEmpty ? "No emotion for the line yet" : book.base)
                     .font(.system(size: 11)).lineLimit(1)
                     .foregroundColor(book.base.isEmpty ? SoundLook.dim : Color(red: 0.81, green: 0.88, blue: 0.94))
                     .padding(.horizontal, 12)

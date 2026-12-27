@@ -68,14 +68,13 @@ struct SoundInspector: View {
                 }
             }
             SoundLook.label("Line \(index + 1) of \(sceneLines.count) · \(line.sceneName)")
-            SoundDirection(line: line, desk: desk)
-                .font(.system(size: 12).italic())
-                .id("inspect-direction-" + line.uuid)
             Text(line.text)
                 .font(.system(size: 17, weight: .medium))
                 .lineSpacing(4)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
+            SoundEmotion(line: line, desk: desk, tint: tint)
+                .id("inspect-emotion-" + line.uuid)
 
             if line.hasTake {
                 SoundWave(samples: desk.wave(line.take), color: tint,
@@ -121,7 +120,7 @@ struct SoundInspector: View {
             .buttonStyle(SoundButtonStyle())
             .help("Open this line on its bubble in the Bubble view")
             .accessibilityIdentifier("sound-show-in-bubble")
-            hint("Click the direction to rewrite it, or right-click the line for one written from the scene. Drop a recording on the line to use it as the take.")
+            hint("The emotion is what the voice is told when the line is spoken. Drop a recording on the line to use it as the take.")
         }
     }
 

@@ -63,6 +63,8 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     /// Lines whose take is being made.
     @Published private(set) var busyLines: Set<String> = []
     @Published private(set) var directing = false
+    /// The lines whose emotion is being written from their scene right now.
+    @Published private(set) var directingLines: Set<String> = []
     /// The character whose voice is being auditioned, and in which voice.
     @Published private(set) var auditioning = ""
     /// What is playing: a project-relative path, or "audition:<voice>".
@@ -334,8 +336,10 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func direct(_ lines: [SoundDesk.Line], replacing: Bool) async {
         guard !lines.isEmpty else { return }
         directing = true
+        directingLines = Set(lines.map(\.uuid))
         let result = await bridge.direct(lines: Set(lines.map(\.uuid)), replacing: replacing)
         directing = false
+        directingLines = []
         if result.written == 0 {
             problem = result.problem ?? "No direction was written: these lines already have one."
         } else {

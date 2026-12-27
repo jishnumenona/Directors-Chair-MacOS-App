@@ -320,6 +320,124 @@ struct SoundDirection: View {
     }
 }
 
+/// A line's emotion in the side panel: shown, written from the scene when
+/// there is none, and open to rewriting by hand or by the AI.
+struct SoundEmotion: View {
+    let line: SoundDesk.Line
+    @ObservedObject var desk: SoundDeskModel
+    let tint: Color
+    @State private var editing = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var writing: Bool { desk.directingLines.contains(line.uuid) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                SoundLook.label("Emotion")
+                Spacer()
+                if line.hasDirection, !editing, !writing {
+                    tool("pencil", "Edit the emotion") { begin() }
+                        .accessibilityIdentifier("sound-emotion-edit")
+                    tool("sparkles", "Rewrite from the scene: the AI reads the scene and writes this line's emotion again. One paid text request.") {
+                        generate()
+                    }
+                    .disabled(desk.isBusy)
+                    .accessibilityIdentifier("sound-emotion-rewrite")
+                }
+            }
+            Group {
+                if writing {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading the scene…").font(.system(size: 12)).foregroundColor(SoundLook.soft)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if editing {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("Emotion, volume, pace, pauses", text: $draft, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .lineLimit(1...6)
+                            .focused($focused)
+                            .onSubmit { finish() }
+                            .onExitCommand { editing = false }
+                            .accessibilityIdentifier("sound-emotion-field")
+                        HStack(spacing: 8) {
+                            Spacer()
+                            Button("Cancel") { editing = false }.buttonStyle(SoundButtonStyle())
+                            Button("Done") { finish() }.buttonStyle(SoundButtonStyle(kind: .solid))
+                        }
+                    }
+                } else if line.hasDirection {
+                    Text(line.delivery)
+                        .font(.system(size: 13).italic())
+                        .lineSpacing(3)
+                        .foregroundColor(SoundLook.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { begin() }
+                        .soundTip("Click to edit the emotion")
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(line.tags.isEmpty ? "This line has no emotion yet." : "Tagged \(line.emotion). No emotion written yet.")
+                            .font(.system(size: 12)).foregroundColor(SoundLook.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button { generate() } label: { Label("Generate emotion", systemImage: "sparkles") }
+                                .buttonStyle(SoundButtonStyle(kind: .tinted))
+                                .disabled(desk.isBusy)
+                                .soundTip("Generate emotion: the AI reads the scene and writes how this line is spoken. One paid text request.")
+                                .accessibilityIdentifier("sound-emotion-generate")
+                            Button("Write it") { begin() }
+                                .buttonStyle(SoundButtonStyle())
+                                .soundTip("Write it: type the emotion yourself")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(line.hasDirection || editing ? 0.12 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(editing ? SoundLook.accent : tint.opacity(0.28), lineWidth: 1))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Emotion")
+        .accessibilityValue(line.delivery)
+    }
+
+    private func tool(_ symbol: String, _ tip: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(SoundLook.soft)
+        .soundTip(tip)
+    }
+
+    private func begin() {
+        draft = line.delivery
+        editing = true
+        focused = true
+    }
+
+    private func generate() {
+        Task { await desk.direct([line], replacing: true) }
+    }
+
+    private func finish() {
+        guard editing else { return }
+        editing = false
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines) != line.delivery {
+            desk.change { try SoundDesk.setDirection(draft, line: line.uuid, in: &$0) }
+        }
+    }
+}
+
 extension View {
     /// The name of a tool, shown the moment the pointer is over it (the
     /// system's own tooltip waits; the owner asked for none). A text with an
