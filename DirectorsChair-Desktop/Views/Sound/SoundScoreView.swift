@@ -434,6 +434,7 @@ struct SoundLineMenu: View {
         Button("Direct from the scene") { Task { await desk.direct([line], replacing: true) } }
             .disabled(desk.isBusy)
         Button("Use a recording…") { desk.chooseSound { desk.useRecording($0, forLine: line.uuid) } }
+        Button("Show in Bubble") { desk.showInBubble?(line) }
         if line.hasTake {
             Divider()
             Button("Discard the take") { desk.change { try SoundDesk.clearTake(line: line.uuid, in: &$0) } }

@@ -161,12 +161,31 @@ public struct DialogueBubbleCard: View {
         .help("Double-click to view character")
     }
 
+    /// A line's delivery direction as the bubble shows it: "(low and
+    /// shaken, slows on the last words)". Nil when the line has none.
+    static func directionLine(_ delivery: String?) -> String? {
+        let direction = (delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return direction.isEmpty ? nil : "(\(direction))"
+    }
+
     // MARK: - Bubble Content
 
     private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             // Header row: chronology number, character name, edit button
             headerRow
+
+            // How the line is spoken (DC-0155), where a screenplay puts it:
+            // in brackets under the name, above the words.
+            if let direction = Self.directionLine(dialogue.delivery) {
+                Text(direction)
+                    .font(.system(size: 11).italic())
+                    .foregroundColor(Color(hex: character?.textColor ?? "#FFFFFF").opacity(0.75))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help("How this line is spoken. Change it in the line's editor (Delivery), or in Sound.")
+                    .accessibilityIdentifier("dialogue-bubble-delivery")
+            }
 
             // Dialogue text - inline editable. While editing, an invisible
             // mirror of the text sets the width so the bubble hugs what is

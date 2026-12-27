@@ -137,6 +137,11 @@ struct SoundEditorView: View {
             } else if editor.editing.isChanged {
                 Text("Edited · not saved").font(.system(size: 11)).foregroundColor(SoundLook.amber)
             }
+            if let line {
+                Button { desk.showInBubble?(line) } label: { Label("Show in Bubble", systemImage: "bubble.left.and.bubble.right") }
+                    .buttonStyle(SoundButtonStyle())
+                    .soundTip("Show in Bubble: open this line on its bubble")
+            }
             Button("Export a copy…") { editor.export() }.buttonStyle(SoundButtonStyle())
             Button("Save") { save() }
                 .buttonStyle(SoundButtonStyle(kind: .solid))

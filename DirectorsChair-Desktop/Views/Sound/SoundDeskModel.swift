@@ -88,6 +88,9 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     /// Counts sounds changed on disk, so players re-read them.
     @Published private(set) var soundRevision = 0
 
+    /// Opens a line in the Bubble view, on its bubble (set by the section, which knows the app).
+    var showInBubble: ((SoundDesk.Line) -> Void)?
+
     let batch = DialogueVoicingBatch()
     let bridge = AppSoundBridge.shared
     private var player: AVAudioPlayer?

@@ -113,6 +113,14 @@ struct SoundInspector: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("More")
             }
+            Button {
+                desk.showInBubble?(line)
+            } label: {
+                Label("Show in Bubble", systemImage: "bubble.left.and.bubble.right")
+            }
+            .buttonStyle(SoundButtonStyle())
+            .help("Open this line on its bubble in the Bubble view")
+            .accessibilityIdentifier("sound-show-in-bubble")
             hint("Click the direction to rewrite it, or right-click the line for one written from the scene. Drop a recording on the line to use it as the take.")
         }
     }

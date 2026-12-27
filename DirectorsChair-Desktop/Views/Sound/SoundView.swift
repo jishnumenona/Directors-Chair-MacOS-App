@@ -96,6 +96,13 @@ struct SoundView: View {
             if desk.selection == .none, !desk.sceneID.isEmpty { desk.selection = .scene(desk.sceneID) }
             if desk.castID.isEmpty { desk.castID = project.characters.first?.characterId ?? "" }
             playback.volume = 0.9
+            // From a line here straight to its bubble: the scene is opened and the bubble lit.
+            desk.showInBubble = { [weak coordinator] line in
+                guard let coordinator else { return }
+                if let scene = SoundDesk.scene(line.sceneUUID, in: projectViewModel.project) { coordinator.selectScene(scene) }
+                coordinator.navigateTo(.bubble)
+                coordinator.highlightBubbleItem(id: line.uuid, type: "dialogue", sceneName: line.sceneName)
+            }
             // An agent editing a sound file over MCP: draw and play the new one.
             desk.bridge.onSoundChanged = { [weak desk] path in desk?.soundChanged(path) }
         }

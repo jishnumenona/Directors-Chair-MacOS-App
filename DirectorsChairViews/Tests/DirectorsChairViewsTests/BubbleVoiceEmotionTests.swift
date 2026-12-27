@@ -14,4 +14,11 @@ final class BubbleVoiceEmotionTests: XCTestCase {
         XCTAssertEqual(BubbleView.voiceEmotion(style: nil, tags: ["urgent", "quiet"], delivery: "  "), "Say urgent, quiet")
         XCTAssertEqual(BubbleView.voiceEmotion(style: "", tags: [], delivery: nil), nil)
     }
+
+    func testTheBubbleShowsTheLinesEmotionInBrackets() {
+        XCTAssertEqual(DialogueBubbleCard.directionLine("  low and shaken, slows on the last words "),
+                       "(low and shaken, slows on the last words)")
+        XCTAssertNil(DialogueBubbleCard.directionLine("   "))
+        XCTAssertNil(DialogueBubbleCard.directionLine(nil))
+    }
 }

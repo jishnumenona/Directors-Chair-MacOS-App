@@ -418,6 +418,34 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertThrowsError(try SoundDirector.use(take: "take-1", line: "nope", bridge: bridge))
     }
 
+    // MARK: - The line's emotion on its bubble (DC-0155)
+
+    func testABubbleShowsItsLinesEmotion() throws {
+        var line = Dialogue(uuid: "b1", character: "Mara", text: "I was born under that tree. If the forest is not mine to speak for, then whose is it?",
+                            tags: ["defiant"], chronologyNumber: 7)
+        line.delivery = "steady at first, then the voice breaking on the last words; she will not look at her father"
+        var mara = Character(name: "Mara")
+        mara.color = "#B0305A"
+        let card = VStack(alignment: .leading, spacing: 14) {
+            DialogueBubbleCard(dialogue: line, character: mara)
+            DialogueBubbleCard(dialogue: Dialogue(uuid: "b2", character: "Mara", text: "Sit down, child.", chronologyNumber: 8), character: mara)
+        }
+        .padding(20).frame(width: 640, alignment: .leading).background(Color(white: 0.1))
+        let hosting = NSHostingView(rootView: card)
+        hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(hosting.fittingSize.height, 120)
+        guard let out = ProcessInfo.processInfo.environment["DC_SOUND_SNAPSHOT"] else { return }
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: out).appendingPathComponent("bubble-emotion.png"))
+    }
+
     // MARK: - The views, laid out
 
     func testEveryViewLaysOut() throws {

@@ -152,7 +152,17 @@ struct SoundTableReadView: View {
         return HStack(alignment: .top, spacing: 14) {
             SoundPortrait(character: person, folder: folder).frame(width: 32, height: 32).clipShape(Circle())
             VStack(alignment: .leading, spacing: 4) {
-                Text(line.character.uppercased()).font(.system(size: 12, weight: .bold)).tracking(1.6).foregroundColor(tint)
+                HStack(spacing: 8) {
+                    Text(line.character.uppercased()).font(.system(size: 12, weight: .bold)).tracking(1.6).foregroundColor(tint)
+                    if selected {
+                        Button { desk.showInBubble?(line) } label: {
+                            Label("Bubble", systemImage: "bubble.left.and.bubble.right").font(.system(size: 10, weight: .medium))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(SoundLook.soft)
+                        .help("Show this line in the Bubble view")
+                    }
+                }
                 SoundDirection(line: line, desk: desk)
                     .font(.system(size: 13).italic())
                     .id("direction-" + line.uuid)
