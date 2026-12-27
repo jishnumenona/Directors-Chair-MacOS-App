@@ -83,6 +83,36 @@ public enum LocalVoiceCatalog {
     }
 }
 
+/// What will speak a line, for showing beside the button that voices it.
+public struct LocalVoiceSource: Equatable, Sendable {
+    /// The model: "Qwen3-TTS Voice Design", "Gemini 2.5 Flash TTS".
+    public var model: String
+    /// Where it runs and what it costs: "on this Mac · free", "Google, online · about $0.02".
+    public var detail: String
+    /// Why the line cannot be voiced as things stand, or nil.
+    public var problem: String?
+
+    /// The model behind a dialogue-voice choice for one line.
+    public static func of(text: String, service wireId: String, price: String,
+                          preferred: LocalVoiceModel, downloaded: Set<String>) -> LocalVoiceSource {
+        switch wireId {
+        case "device":
+            switch LocalVoiceCatalog.model(for: text, preferred: preferred, downloaded: downloaded) {
+            case .success(let model):
+                return LocalVoiceSource(model: model.displayName, detail: "on this Mac · free", problem: nil)
+            case .failure(let refusal):
+                var name = "No voice model"
+                if case .needsModel(let model, _) = refusal { name = model.displayName }
+                return LocalVoiceSource(model: name, detail: "on this Mac · not downloaded", problem: refusal.errorDescription)
+            }
+        case "elevenlabs":
+            return LocalVoiceSource(model: "ElevenLabs", detail: "online · \(price)", problem: nil)
+        default:
+            return LocalVoiceSource(model: "Gemini 2.5 Flash TTS", detail: "Google, online · \(price)", problem: nil)
+        }
+    }
+}
+
 public enum LocalVoiceError: LocalizedError, Equatable {
     case noModel
     case needsModel(LocalVoiceModel, forLanguage: String)
@@ -174,16 +204,52 @@ public enum LocalVoicePrompt {
         return nil
     }
 
+    /// Screenplay marks that say where a voice comes from or where a pause
+    /// falls, not how the line sounds.
+    private static let marks: Set<String> = ["os", "vo", "oc", "contd", "cont", "continued", "beat", "offscreen",
+                                              "voiceover", "pause", "intophone", "onphone"]
+
+    /// How one line is spoken: its delivery, else the tags that describe a
+    /// sound, else nil.
+    public static func lineEmotion(delivery: String?, tags: [String]) -> String? {
+        if let delivery = clean(delivery) { return delivery }
+        let spoken = tags.compactMap(clean).filter { !marks.contains($0.lowercased().filter(\.isLetter)) }
+        return spoken.isEmpty ? nil : spoken.joined(separator: ", ")
+    }
+
+    /// The speaker: "woman" or "man" from the character's gender, else from
+    /// the cast voice, else nil.
+    public static func person(for request: SpeechGenerationRequest) -> String? {
+        switch clean(request.voiceGender)?.lowercased() {
+        case "female": return "woman"
+        case "male": return "man"
+        default: return gender(ofVoice: request.voiceName)
+        }
+    }
+
+    /// How this line is spoken, for a model on this Mac: the line's own
+    /// emotion when the request states it, else the whole spoken direction.
+    public static func emotion(for request: SpeechGenerationRequest) -> String? {
+        guard var emotion = clean(request.lineEmotion) ?? clean(request.emotion) else { return nil }
+        for lead in ["Say ", "Speak "] where emotion.hasPrefix(lead) { emotion = String(emotion.dropFirst(lead.count)) }
+        emotion = emotion.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return emotion.isEmpty ? nil : emotion
+    }
+
     /// The voice and the delivery, in plain words, for Qwen3-TTS Voice
-    /// Design: who is speaking first, then how this line is said.
+    /// Design: who is speaking first (gender, age, the cast voice's
+    /// character, tone, personality, pace, accent, standing style), then
+    /// how this line is said.
     public static func qwenInstruct(for request: SpeechGenerationRequest) -> String {
-        var who: [String] = []
-        let person = gender(ofVoice: request.voiceName)
-        if let age = clean(request.voiceAge)?.lowercased() {
-            let article = "aeiou".contains(age.prefix(1)) ? "An" : "A"
-            who.append("\(article) \(age) \(person ?? "speaker")")
+        let person = person(for: request)
+        var who: String
+        if let years = request.characterAge, years > 0 {
+            who = "A \(years)-year-old \(person ?? "speaker")"
+            if let age = clean(request.voiceAge)?.lowercased() { who += " who sounds \(age)" }
+        } else if let age = clean(request.voiceAge)?.lowercased() {
+            who = "\("aeiou".contains(age.prefix(1)) ? "An" : "A") \(age) \(person ?? "speaker")"
         } else {
-            who.append(person.map { "A \($0)" } ?? "A speaker")
+            who = "A \(person ?? "speaker")"
         }
         var sound: [String] = []
         if let name = clean(request.voiceName), let word = VoiceCasting.character[VoiceCasting.catalogName(name)] {
@@ -193,11 +259,9 @@ public enum LocalVoicePrompt {
         if let personality = clean(request.voicePersonality) { sound.append(personality.lowercased()) }
         if let pace = clean(request.voicePace) { sound.append("\(pace.lowercased()) pace") }
         if let accent = clean(request.voiceAccent) { sound.append("\(accent) accent") }
-        var result = who[0] + (sound.isEmpty ? "" : ", " + sound.joined(separator: ", ")) + "."
-        if var emotion = clean(request.emotion) {
-            for lead in ["Say ", "Speak "] where emotion.hasPrefix(lead) { emotion = String(emotion.dropFirst(lead.count)) }
-            result += " This line is spoken: \(emotion.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))."
-        }
+        if let style = clean(request.voiceStyle) { sound.append(style) }
+        var result = who + (sound.isEmpty ? "" : ", " + sound.joined(separator: ", ")) + "."
+        if let emotion = emotion(for: request) { result += " This line is spoken: \(emotion)." }
         return result
     }
 
@@ -214,7 +278,7 @@ public enum LocalVoicePrompt {
     /// woman's voice. Indian English when the line is not in an Indian script.
     public static func svaraVoice(for request: SpeechGenerationRequest) -> String {
         let language = LocalVoiceScript.indianLanguage(of: request.text) ?? "English (Indian)"
-        let person = gender(ofVoice: request.voiceName) == "man" ? "Male" : "Female"
+        let person = person(for: request) == "man" ? "Male" : "Female"
         return "\(language) (\(person))"
     }
 
@@ -246,7 +310,7 @@ public enum LocalVoicePrompt {
     /// The line as svara-TTS reads it: the words, then the emotion tag.
     public static func svaraText(for request: SpeechGenerationRequest) -> String {
         let words = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return svaraTag(for: request.emotion).map { "\(words) \($0)" } ?? words
+        return svaraTag(for: emotion(for: request)).map { "\(words) \($0)" } ?? words
     }
 }
 

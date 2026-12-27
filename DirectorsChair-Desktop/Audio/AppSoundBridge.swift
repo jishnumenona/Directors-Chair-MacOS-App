@@ -180,6 +180,55 @@ extension SoundDesk {
         voicingPrice(of: lines, takes: takes, onThisMac: voicedOnThisMac)
     }
 
+    /// The model that will speak a line with the settings as they are.
+    static func voiceSource(of line: Line) -> LocalVoiceSource {
+        let engine = LocalVoiceEngine.shared
+        return LocalVoiceSource.of(
+            text: line.text, service: AIProviderSelection.shared.wireId(for: .speech),
+            price: voicingPrice(of: [line], onThisMac: false),
+            preferred: LocalVoiceCatalog.selected(),
+            downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false })
+    }
+
+    private static var localModels: Set<String> {
+        LocalVoiceEngine.shared.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false }
+    }
+
+    /// What the model on this Mac will be told for a line: the voice built
+    /// from the character and the line's emotion (Qwen3-TTS), or the
+    /// language voice and emotion tag (svara-TTS). nil when the line is
+    /// voiced online or cannot be voiced here yet.
+    static func told(for line: Line, in project: Project) -> String? {
+        guard voicedOnThisMac,
+              case .success(let model) = LocalVoiceCatalog.model(for: line.text, preferred: LocalVoiceCatalog.selected(),
+                                                                 downloaded: localModels) else { return nil }
+        let request = SoundTools.localRequest(for: line, in: project)
+        switch model.kind {
+        case .qwenVoiceDesign: return LocalVoicePrompt.qwenInstruct(for: request)
+        case .svara:
+            let tag = LocalVoicePrompt.svaraTag(for: LocalVoicePrompt.emotion(for: request))
+            return LocalVoicePrompt.svaraVoice(for: request) + (tag.map { " · emotion \($0)" } ?? " · no emotion tag")
+        }
+    }
+
+    /// How a character's voice is described to Qwen3-TTS, before any
+    /// line's emotion is added.
+    static func voiceDescription(of person: Character, in project: Project) -> String {
+        let line = Line(uuid: "", sceneUUID: "", sceneName: "", character: person.name, text: "", tags: [], delivery: "", take: "")
+        return LocalVoicePrompt.qwenInstruct(for: SoundTools.localRequest(for: line, in: project))
+    }
+
+    /// The line under a character's name: their cast voice online, or how
+    /// the model on this Mac makes it.
+    static func voiceCaption(of person: Character) -> String {
+        guard voicedOnThisMac else {
+            return VoiceCasting.isCast(person) ? "Voice: \(VoiceCasting.label(VoiceCasting.catalogName(person.voice ?? "")))" : "No voice yet"
+        }
+        let model = LocalVoiceCatalog.selected()
+        return model.kind == .qwenVoiceDesign ? "Voice: \(model.displayName), from their description"
+                                              : "Voice: \(model.displayName), a \(person.gender.lowercased() == "male" ? "man's" : "woman's") voice"
+    }
+
     /// "One paid voice call" or "Spoken on this Mac, free".
     static var callNote: String { voicedOnThisMac ? "Spoken on this Mac, free" : "One paid voice call" }
 }

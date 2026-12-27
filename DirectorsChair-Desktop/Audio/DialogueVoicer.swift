@@ -109,6 +109,7 @@ enum DialogueVoicer {
             voicePace: character?.voicePace,
             voiceAccent: character?.voiceAccent,
             voiceAge: character?.voiceAge)
+            .describing(character, delivery: delivery, tags: tags)
     }
 
     /// The take's path as stored on `Dialogue.audioFilePath`.

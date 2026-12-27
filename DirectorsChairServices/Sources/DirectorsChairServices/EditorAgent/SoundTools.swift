@@ -219,6 +219,28 @@ public enum SoundTools {
                         EditParamSpec("phrase", .string, "Take only these words from it.")
                      ], symbol: "checkmark.circle"),
 
+        EditToolSpec(id: "sound_voice_engine", category: category, title: "Read what voices dialogue",
+                     summary: "Which voice service speaks dialogue now (google, elevenlabs, or device = a model on this Mac), and for this Mac the two downloadable voice models: Qwen3-TTS Voice Design (builds each character's voice from their description; English and nine other major languages) and svara-TTS (19 Indian languages including Malayalam and Hindi; one man's and one woman's voice per language; emotion as happy, sad, anger or fear). For each: whether it is downloaded, its size, and whether it is the preferred one. Works with no project open.",
+                     symbol: "cpu", readOnly: true),
+        EditToolSpec(id: "sound_voice_engine_set", category: category, title: "Choose what voices dialogue",
+                     summary: "Set the app-wide voice service for dialogue, and which model on this Mac speaks lines either model could. A line in an Indian script always goes to svara-TTS whatever is preferred. Voicing on this Mac is free and sends nothing to a server. Give at least one of service, preferred.",
+                     params: [
+                        EditParamSpec("service", .choice, "google and elevenlabs are online and paid; device is a downloaded model on this Mac.", options: ["google", "elevenlabs", "device"]),
+                        EditParamSpec("preferred", .choice, "The model on this Mac for lines either could speak.", options: ["qwen", "svara"])
+                     ], symbol: "switch.2"),
+        EditToolSpec(id: "sound_voice_model_download", category: category, title: "Download a voice model",
+                     summary: "Download a voice model to this Mac so dialogue can be voiced without a server: qwen (about 3.1 GB) or svara (about 3.6 GB with its decoder). Returns when the download is finished, which takes minutes; a model already here returns at once. Needs the download's size plus 2 GB free.",
+                     params: [EditParamSpec("model", .choice, "Which model.", required: true, options: ["qwen", "svara"])],
+                     symbol: "arrow.down.circle"),
+        EditToolSpec(id: "sound_voice_model_remove", category: category, title: "Remove a voice model",
+                     summary: "Delete a downloaded voice model's files from this Mac. It can be downloaded again. Takes already made with it are kept.",
+                     params: [EditParamSpec("model", .choice, "Which model.", required: true, options: ["qwen", "svara"])],
+                     symbol: "trash"),
+        EditToolSpec(id: "sound_line_voice_plan", category: category, title: "See how a line will be voiced",
+                     summary: "For one line, with the settings as they are: the service and model that will speak it, whether that is free, and for a model on this Mac exactly what it will be told: the voice description built from the character (gender, age, cast voice, tone, personality, pace, accent, style) and the line's emotion for Qwen3-TTS, or the language voice and emotion tag for svara-TTS. Says what is missing when the line cannot be voiced. Read this before voicing to check a character will sound right; change the character with sound_voice_set and the emotion with sound_line_direct.",
+                     params: [EditParamSpec("line", .string, "The line's id.", required: true)],
+                     symbol: "text.magnifyingglass", readOnly: true),
+
         EditToolSpec(id: "sound_report", category: category, title: "Write a sound list",
                      summary: "Write one of the lists a sound team is handed, as a CSV file in the project's exports folder: dialogue (every line with speaker, direction and take), voices (the cast and how each sounds), music (tracks and music cues), sound (ambience and effects). Returns the path and the number of rows.",
                      params: [
@@ -228,6 +250,76 @@ public enum SoundTools {
     ]
 
     public static let ids = Set(specs.map(\.id))
+
+    /// The voice engine and settings the voice-engine tools act on (tests
+    /// put their own in).
+    nonisolated(unsafe) public static var voiceEngine: LocalVoiceEngine = .shared
+    nonisolated(unsafe) public static var voiceDefaults: UserDefaults = .standard
+
+    /// The dialogue voice service in use, as its wire id.
+    static var voiceService: String {
+        let stored = voiceDefaults.string(forKey: AIFunction.speech.preferenceKey) ?? ""
+        return AIProviderCatalog.options(for: .speech).contains { $0.wireId == stored }
+            ? stored : AIProviderCatalog.defaultOption(for: .speech).wireId
+    }
+
+    static func voiceModel(named name: String, tool: String) throws -> LocalVoiceModel {
+        switch name.lowercased() {
+        case "qwen": return LocalVoiceCatalog.qwen
+        case "svara": return LocalVoiceCatalog.svara
+        default: throw EditError.invalid("\(tool): model is qwen or svara.")
+        }
+    }
+
+    static func shortName(_ model: LocalVoiceModel) -> String { model.kind == .svara ? "svara" : "qwen" }
+
+    static func state(_ availability: InsightAvailability) -> String {
+        switch availability {
+        case .ready: return "downloaded"
+        case .needsDownload: return "not downloaded"
+        case .downloading(let progress): return "downloading \(Int(progress * 100))%"
+        case .unavailable(let reason): return "cannot run: \(reason)"
+        }
+    }
+
+    /// The voice-engine state, as sound_voice_engine and its setters report it.
+    static func voiceEngineState() -> EditValue {
+        let service = voiceService
+        let preferred = LocalVoiceCatalog.selected(in: voiceDefaults)
+        let models = LocalVoiceCatalog.options.map { model -> EditValue in
+            ["model": .string(shortName(model)), "name": .string(model.displayName),
+             "state": .string(state(voiceEngine.availability(of: model))),
+             "downloaded": .bool(voiceEngine.isDownloaded(model)),
+             "sizeGB": .number((Double(model.approxBytes) / 1_000_000_000 * 10).rounded() / 10),
+             "preferred": .bool(model == preferred),
+             "speaks": .string(model.languages), "about": .string(model.detail)]
+        }
+        let ready = LocalVoiceCatalog.options.filter { voiceEngine.availability(of: $0) == .ready }
+        let note: String
+        if service == "device" {
+            note = ready.isEmpty ? "Dialogue is set to this Mac, but no voice model is downloaded: call sound_voice_model_download"
+                : "Dialogue is voiced on this Mac, free: " + ready.map(\.displayName).joined(separator: " and ")
+        } else {
+            note = "Dialogue is voiced online by \(service), paid per line"
+                + (ready.isEmpty ? "" : "; \(ready.map(\.displayName).joined(separator: " and ")) downloaded and ready on this Mac")
+        }
+        return ["service": .string(service),
+                "services": .array(AIProviderCatalog.options(for: .speech).map { .string($0.wireId) }),
+                "onThisMac": .bool(service == "device"), "models": .array(models), "note": .string(note)]
+    }
+
+    /// The request a line is voiced with on this Mac: the character's cast
+    /// voice (or the one the app would give them) and everything that
+    /// describes them, with the line's own emotion.
+    public static func localRequest(for line: SoundDesk.Line, in project: Project) -> SpeechGenerationRequest {
+        let person = SoundDesk.characterIndex(line.character, in: project).map { project.characters[$0] }
+        let voice = person.flatMap { VoiceCasting.isCast($0) ? $0.voice : VoiceCasting.assignments(for: project.characters)[$0.characterId] }
+            ?? (person?.gender.lowercased() == "female" ? "Kore" : "Charon")
+        return SpeechGenerationRequest(text: line.text, provider: .onDevice, voiceName: voice, characterName: line.character,
+                                       voiceTone: person?.voiceTone, voicePersonality: person?.voicePersonality,
+                                       voicePace: person?.voicePace, voiceAccent: person?.voiceAccent, voiceAge: person?.voiceAge)
+            .describing(person, delivery: line.delivery, tags: line.tags)
+    }
 }
 
 extension EditorToolHost {
@@ -276,8 +368,91 @@ extension EditorToolHost {
 
     /// Runs a sound tool. The caller has checked `SoundTools.ids`.
     func runSound(_ name: String, _ args: EditArguments) async throws -> EditValue {
+        // The voice engine belongs to the app, not to a project.
+        switch name {
+        case "sound_voice_engine":
+            return SoundTools.voiceEngineState()
+
+        case "sound_voice_engine_set":
+            guard args.has("service") || args.has("preferred") else {
+                throw EditError.invalid("sound_voice_engine_set: give service, preferred, or both.")
+            }
+            if let service = args.string("service") {
+                guard AIProviderCatalog.options(for: .speech).contains(where: { $0.wireId == service }) else {
+                    throw EditError.invalid("sound_voice_engine_set: service is google, elevenlabs or device.")
+                }
+                SoundTools.voiceDefaults.set(service, forKey: AIFunction.speech.preferenceKey)
+            }
+            if let preferred = args.string("preferred") {
+                let model = try SoundTools.voiceModel(named: preferred, tool: name)
+                SoundTools.voiceDefaults.set(model.id, forKey: LocalVoiceCatalog.preferenceKey)
+            }
+            return SoundTools.voiceEngineState()
+
+        case "sound_voice_model_download":
+            let model = try SoundTools.voiceModel(named: try args.requireString("model"), tool: name)
+            let was = SoundTools.voiceEngine.isDownloaded(model)
+            do {
+                try await SoundTools.voiceEngine.prepare(model)
+            } catch StoryboardEngineError.insufficientDisk(let needed, let free) {
+                let size = { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+                throw EditError.conflict("\(name): not enough disk space. \(model.displayName) needs \(size(needed)) free and this Mac has \(size(free)).")
+            } catch {
+                throw EditError.conflict("\(name): \(model.displayName) could not be downloaded: \((error as? LocalizedError)?.errorDescription ?? String(describing: error))")
+            }
+            return ["ok": true, "model": .string(SoundTools.shortName(model)),
+                    "state": .string(SoundTools.state(SoundTools.voiceEngine.availability(of: model))),
+                    "note": .string(was ? "\(model.displayName) was already downloaded" : "\(model.displayName) downloaded")]
+
+        case "sound_voice_model_remove":
+            let model = try SoundTools.voiceModel(named: try args.requireString("model"), tool: name)
+            guard SoundTools.voiceEngine.isDownloaded(model) else {
+                return ["ok": true, "model": .string(SoundTools.shortName(model)), "note": .string("\(model.displayName) was not downloaded")]
+            }
+            await SoundTools.voiceEngine.remove(model)
+            return ["ok": true, "model": .string(SoundTools.shortName(model)),
+                    "state": .string(SoundTools.state(SoundTools.voiceEngine.availability(of: model))),
+                    "note": .string("\(model.displayName) removed from this Mac")]
+
+        default: break
+        }
         let (bridge, project) = try soundBridge(name)
         switch name {
+        case "sound_line_voice_plan":
+            let id = try args.requireString("line")
+            guard let line = SoundDesk.lines(in: project).first(where: { $0.uuid == id }) else {
+                throw EditError.notFound("sound_line_voice_plan: no line has the id \(id). Call sound_lines_list for the current ids.")
+            }
+            let service = SoundTools.voiceService
+            let engine = SoundTools.voiceEngine
+            let downloaded = engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false }
+            let preferred = LocalVoiceCatalog.selected(in: SoundTools.voiceDefaults)
+            let source = LocalVoiceSource.of(text: line.text, service: service,
+                                             price: SoundDesk.voicingPrice(of: [line], onThisMac: false),
+                                             preferred: preferred, downloaded: downloaded)
+            let request = SoundTools.localRequest(for: line, in: project)
+            var answer: [String: EditValue] = [
+                "line": .string(line.uuid), "character": .string(line.character), "text": .string(line.text),
+                "service": .string(service), "model": .string(source.model), "where": .string(source.detail),
+                "free": .bool(service == "device"),
+                "emotion": .string(LocalVoicePrompt.emotion(for: request) ?? ""),
+                "note": .string("\(source.model), \(source.detail)")
+            ]
+            if service == "device", case .success(let model) = LocalVoiceCatalog.model(for: line.text, preferred: preferred, downloaded: downloaded) {
+                switch model.kind {
+                case .qwenVoiceDesign:
+                    answer["told"] = ["language": .string(LocalVoiceScript.qwenLanguage(of: line.text)),
+                                      "voiceAndDelivery": .string(LocalVoicePrompt.qwenInstruct(for: request))]
+                case .svara:
+                    answer["told"] = ["voice": .string(LocalVoicePrompt.svaraVoice(for: request)),
+                                      "emotionTag": .string(LocalVoicePrompt.svaraTag(for: LocalVoicePrompt.emotion(for: request)) ?? "none"),
+                                      "text": .string(LocalVoicePrompt.svaraText(for: request))]
+                }
+            }
+            if let problem = source.problem { answer["problem"] = .string(problem) }
+            return .object(answer)
+
+
         case "sound_overview":
             let overview = SoundDesk.overview(of: project)
             return [
@@ -406,7 +581,9 @@ extension EditorToolHost {
             var answer: [String: EditValue] = [
                 "ok": .bool(result.voiced > 0 || result.failed == 0),
                 "voiced": Self.number(result.voiced), "failed": Self.number(result.failed), "skipped": Self.number(result.skipped),
-                "directed": Self.number(directed), "estimatedCost": Self.money(SoundDesk.voicingCost(of: lines)),
+                "directed": Self.number(directed),
+                "estimatedCost": Self.money(SoundTools.voiceService == "device" ? 0 : SoundDesk.voicingCost(of: lines)),
+                "onThisMac": .bool(SoundTools.voiceService == "device"),
                 "remaining": Self.number(remaining),
                 "note": .string("\(result.voiced) line\(result.voiced == 1 ? "" : "s") voiced" + (result.failed > 0 ? ", \(result.failed) failed" : ""))
             ]

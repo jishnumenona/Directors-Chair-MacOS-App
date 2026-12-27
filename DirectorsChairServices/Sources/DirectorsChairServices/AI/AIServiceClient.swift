@@ -465,6 +465,18 @@ public struct SpeechGenerationRequest: Sendable {
     public var voicePace: String?
     public var voiceAccent: String?
     public var voiceAge: String?
+    // DC-0158: what a voice model on this Mac is told besides the fields
+    // above. A model that builds the voice from a description needs the
+    // speaker stated outright; the server's voices do not, so none of
+    // these is sent over the wire.
+    /// "male", "female", or nil when not known.
+    public var voiceGender: String?
+    /// The character's age in years, or nil.
+    public var characterAge: Int?
+    /// How the character always sounds ("calm and authoritative").
+    public var voiceStyle: String?
+    /// How THIS line is spoken, without the character's standing style.
+    public var lineEmotion: String?
 
     public init(
         text: String,
@@ -518,6 +530,22 @@ public struct SpeechGenerationRequest: Sendable {
     /// inside the one instruction and NOT as separate fields: the server
     /// drops the instruction — and with it the line's own direction —
     /// whenever a separate voice field is present (DC-0147).
+    /// The same request with the speaker and the line's own emotion
+    /// stated for a voice model on this Mac: the character's gender, age
+    /// and standing style, and how this line is spoken (its delivery, else
+    /// its tags that describe a sound).
+    public func describing(_ character: Character?, delivery: String?, tags: [String]) -> SpeechGenerationRequest {
+        var request = self
+        if let character {
+            let gender = character.gender.lowercased()
+            request.voiceGender = ["male", "female"].contains(gender) ? gender : nil
+            request.characterAge = character.age > 0 ? character.age : nil
+            request.voiceStyle = character.voiceStyle
+        }
+        request.lineEmotion = LocalVoicePrompt.lineEmotion(delivery: delivery, tags: tags)
+        return request
+    }
+
     public var wireFields: [String: String] {
         var body = ["text": text, "provider": provider.rawValue]
         if let voiceName { body["voice_name"] = voiceName }

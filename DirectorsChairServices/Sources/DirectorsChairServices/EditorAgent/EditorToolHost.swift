@@ -609,6 +609,7 @@ public enum EditorGuide {
     - HDR: timeline_set_settings dynamicRange hlg or pq makes the edit HDR (Rec. 2020, 10-bit). HDR sources keep their highlights; ordinary pictures, titles and colours sit at reference white. Frames you render for checking are shown in SDR.
     - Sound: audio_set_gain, audio_pan (left-right placement; keyframe "pan" to move a sound), audio_fade, audio_duck (music under voice), crossfade transitions on audio cuts. Measure with audio_measure_loudness.
     - The project's sound (not the edit): sound_overview first, then the sound_* tools cast voices, direct and voice dialogue lines, manage music tracks and sound notes, and write the sound team's lists. They change the project itself; new takes and music reach the edit with sources_rescan.
+    - Voices can run on this Mac, free: sound_voice_engine shows the service in use and the two downloadable models (Qwen3-TTS builds a voice from the character's description; svara-TTS speaks Indian languages), sound_voice_model_download fetches one, sound_voice_engine_set switches dialogue to it, and sound_line_voice_plan shows exactly what the model will be told for a line before it is voiced.
 
     Craft (what makes an edit feel professional)
     - Cut for emotion and story before continuity (Murch: emotion 51%, story 23%, rhythm 10%, eye-trace 7%, two-dimensional plane 5%, three-dimensional space 4%).

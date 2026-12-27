@@ -54,6 +54,18 @@ public enum SoundDesk {
         /// Project-relative path of the voice take, "" when there is none.
         public var take: String
 
+        public init(uuid: String, sceneUUID: String, sceneName: String, character: String, text: String,
+                    tags: [String], delivery: String, take: String) {
+            self.uuid = uuid
+            self.sceneUUID = sceneUUID
+            self.sceneName = sceneName
+            self.character = character
+            self.text = text
+            self.tags = tags
+            self.delivery = delivery
+            self.take = take
+        }
+
         public var hasTake: Bool { !take.isEmpty }
         public var hasDirection: Bool { !delivery.isEmpty }
         /// The emotion to show on the line wherever it is drawn: how it is

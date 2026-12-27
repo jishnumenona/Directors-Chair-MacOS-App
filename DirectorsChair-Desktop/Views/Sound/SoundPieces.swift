@@ -438,6 +438,67 @@ struct SoundEmotion: View {
     }
 }
 
+/// Which model will speak a line, with a menu to send dialogue to another
+/// voice service. The choice is the app-wide Dialogue Voices setting.
+struct SoundVoiceSource: View {
+    let line: SoundDesk.Line
+    let project: Project
+    @AppStorage(AIFunction.speech.preferenceKey) private var service = "google"
+    @AppStorage(LocalVoiceCatalog.preferenceKey) private var preferred = LocalVoiceCatalog.qwen.id
+
+    var body: some View {
+        // Read through the stored values so a change redraws this.
+        let _ = (service, preferred)
+        let source = SoundDesk.voiceSource(of: line)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                SoundLook.label(line.hasTake ? "A new take is voiced by" : "Voiced by")
+                Spacer()
+                Menu {
+                    Picker("Dialogue voices", selection: $service) {
+                        ForEach(AIProviderCatalog.options(for: .speech)) { Text($0.displayName).tag($0.wireId) }
+                    }
+                    .pickerStyle(.inline)
+                    if service == "device" {
+                        Picker("Preferred model on this Mac", selection: $preferred) {
+                            ForEach(LocalVoiceCatalog.options) { Text($0.displayName).tag($0.id) }
+                        }
+                        .pickerStyle(.inline)
+                    }
+                } label: {
+                    Text("Change").font(.system(size: 11, weight: .medium)).foregroundColor(SoundLook.soft)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .soundTip("Change: choose the voice service for all dialogue")
+                .accessibilityIdentifier("sound-voice-source-change")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: service == "device" ? "laptopcomputer" : "cloud")
+                    .font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(source.model).font(.system(size: 12, weight: .semibold))
+                    Text(source.detail).font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("sound-voice-source")
+            if let told = SoundDesk.told(for: line, in: project) {
+                Text("It is told: " + told)
+                    .font(.system(size: 11).italic()).foregroundColor(SoundLook.soft)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("sound-voice-told")
+            }
+            if let problem = source.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundColor(SoundLook.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 extension View {
     /// The name of a tool, shown the moment the pointer is over it (the
     /// system's own tooltip waits; the owner asked for none). A text with an

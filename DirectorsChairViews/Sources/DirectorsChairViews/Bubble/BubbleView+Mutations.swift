@@ -364,7 +364,7 @@ extension BubbleView {
                 voicePace: character?.voicePace,
                 voiceAccent: character?.voiceAccent,
                 voiceAge: character?.voiceAge
-            )
+            ).describing(character, delivery: dialogue.delivery, tags: dialogue.tags)
 
             let response = try await AIServiceClient.shared.generateSpeech(request)
 

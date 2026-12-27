@@ -261,17 +261,121 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 25)
-        XCTAssertEqual(SoundTools.ids.count, 25, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 30)
+        XCTAssertEqual(SoundTools.ids.count, 30, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")
             XCTAssertTrue(EditorToolHost.hostSpecs.contains { $0.id == spec.id })
         }
         let readOnly = Set(SoundTools.specs.filter(\.readOnly).map(\.id))
-        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info", "sound_line_words", "sound_takes_list"])
+        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info", "sound_line_words", "sound_takes_list", "sound_voice_engine", "sound_line_voice_plan"])
         XCTAssertTrue(EditorGuide.full.contains("sound_overview"))
     }
+
+    // MARK: - The voice engine tools (DC-0158)
+
+    private actor QuietQwen: QwenVoiceRunning {
+        func speak(text: String, language: String, instruct: String, seed: UInt64?, weightsDirectory: URL) async throws -> LocalVoiceAudio {
+            LocalVoiceAudio(samples: [0.1], sampleRate: 24_000)
+        }
+        func unload() async {}
+    }
+    private actor QuietSvara: SvaraVoiceRunning {
+        func speak(text: String, voice: String, seed: UInt64?, weightsDirectory: URL, codecDirectory: URL) async throws -> LocalVoiceAudio {
+            LocalVoiceAudio(samples: [0.1], sampleRate: 24_000)
+        }
+        func unload() async {}
+    }
+
+    /// Points the voice tools at an engine and settings of the test's own, and puts back what was there.
+    private func withVoiceEngine(downloaded: [LocalVoiceModel], _ body: (URL) async throws -> Void) async throws {
+        let root = folder.appendingPathComponent("voice-models")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for model in downloaded {
+            try Data().write(to: root.appendingPathComponent(".ready-" + model.id.replacingOccurrences(of: "/", with: "_")))
+        }
+        let defaults = UserDefaults(suiteName: "dc-voice-tools-\(UUID().uuidString)")!
+        let saved = (SoundTools.voiceEngine, SoundTools.voiceDefaults, LocalVoiceEngine.qwenRunner, LocalVoiceEngine.svaraRunner)
+        SoundTools.voiceEngine = LocalVoiceEngine(storageRoot: root, defaults: defaults)
+        SoundTools.voiceDefaults = defaults
+        LocalVoiceEngine.qwenRunner = QuietQwen()
+        LocalVoiceEngine.svaraRunner = QuietSvara()
+        defer {
+            (SoundTools.voiceEngine, SoundTools.voiceDefaults, LocalVoiceEngine.qwenRunner, LocalVoiceEngine.svaraRunner) = saved
+        }
+        try await body(root)
+    }
+
+    #if arch(arm64)
+    func testTheVoiceEngineIsReadAndSetWithNoProjectOpen() async throws {
+        try await withVoiceEngine(downloaded: [LocalVoiceCatalog.qwen]) { _ in
+            let host = host(nil)
+            let state = try await call(host, "sound_voice_engine")
+            XCTAssertEqual(state["service"]?.stringValue, "google", "the shipped default")
+            XCTAssertEqual(state["onThisMac"]?.boolValue, false)
+            let models = try XCTUnwrap(state["models"]?.arrayValue)
+            XCTAssertEqual(models.map { $0["model"]?.stringValue }, ["qwen", "svara"])
+            XCTAssertEqual(models.map { $0["state"]?.stringValue }, ["downloaded", "not downloaded"])
+            XCTAssertEqual(models.map { $0["preferred"]?.boolValue }, [true, false])
+
+            let set = try await call(host, "sound_voice_engine_set", ["service": "device", "preferred": "svara"])
+            XCTAssertEqual(set["service"]?.stringValue, "device")
+            XCTAssertEqual(set["onThisMac"]?.boolValue, true)
+            XCTAssertEqual(set["models"]?.arrayValue?.map { $0["preferred"]?.boolValue }, [false, true])
+            XCTAssertEqual(SoundTools.voiceDefaults.string(forKey: "pref.ai.speechProvider"), "device",
+                           "the same setting the app's settings write")
+
+            let nothing = await host.call("sound_voice_engine_set", arguments: .object([:]), actor: "test")
+            XCTAssertTrue(nothing.isError)
+            let wrong = await host.call("sound_voice_engine_set", arguments: ["service": "siri"], actor: "test")
+            XCTAssertTrue(wrong.isError)
+        }
+    }
+
+    func testAVoiceModelIsRemovedAndADownloadedOneIsNotFetchedAgain() async throws {
+        try await withVoiceEngine(downloaded: [LocalVoiceCatalog.qwen]) { root in
+            let host = host(nil)
+            let again = try await call(host, "sound_voice_model_download", ["model": "qwen"])
+            XCTAssertEqual(again["note"]?.stringValue, "Qwen3-TTS Voice Design was already downloaded")
+            let removed = try await call(host, "sound_voice_model_remove", ["model": "qwen"])
+            XCTAssertEqual(removed["state"]?.stringValue, "not downloaded")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".ready-mlx-community_Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit").path))
+            let absent = try await call(host, "sound_voice_model_remove", ["model": "svara"])
+            XCTAssertEqual(absent["note"]?.stringValue, "svara-TTS was not downloaded")
+            let unknown = await host.call("sound_voice_model_remove", arguments: ["model": "kokoro"], actor: "test")
+            XCTAssertTrue(unknown.isError)
+        }
+    }
+
+    func testALinesVoicePlanSaysWhatTheModelWillBeTold() async throws {
+        try await withVoiceEngine(downloaded: [LocalVoiceCatalog.qwen]) { _ in
+            var project = fixture()
+            try SoundDesk.setDirection("flat, tired", line: "d2", in: &project)
+            let bridge = FakeBridge(project: project, folder: folder)
+            let host = host(bridge)
+
+            let online = try await call(host, "sound_line_voice_plan", ["line": "d2"])
+            XCTAssertEqual(online["service"]?.stringValue, "google")
+            XCTAssertEqual(online["model"]?.stringValue, "Gemini 2.5 Flash TTS")
+            XCTAssertEqual(online["free"]?.boolValue, false)
+            XCTAssertNil(online["told"])
+
+            _ = try await call(host, "sound_voice_engine_set", ["service": "device"])
+            let local = try await call(host, "sound_line_voice_plan", ["line": "d2"])
+            XCTAssertEqual(local["model"]?.stringValue, "Qwen3-TTS Voice Design")
+            XCTAssertEqual(local["free"]?.boolValue, true)
+            XCTAssertEqual(local["emotion"]?.stringValue, "flat, tired")
+            let told = try XCTUnwrap(local["told"]?["voiceAndDelivery"]?.stringValue)
+            XCTAssertTrue(told.hasPrefix("A 61-year-old man"), told)
+            XCTAssertTrue(told.contains("gravelly voice"), "the voice the app would cast him with: \(told)")
+            XCTAssertTrue(told.hasSuffix("This line is spoken: flat, tired."), told)
+
+            let missing = await host.call("sound_line_voice_plan", arguments: ["line": "nope"], actor: "test")
+            XCTAssertTrue(missing.isError)
+        }
+    }
+    #endif
 
     func testToolsRefuseWithoutAProject() async {
         let outcome = await host(nil).call("sound_overview", arguments: nil, actor: "test")

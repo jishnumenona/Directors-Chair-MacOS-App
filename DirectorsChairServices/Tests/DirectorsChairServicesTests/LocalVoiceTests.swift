@@ -3,6 +3,7 @@
 // the route that keeps such a line off the server.
 
 import XCTest
+import DirectorsChairCore
 @testable import DirectorsChairServices
 
 final class LocalVoiceTests: XCTestCase {
@@ -112,6 +113,34 @@ final class LocalVoiceTests: XCTestCase {
                        "A man, informative voice.")
         XCTAssertEqual(LocalVoicePrompt.qwenInstruct(for: SpeechGenerationRequest(text: "x")), "A speaker.")
         XCTAssertEqual(LocalVoicePrompt.gender(ofVoice: "Gacrux"), nil, "a voice sources disagree on is not called either")
+    }
+
+    func testEverythingKnownAboutACharacterReachesTheModel() {
+        var mara = Character(name: "Mara")
+        mara.gender = "female"
+        mara.age = 34
+        mara.voiceStyle = "calm and low, never raises it"
+        let request = SpeechGenerationRequest(text: "Run. Now.", provider: .onDevice, voiceName: "Charon",
+                                              emotion: "Say calm and low, never raises it, furious", characterName: "Mara",
+                                              voiceTone: "Warm", voicePersonality: "Sarcastic", voicePace: "Fast",
+                                              voiceAccent: "Kerala", voiceAge: "Young")
+            .describing(mara, delivery: " furious, spitting the words ", tags: ["O.S."])
+        XCTAssertEqual(LocalVoicePrompt.qwenInstruct(for: request),
+                       "A 34-year-old woman who sounds young, informative voice, warm tone, sarcastic, fast pace, Kerala accent, "
+                       + "calm and low, never raises it. This line is spoken: furious, spitting the words.",
+                       "the character's own gender leads over the cast voice's, and the standing style is not repeated as the emotion")
+        XCTAssertEqual(LocalVoicePrompt.svaraTag(for: LocalVoicePrompt.emotion(for: request)), "<anger>",
+                       "the tag is read from the line's emotion, not from 'calm' in the standing style")
+        XCTAssertEqual(LocalVoicePrompt.svaraVoice(for: request), "English (Indian) (Female)")
+
+        XCTAssertEqual(LocalVoicePrompt.lineEmotion(delivery: nil, tags: ["O.S.", "urgent", "(beat)"]), "urgent",
+                       "marks that are not a sound are left out")
+        XCTAssertNil(LocalVoicePrompt.lineEmotion(delivery: "  ", tags: ["V.O."]))
+        var nobody = Character(name: "Crowd")
+        nobody.gender = "neutral"
+        nobody.age = 0
+        let plain = SpeechGenerationRequest(text: "x", voiceName: "Kore").describing(nobody, delivery: nil, tags: [])
+        XCTAssertEqual(LocalVoicePrompt.qwenInstruct(for: plain), "A woman, firm voice.", "with no gender given, the cast voice says")
     }
 
     func testACharacterAlwaysStartsFromTheSameSeed() {
@@ -287,6 +316,24 @@ final class LocalVoiceTests: XCTestCase {
         XCTAssertEqual(AIServicePreset.thisMac.choices(readiness: .init(localText: false, storyboard: false, comfyUI: false, localVoice: true))[.speech],
                        "device")
         XCTAssertNil(AIServicePreset.thisMac.choices(readiness: .init(localText: false, storyboard: false, comfyUI: false))[.speech])
+    }
+
+    func testALineSaysWhichModelWillSpeakIt() {
+        let qwen = LocalVoiceCatalog.qwen, svara = LocalVoiceCatalog.svara
+        func source(_ text: String, _ service: String, _ downloaded: Set<String>) -> LocalVoiceSource {
+            LocalVoiceSource.of(text: text, service: service, price: "about $0.02", preferred: qwen, downloaded: downloaded)
+        }
+        XCTAssertEqual(source("Run.", "google", []),
+                       LocalVoiceSource(model: "Gemini 2.5 Flash TTS", detail: "Google, online · about $0.02", problem: nil))
+        XCTAssertEqual(source("Run.", "elevenlabs", []).model, "ElevenLabs")
+        XCTAssertEqual(source("Run.", "device", [qwen.id, svara.id]),
+                       LocalVoiceSource(model: "Qwen3-TTS Voice Design", detail: "on this Mac · free", problem: nil))
+        XCTAssertEqual(source("നീ ഇവിടെ.", "device", [qwen.id, svara.id]).model, "svara-TTS")
+        let missing = source("നീ ഇവിടെ.", "device", [qwen.id])
+        XCTAssertEqual(missing.model, "svara-TTS")
+        XCTAssertEqual(missing.detail, "on this Mac · not downloaded")
+        XCTAssertTrue(missing.problem?.contains("Malayalam") == true)
+        XCTAssertEqual(source("Run.", "device", []).model, "No voice model")
     }
 
     func testThePriceOfVoicingIsFreeOnThisMac() {

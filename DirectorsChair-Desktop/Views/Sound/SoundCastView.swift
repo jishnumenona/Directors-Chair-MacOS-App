@@ -163,6 +163,24 @@ struct SoundCastView: View {
                 }
             }
 
+            if SoundDesk.voicedOnThisMac {
+                VStack(alignment: .leading, spacing: 8) {
+                    SoundLook.label("On this Mac")
+                    Text(SoundDesk.voiceDescription(of: person, in: project))
+                        .font(.system(size: 12).italic())
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(SoundLook.tint(person.color).opacity(0.12)))
+                        .accessibilityIdentifier("sound-cast-description")
+                    Text("Dialogue is voiced on this Mac. Qwen3-TTS builds \(person.name)'s voice from this description, made from the choices below and their age and gender; a line in an Indian script is spoken by svara-TTS in a man's or a woman's voice. The named voice adds only its character word.")
+                        .font(.system(size: 11)).foregroundColor(SoundLook.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             SoundLook.label("Voice")
             VStack(spacing: 2) {
                 ForEach(voices, id: \.self) { voice in

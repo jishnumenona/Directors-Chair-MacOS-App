@@ -536,7 +536,7 @@ public struct VoiceTab: View {
                 voicePace: character.voicePace,
                 voiceAccent: character.voiceAccent,
                 voiceAge: character.voiceAge
-            )
+            ).describing(character, delivery: nil, tags: [])
 
             let response = try await AIServiceClient.shared.generateSpeech(request)
 

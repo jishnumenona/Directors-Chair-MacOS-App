@@ -56,8 +56,7 @@ struct SoundInspector: View {
                 SoundPortrait(character: person, folder: folder).frame(width: 52, height: 52).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(line.character).font(.system(size: 16, weight: .bold))
-                    Text(person.map { VoiceCasting.isCast($0) ? "Voice: \(VoiceCasting.label(VoiceCasting.catalogName($0.voice ?? "")))" : "No voice yet" }
-                         ?? "Not in the cast")
+                    Text(person.map(SoundDesk.voiceCaption) ?? "Not in the cast")
                         .font(.system(size: 11)).foregroundColor(SoundLook.soft)
                 }
                 Spacer()
@@ -112,6 +111,7 @@ struct SoundInspector: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("More")
             }
+            SoundVoiceSource(line: line, project: project)
             Button {
                 desk.showInBubble?(line)
             } label: {
