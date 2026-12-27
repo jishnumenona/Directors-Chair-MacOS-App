@@ -251,6 +251,34 @@ final class SoundEditorModel: ObservableObject {
         meter = 0
     }
 
+    /// Moves the playhead; a sound that is playing carries on from there.
+    func seek(to frame: Int) {
+        let wasPlaying = isPlaying
+        stop()
+        playhead = min(sound.frames, max(0, frame))
+        if wasPlaying, playhead < sound.frames { play(playhead..<sound.frames) }
+    }
+
+    /// Steps the playhead by a time. Extending grows or shrinks the
+    /// selection from its far edge, as Shift-arrow does in a text.
+    func nudge(_ seconds: Double, extending: Bool) {
+        let from = playhead
+        let to = min(sound.frames, max(0, from + Int(seconds * sound.sampleRate)))
+        if extending {
+            let anchor = selection.map { from == $0.lowerBound ? $0.upperBound : $0.lowerBound } ?? from
+            stop()
+            playhead = to
+            selection = min(anchor, to)..<max(anchor, to)
+        } else {
+            selection = nil
+            seek(to: to)
+        }
+        if !view.contains(playhead) { scroll(by: playhead - view.lowerBound - view.count / 2) }
+    }
+
+    func selectToStart() { stop(); selection = 0..<max(1, playhead); playhead = 0 }
+    func selectToEnd() { stop(); selection = playhead..<sound.frames }
+
     func goToStart() { stop(); playhead = 0; scroll(by: -sound.frames) }
     func goToEnd() { stop(); playhead = sound.frames; scroll(by: sound.frames) }
 

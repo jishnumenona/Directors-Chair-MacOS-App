@@ -322,6 +322,26 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertEqual(SoundEditorModel.clock(62.5), "1:02.500")
     }
 
+    func testTheKeyboardMovesThePlayheadAndGrowsTheSelection() throws {
+        let editor = try SoundEditorModel(target: target(), folder: folder)   // 8 kHz, one second
+        editor.nudge(0.1, extending: false)
+        XCTAssertEqual(editor.playhead, 800)
+        editor.nudge(0.1, extending: true)
+        editor.nudge(0.1, extending: true)
+        XCTAssertEqual(editor.selection, 800..<2_400, "Shift-arrow grows the selection from where it began")
+        editor.nudge(-0.1, extending: true)
+        XCTAssertEqual(editor.selection, 800..<1_600, "and shrinks it again")
+        editor.nudge(-5, extending: false)
+        XCTAssertEqual(editor.playhead, 0, "never past the start")
+        XCTAssertNil(editor.selection, "a plain arrow lets the selection go")
+        editor.seek(to: 4_000)
+        editor.selectToEnd()
+        XCTAssertEqual(editor.selection, 4_000..<8_000)
+        editor.seek(to: 2_000)
+        editor.selectToStart()
+        XCTAssertEqual(editor.selection, 0..<2_000)
+    }
+
     // MARK: - The views, laid out
 
     func testEveryViewLaysOut() throws {

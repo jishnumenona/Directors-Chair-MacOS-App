@@ -40,7 +40,10 @@ struct SoundEditorView: View {
     @State private var fadeOutReach: Int?
     @State private var dragAnchor: Int?
     @State private var lastDrag: CGFloat = 0
-    @State private var pinchBase: Int?
+    @State private var showKeys = false
+    /// Where the waveform is in the window, for trackpad scrolling and pinching over it.
+    @State private var waveFrame: CGRect = .zero
+    @State private var eventMonitor: Any?
 
     private var tint: Color { SoundLook.tint(editor.target.tint) }
     private var sound: SoundBuffer { editor.sound }
@@ -73,7 +76,12 @@ struct SoundEditorView: View {
         .preferredColorScheme(.dark)
         .background(shortcuts)
         .accessibilityIdentifier("sound-editor")
-        .onDisappear { editor.stop() }
+        .onAppear { watchTrackpad() }
+        .onDisappear {
+            editor.stop()
+            if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+            eventMonitor = nil
+        }
         .alert("Save the changes to this sound?", isPresented: $confirmClose) {
             Button("Save") { if save() { desk.closeEditor() } }
             Button("Discard", role: .destructive) { desk.closeEditor() }
@@ -94,8 +102,7 @@ struct SoundEditorView: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(SoundLook.soft)
-            .keyboardShortcut(.escape, modifiers: [])
-            .help("Back to the Sound section")
+            .help("Back to the Sound section (Esc, when nothing is selected)")
             .accessibilityIdentifier("sound-editor-back")
             Text(editor.target.title).font(.system(size: 14, weight: .bold)).lineLimit(1)
             Text(editor.target.subtitle).font(.system(size: 11)).foregroundColor(SoundLook.dim).lineLimit(1)
@@ -111,7 +118,7 @@ struct SoundEditorView: View {
             Button("Save") { save() }
                 .buttonStyle(SoundButtonStyle(kind: .solid))
                 .disabled(!editor.editing.isChanged)
-                .keyboardShortcut("s", modifiers: .command)
+                .help("Save (⌘S)")
                 .accessibilityIdentifier("sound-editor-save")
         }
         .padding(.horizontal, 16)
@@ -163,10 +170,10 @@ struct SoundEditorView: View {
                 stripButton("doc.on.clipboard", "Paste at the playhead, or over the selection (⌘V)", enabled: editor.clipboard != nil) { editor.paste() }
                 stripButton("trash", "Delete the selection (Delete)", enabled: editor.selection != nil) { editor.deleteSelection() }
                 Color.clear.frame(width: 8)
-                stripButton("crop", "Keep only the selection", enabled: editor.selection != nil) {
+                stripButton("crop", "Keep only the selection (⌘T)", enabled: editor.selection != nil) {
                     if let chosen = editor.selection { editor.apply(.keep(chosen)); editor.selection = nil; editor.showAll() }
                 }
-                stripButton("speaker.slash", "Silence the selection", enabled: editor.selection != nil) {
+                stripButton("speaker.slash", "Silence the selection (⌘L)", enabled: editor.selection != nil) {
                     if let chosen = editor.selection { editor.apply(.silence(chosen)) }
                 }
             }
@@ -201,10 +208,13 @@ struct SoundEditorView: View {
             if editor.isWorking { ProgressView().controlSize(.small).padding(.leading, 12) }
             Spacer()
             group("View", last: true) {
-                stripButton("minus.magnifyingglass", "Zoom out") { editor.zoom(by: 0.5) }
-                stripButton("plus.magnifyingglass", "Zoom in") { editor.zoom(by: 2) }
-                stripButton("arrow.left.and.right.square", "Fit the selection", enabled: editor.selection != nil) { editor.fitSelection() }
-                stripButton("arrow.up.left.and.arrow.down.right", "Show the whole sound") { editor.showAll() }
+                stripButton("minus.magnifyingglass", "Zoom out (⌘−)") { editor.zoom(by: 0.5) }
+                stripButton("plus.magnifyingglass", "Zoom in (⌘+)") { editor.zoom(by: 2) }
+                stripButton("arrow.left.and.right.square", "Fit the selection (⌘E)", enabled: editor.selection != nil) { editor.fitSelection() }
+                stripButton("arrow.up.left.and.arrow.down.right", "Show the whole sound (⌘0)") { editor.showAll() }
+                Color.clear.frame(width: 8)
+                stripButton("keyboard", "Every shortcut (⌘/)") { showKeys.toggle() }
+                    .popover(isPresented: $showKeys, arrowEdge: .bottom) { keysPanel }
             }
         }
         .padding(.horizontal, 12)
@@ -366,6 +376,17 @@ struct SoundEditorView: View {
             }
         }
         .frame(height: 18)
+        .contentShape(Rectangle())
+        .overlay {
+            GeometryReader { space in
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                        let along = Double(max(0, min(space.size.width, drag.location.x))) / Double(max(1, space.size.width))
+                        editor.seek(to: editor.view.lowerBound + Int(along * Double(editor.view.count)))
+                    })
+            }
+        }
+        .help("Click or drag to move the playhead. A sound that is playing carries on from there.")
         .accessibilityHidden(true)
     }
 
@@ -435,14 +456,8 @@ struct SoundEditorView: View {
             }
             .contentShape(Rectangle())
             .gesture(pointer(frame: frame, perPoint: perPoint))
-            .gesture(MagnifyGesture()
-                .onChanged { pinch in
-                    let base = pinchBase ?? editor.view.count
-                    pinchBase = base
-                    let wanted = Double(base) / max(0.05, Double(pinch.magnification))
-                    editor.zoom(by: Double(editor.view.count) / max(64, wanted))
-                }
-                .onEnded { _ in pinchBase = nil })
+            .onAppear { waveFrame = space.frame(in: .global) }
+            .onChange(of: space.frame(in: .global)) { _, frame in waveFrame = frame }
             .overlay(alignment: .topLeading) { fadeHandles(size: size, x: x, frame: frame) }
             .overlay(alignment: .bottomLeading) { selectionBar(size: size, x: x) }
             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -601,8 +616,8 @@ struct SoundEditorView: View {
         HStack(spacing: 22) {
             Text(editor.tool == .select ? "Drag to select · click to place the playhead"
                  : editor.tool == .move ? "Drag to move along the sound" : "Click to zoom in · Option-click to zoom out")
-            Text("Pinch to zoom · drag the strip above to move")
-            Text("Space plays · ⌘X ⌘C ⌘V · Delete removes · ⌘Z undoes")
+            Text("Two fingers to move · pinch or ⌘-scroll to zoom · click the ruler to seek")
+            Text("Space plays · every action has a key: ⌘/ lists them")
             Spacer()
         }
         .font(.system(size: 11))
@@ -623,7 +638,6 @@ struct SoundEditorView: View {
                         .frame(width: 44, height: 44).background(Circle().fill(SoundLook.text))
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.space, modifiers: [])
                 .padding(.horizontal, 4)
                 .help("Play the selection, or from the playhead (Space)")
                 .accessibilityLabel(editor.isPlaying ? "Pause" : "Play")
@@ -697,24 +711,159 @@ struct SoundEditorView: View {
         }
     }
 
-    // MARK: - Keys
+    // MARK: - Keys and the trackpad
+
+    /// One thing the editor can do from the keyboard.
+    private struct Command: Identifiable {
+        let group: String
+        let title: String
+        let shown: String
+        let key: KeyEquivalent
+        var modifiers: EventModifiers = []
+        let run: () -> Void
+        var id: String { group + title }
+    }
+
+    /// Every action, with its key. The hidden buttons that answer the keys
+    /// and the list shown by ⌘/ are both made from this, so they cannot differ.
+    private var commands: [Command] {
+        let step = 0.1
+        return [
+            Command(group: "Play", title: "Play or pause", shown: "Space", key: .space) { editor.togglePlay() },
+            Command(group: "Play", title: "Loop on or off", shown: "L", key: "l") { editor.loops.toggle() },
+            Command(group: "Play", title: "Go to the start", shown: "Home", key: .home) { editor.goToStart() },
+            Command(group: "Play", title: "Go to the end", shown: "End", key: .end) { editor.goToEnd() },
+            Command(group: "Play", title: "Step back a tenth of a second", shown: "←", key: .leftArrow) { editor.nudge(-step, extending: false) },
+            Command(group: "Play", title: "Step forward a tenth of a second", shown: "→", key: .rightArrow) { editor.nudge(step, extending: false) },
+            Command(group: "Play", title: "Step back a second", shown: "⌥←", key: .leftArrow, modifiers: .option) { editor.nudge(-1, extending: false) },
+            Command(group: "Play", title: "Step forward a second", shown: "⌥→", key: .rightArrow, modifiers: .option) { editor.nudge(1, extending: false) },
+
+            Command(group: "Select", title: "Select everything", shown: "⌘A", key: "a", modifiers: .command) { editor.selectAll() },
+            Command(group: "Select", title: "Grow or shrink the selection to the left", shown: "⇧←", key: .leftArrow, modifiers: .shift) { editor.nudge(-step, extending: true) },
+            Command(group: "Select", title: "Grow or shrink the selection to the right", shown: "⇧→", key: .rightArrow, modifiers: .shift) { editor.nudge(step, extending: true) },
+            Command(group: "Select", title: "Select from the start to the playhead", shown: "⇧Home", key: .home, modifiers: .shift) { editor.selectToStart() },
+            Command(group: "Select", title: "Select from the playhead to the end", shown: "⇧End", key: .end, modifiers: .shift) { editor.selectToEnd() },
+            Command(group: "Select", title: "Select nothing, then go back to Sound", shown: "Esc", key: .escape) {
+                if editor.selection != nil { editor.selection = nil } else if editor.editing.isChanged { confirmClose = true } else { desk.closeEditor() }
+            },
+
+            Command(group: "Edit", title: "Undo", shown: "⌘Z", key: "z", modifiers: .command) { editor.undo() },
+            Command(group: "Edit", title: "Redo", shown: "⇧⌘Z", key: "z", modifiers: [.command, .shift]) { editor.redo() },
+            Command(group: "Edit", title: "Cut", shown: "⌘X", key: "x", modifiers: .command) { editor.cut() },
+            Command(group: "Edit", title: "Copy", shown: "⌘C", key: "c", modifiers: .command) { editor.copy() },
+            Command(group: "Edit", title: "Paste", shown: "⌘V", key: "v", modifiers: .command) { editor.paste() },
+            Command(group: "Edit", title: "Delete the selection", shown: "Delete", key: .delete) { editor.deleteSelection() },
+            Command(group: "Edit", title: "Keep only the selection", shown: "⌘T", key: "t", modifiers: .command) {
+                if let chosen = editor.selection { editor.apply(.keep(chosen)); editor.selection = nil; editor.showAll() }
+            },
+            Command(group: "Edit", title: "Silence the selection", shown: "⌘L", key: "l", modifiers: .command) {
+                if let chosen = editor.selection { editor.apply(.silence(chosen)) }
+            },
+            Command(group: "Edit", title: "What you have done", shown: "⌥⌘Z", key: "z", modifiers: [.command, .option]) { showHistory.toggle() },
+
+            Command(group: "Process", title: "Louder or quieter…", shown: "⌘G", key: "g", modifiers: .command) { showGain = true },
+            Command(group: "Process", title: "Louder by 1 dB", shown: "⌘↑", key: .upArrow, modifiers: .command) { editor.apply(.gain(decibels: 1, editor.selection)) },
+            Command(group: "Process", title: "Quieter by 1 dB", shown: "⌘↓", key: .downArrow, modifiers: .command) { editor.apply(.gain(decibels: -1, editor.selection)) },
+            Command(group: "Process", title: "Even out the level", shown: "⇧⌘N", key: "n", modifiers: [.command, .shift]) { editor.apply(.normalize(peak: -1, editor.selection)) },
+            Command(group: "Process", title: "Fade in", shown: "⌘[", key: "[", modifiers: .command) { if let range = fadeRange(start: true) { editor.apply(.fadeIn(range)) } },
+            Command(group: "Process", title: "Fade out", shown: "⌘]", key: "]", modifiers: .command) { if let range = fadeRange(start: false) { editor.apply(.fadeOut(range)) } },
+            Command(group: "Process", title: "Speed and pitch…", shown: "⌘R", key: "r", modifiers: .command) { showRetime = true },
+            Command(group: "Process", title: "Reverse", shown: "⇧⌘R", key: "r", modifiers: [.command, .shift]) { editor.apply(.reverse(editor.selection)) },
+            Command(group: "Process", title: "Add a half-second pause at the playhead", shown: "⌘I", key: "i", modifiers: .command) { editor.apply(.insertSilence(at: editor.playhead, seconds: 0.5)) },
+            Command(group: "Process", title: "Trim the silent ends", shown: "⇧⌘T", key: "t", modifiers: [.command, .shift]) { editor.apply(.trimSilentEnds); editor.showAll() },
+
+            Command(group: "View", title: "Zoom in", shown: "⌘+", key: "=", modifiers: .command) { editor.zoom(by: 2, around: editor.playhead) },
+            Command(group: "View", title: "Zoom out", shown: "⌘−", key: "-", modifiers: .command) { editor.zoom(by: 0.5, around: editor.playhead) },
+            Command(group: "View", title: "Fit the selection", shown: "⌘E", key: "e", modifiers: .command) { editor.fitSelection() },
+            Command(group: "View", title: "Show the whole sound", shown: "⌘0", key: "0", modifiers: .command) { editor.showAll() },
+            Command(group: "View", title: "Move the view left", shown: "⌘←", key: .leftArrow, modifiers: .command) { editor.scroll(by: -editor.view.count / 2) },
+            Command(group: "View", title: "Move the view right", shown: "⌘→", key: .rightArrow, modifiers: .command) { editor.scroll(by: editor.view.count / 2) },
+            Command(group: "View", title: "Every shortcut", shown: "⌘/", key: "/", modifiers: .command) { showKeys.toggle() },
+
+            Command(group: "Tool", title: "Select", shown: "S", key: "s") { editor.tool = .select },
+            Command(group: "Tool", title: "Move the view", shown: "H", key: "h") { editor.tool = .move },
+            Command(group: "Tool", title: "Zoom", shown: "Z", key: "z") { editor.tool = .zoom },
+
+            Command(group: "File", title: "Save", shown: "⌘S", key: "s", modifiers: .command) { if editor.editing.isChanged { save() } },
+            Command(group: "File", title: "Export a copy…", shown: "⌥⌘E", key: "e", modifiers: [.command, .option]) { editor.export() },
+        ]
+    }
 
     /// The keys an editor answers to, as buttons no one sees.
     private var shortcuts: some View {
         ZStack {
-            Button("") { editor.undo() }.keyboardShortcut("z", modifiers: .command)
-            Button("") { editor.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
-            Button("") { editor.cut() }.keyboardShortcut("x", modifiers: .command)
-            Button("") { editor.copy() }.keyboardShortcut("c", modifiers: .command)
-            Button("") { editor.paste() }.keyboardShortcut("v", modifiers: .command)
-            Button("") { editor.selectAll() }.keyboardShortcut("a", modifiers: .command)
-            Button("") { editor.deleteSelection() }.keyboardShortcut(.delete, modifiers: [])
-            ForEach(SoundEditorTool.allCases) { tool in
-                Button("") { editor.tool = tool }.keyboardShortcut(tool.key, modifiers: [])
+            ForEach(commands) { command in
+                Button("") { command.run() }.keyboardShortcut(command.key, modifiers: command.modifiers)
             }
         }
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
+    }
+
+    private var keysPanel: some View {
+        let groups = ["Play", "Select", "Edit", "Process", "View", "Tool", "File"]
+        return HStack(alignment: .top, spacing: 28) {
+            ForEach([Array(groups.prefix(3)), Array(groups.suffix(4))], id: \.self) { column in
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(column, id: \.self) { group in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(group.uppercased()).font(.system(size: 9, weight: .semibold)).tracking(1.3).foregroundColor(.secondary)
+                            ForEach(commands.filter { $0.group == group }) { command in
+                                HStack(spacing: 12) {
+                                    Text(command.title).font(.system(size: 12))
+                                    Spacer(minLength: 12)
+                                    Text(command.shown).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.18)))
+                                }
+                            }
+                        }
+                    }
+                    if column.first == "Play" {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("TRACKPAD AND MOUSE").font(.system(size: 9, weight: .semibold)).tracking(1.3).foregroundColor(.secondary)
+                            ForEach(["Two fingers sideways (or the wheel): move along the sound",
+                                     "Pinch, or ⌘ with scroll: zoom around the pointer",
+                                     "Click the ruler: seek; drag it: scrub the playhead",
+                                     "Drag on the sound: select; click: place the playhead",
+                                     "Drag a corner handle: fade in or out"], id: \.self) {
+                                Text($0).font(.system(size: 12))
+                            }
+                        }
+                    }
+                }
+                .frame(width: 330, alignment: .leading)
+            }
+        }
+        .padding(20)
+    }
+
+    /// Scrolling and pinching over the sound, the way a trackpad moves and
+    /// zooms a waveform in any audio editor. SwiftUI hands a view no scroll
+    /// events, so they are read from the window while the editor is open.
+    private func watchTrackpad() {
+        guard eventMonitor == nil else { return }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
+            guard let content = event.window?.contentView, waveFrame.width > 1 else { return event }
+            let point = CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
+            // The ruler and the whole-sound strip above the waveform answer too.
+            guard waveFrame.insetBy(dx: 0, dy: -70).contains(point) else { return event }
+            let perPoint = Double(max(1, editor.view.count)) / Double(waveFrame.width)
+            let under = editor.view.lowerBound + Int(Double(max(0, min(waveFrame.width, point.x - waveFrame.minX))) * perPoint)
+            if event.type == .magnify {
+                editor.zoom(by: max(0.2, 1 + Double(event.magnification)), around: under)
+                return nil
+            }
+            // A mouse wheel turns in lines, a trackpad in points.
+            let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+            if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.option) {
+                editor.zoom(by: pow(1.01, Double(event.scrollingDeltaY * scale)), around: under)
+            } else {
+                let delta = abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+                editor.scroll(by: -Int(Double(delta * scale) * perPoint))
+            }
+            return nil
+        }
     }
 }
