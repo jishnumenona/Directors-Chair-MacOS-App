@@ -4,6 +4,7 @@
 import XCTest
 @testable import DirectorsChairViews
 @testable import DirectorsChairCore
+import DirectorsChairServices
 
 @MainActor
 final class TimelineViewModelTests: XCTestCase {
@@ -45,6 +46,34 @@ final class TimelineViewModelTests: XCTestCase {
             characters: [Character(name: "Alice"), Character(name: "Bob")],
             sequences: [sequence]
         )
+    }
+
+    // MARK: - A take made again (DC-0171)
+
+    func testTheTimelineIsDrawnAgainWhenATakeIsMadeAgain() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dc-timeline-takes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("assets/audio/dialogue"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func take(seconds: Double) throws {
+            try LocalVoiceSound.wav(samples: [Float](repeating: 0.1, count: Int(seconds * 24_000)), sampleRate: 24_000)
+                .write(to: folder.appendingPathComponent("assets/audio/dialogue/line.wav"))
+        }
+        var line = Dialogue(character: "Alice", text: "Hello there!", chronologyNumber: 1)
+        line.audioFilePath = "assets/audio/dialogue/line.wav"
+        let scene = Scene(name: "One", dialogues: [line])
+        let project = Project(name: "Takes", characters: [Character(name: "Alice")], sequences: [Sequence(name: "A", scenes: [scene])])
+        try take(seconds: 2)
+        viewModel.projectFilePath = folder.appendingPathComponent("project.json")
+        viewModel.setProject(project)
+        viewModel.showScene(scene)
+        let first = try XCTUnwrap(viewModel.segments.first).duration
+
+        XCTAssertFalse(viewModel.redrawIfTakesChanged(), "the first look only remembers what is there")
+        XCTAssertFalse(viewModel.redrawIfTakesChanged(), "nothing changed: nothing is redrawn")
+        try take(seconds: 5)
+        XCTAssertTrue(viewModel.redrawIfTakesChanged())
+        let second = try XCTUnwrap(viewModel.segments.first).duration
+        XCTAssertEqual(Double(second - first), 3, accuracy: 0.05, "the block is as long as the new take")
     }
 
     // MARK: - Segment Building Tests

@@ -142,13 +142,23 @@ public enum StoryboardSubjects {
     /// Camera facts as drawing direction, in words the model reads as
     /// viewpoint rather than as objects: no "camera", no "lens" (both get
     /// drawn as things — a shot once rendered an actual camera).
+    /// A shot field's value, or "" when it still holds the placeholder a
+    /// new shot is made with.
+    public static func chosen(_ value: String, unless placeholder: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.caseInsensitiveCompare(placeholder) == .orderedSame ? "" : trimmed
+    }
+
     public static func notes(for shot: Shot) -> String? {
         var terms: [String] = []
-        let type = shot.shotType.trimmingCharacters(in: .whitespacesAndNewlines)
+        // DC-0173: a new shot starts as "Standard" / "Medium", which are not
+        // choices anybody made and are not real framings: "standard shot,
+        // from a medium angle" told the model nothing true.
+        let type = Self.chosen(shot.shotType, unless: "Standard")
         if !type.isEmpty {
             terms.append(type.lowercased().hasSuffix("shot") ? type.lowercased() : "\(type.lowercased()) shot")
         }
-        let angle = shot.cameraAngle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let angle = Self.chosen(shot.cameraAngle, unless: "Medium")
         if !angle.isEmpty && angle.lowercased() != "eye level" {
             terms.append("from a \(angle.lowercased()) angle")
         } else if !angle.isEmpty {

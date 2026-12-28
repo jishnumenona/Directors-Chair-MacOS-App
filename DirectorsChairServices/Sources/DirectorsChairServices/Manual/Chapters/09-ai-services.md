@@ -29,7 +29,7 @@ All choices in this chapter belong to the app on this Mac. None is saved in a pr
 | See each picture prompt before it is sent; set the Assistant's temperature | [Review picture prompts and set the temperature](#review-picture-prompts-and-set-the-temperature) |
 | Know what still uses the network after you move to this Mac | [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac) |
 | See what you have spent | [See what AI has cost](#see-what-ai-has-cost) |
-| Look at a project's AI page | [Per-project AI settings](#per-project-ai-settings) |
+| Look at a project's AI page, and give a project its own picture look | [Per-project AI settings](#per-project-ai-settings) |
 
 ## Every AI task, its services and its price
 
@@ -213,7 +213,7 @@ To download it:
 | **Sketch** (the default) | "Pencil & ink linework on white paper — the classic storyboard look" |
 | **Comic** | "Bold inks, flat printed colour and halftone — costume and character ideas in colour" |
 
-The look applies to every picture drawn on this Mac, in every project.
+The look chosen here is the app's: it applies to every picture drawn on this Mac, in every project that has not been given a look of its own. A project can keep its own look in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Same as the app**, **Sketch** or **Comic** (see "Set the look of pictures drawn on this Mac" in [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)). While that project is open, its look is the one drawn. A picture already made keeps the look it was made in.
 
 | Good at | Weak at |
 |---|---|
@@ -222,7 +222,7 @@ The look applies to every picture drawn on this Mac, in every project.
 | Keeping people and places consistent: it takes up to four reference pictures | More than four references. The rest are left out |
 | Empty places and props: a location or prop drawing in which a figure is found is redrawn, up to three attempts | Batches: it draws one picture at a time |
 
-How it uses reference pictures: at most four per request, in the order location, characters, props, costumes. For a shot whose description names characters, only those characters' pictures are sent. Costume sheets are left out when a shot or a scene is drawn.
+How it uses reference pictures: at most four per request, in the order location, characters, props, costumes, then anything else (a continuity shot, a location's named angle). For a shot whose description names characters, only those characters' pictures are sent. Costume sheets are left out when a shot or a scene is drawn. A prop's picture is left out when three or more other pictures are going. The full rule, and what was measured with the real model, is in [Shots and storyboard](05-shots-and-storyboard.md#which-reference-pictures-are-sent).
 
 Picture sizes when no exact size is asked for:
 
@@ -240,11 +240,11 @@ Messages you may see: "The local image model isn't downloaded yet — get it in 
 
 **To remove it:** Settings has no remove button for the picture model. Quit DirectorsChair and delete the folder `~/Library/Application Support/DirectorsChair/ImageModels` in Finder.
 
-**What it saves:** the look, in the app's preferences on this Mac. The model's files are in the folder above.
+**What it saves:** the app's look, in the app's preferences on this Mac. A project's own look is saved in the project. The model's files are in the folder above.
 
 **Cost and plan:** free on every plan and not counted in the usage figures.
 
-> **For agents:** no tool downloads or removes the picture model or sets the look; a person must do it in the app. `picture_generate` (MCP) can ask for this engine by name with `service` = `device`; it makes a loose picture in the edit's sources and does not attach it to a shot, character or location. See [Agents and MCP](11-agents-and-mcp.md).
+> **For agents:** no tool downloads or removes the picture model or sets the app's look; a person must do it in the app. A project's own look is its `picture_look` key: `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`, or `null` to follow the app) sets it at once and spends nothing. `picture_generate` (MCP) can ask for this engine by name with `service` = `device`; it makes a loose picture in the edit's sources and does not attach it to a shot, character or location. See [Agents and MCP](11-agents-and-mcp.md).
 
 ## Your ComfyUI
 
@@ -289,37 +289,40 @@ Buttons: **Start**, **Stop**, **Open in Browser**, **Check**. **Workflows not us
 
 ## Dialogue voices on this Mac
 
-Downloaded voice models that speak dialogue with no server and no cost per line. There are three downloads. Two of them speak; the third is not used by anything yet.
+Downloaded voice models that speak dialogue with no server and no cost per line. There are three downloads. Two of them speak any line. The third, Qwen3-TTS Voice Copy, speaks only the lines of a character who has a chosen voice.
 
 **Where:** **Settings › AI Services › ON THIS MAC › Dialogue voices › Set Up**.
 
 | Model | Download | What it does | Speaks |
 |---|---|---|---|
 | **Qwen3-TTS Voice Design** | 3.08 GB | "Builds each character's voice from their description and speaks the line with its emotion, given in plain words." | English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian |
-| **Qwen3-TTS Voice Copy** | 3.10 GB | "Keeps each character's chosen voice the same on every line, by copying a take you have approved." Not usable yet: see [Known limits](#known-limits) | The same ten languages |
+| **Qwen3-TTS Voice Copy** | 3.10 GB | "Keeps each character's chosen voice the same on every line, by copying a take you have approved." It is used only for a character whose voice you have chosen: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character) | The same ten languages |
 | **svara-TTS** | 3.61 GB (3.53 GB plus a 0.08 GB sound decoder) | "Indian languages, with a man's and a woman's voice in each. Emotion is one of happy, sad, angry or afraid." | Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Punjabi and ten more, with Indian English |
 
 To download and use a voice model:
 
 1. Open the engine's details.
 2. On the model's row, click **Download**. A progress bar and **Stop** appear. **Stop** keeps what has arrived, so starting again carries on from there. The download is refused unless its size plus 2 GB is free.
-3. If you download both speaking models, click **Prefer** on the one that should speak lines either could. Its button then reads **Preferred**.
+3. If you download both speaking models, click **Prefer** on the one that should speak lines either could. Its button then reads **Preferred**. Qwen3-TTS Voice Copy cannot be preferred.
 4. In the **TASKS** card, set Dialogue Voices to **On this Mac**.
 
 **To remove one:** click **Remove** on its row. "Delete this model's files from this Mac. It can be downloaded again." Takes already made with it are kept.
 
 Which model speaks a line:
 
-1. A line written mostly in an Indian script always goes to svara-TTS. Devanagari is read as Hindi. If svara-TTS is not downloaded the line is refused: "This line is in <language>. Download svara-TTS in Settings › AI to voice it on this Mac."
-2. Any other line goes to the preferred model if it is downloaded, otherwise to whichever speaking model is.
-3. With nothing downloaded: "No voice model is downloaded yet. Download one in Settings › AI, under On this Mac."
+1. A line written mostly in an Indian script always goes to svara-TTS, also when its character has a chosen voice. Devanagari is read as Hindi. If svara-TTS is not downloaded the line is refused: "This line is in <language>. Download svara-TTS in Settings › AI Services to voice it on this Mac."
+2. Any other line of a character who has a chosen voice goes to Qwen3-TTS Voice Copy, when that model is downloaded, whichever model is preferred. It copies the chosen take and is told the line's emotion.
+3. Any other line goes to the preferred model if it is downloaded, otherwise to whichever speaking model is.
+4. With no speaking model downloaded: "No voice model is downloaded yet. Download one in Settings › AI Services, under On this Mac."
+
+Without a chosen voice, Qwen3-TTS Voice Design builds a character's voice afresh from the description on every line, so one character can sound like different people from line to line. Choosing a voice stops that: three voices are made from the description, you pick one, and every later line copies it. Qwen3-TTS Voice Design makes the three voices, so both Qwen3-TTS downloads are needed.
 
 | | Qwen3-TTS Voice Design | svara-TTS |
 |---|---|---|
 | Good at | Giving each character a voice of their own, built from the character: age in years, man or woman, and the Voice page's tone, personality, pace, accent and style notes | Lines in Indian languages and Indian English |
 | | Following the line's emotion in plain words | |
-| | Keeping a character's lines alike: the same character always starts from the same seed | |
-| Weak at | Lines in an Indian script: it never speaks them | Variety: one man's voice and one woman's voice per language, so two men speaking the same language sound alike |
+| | Making the voices you choose a character's voice from | |
+| Weak at | Lines in an Indian script: it never speaks them. Keeping one character the same person from line to line: each line starts from the same seed, and the voice still differs. Choose a voice for the character and download Qwen3-TTS Voice Copy | Variety: one man's voice and one woman's voice per language, so two men speaking the same language sound alike |
 | | | Emotion: at most one of happy, sad, angry or afraid, picked from the words of the line's emotion |
 | | | The Voice page: age, tone, personality, pace, accent and style cannot reach it |
 
@@ -334,7 +337,7 @@ Things to know before voicing on this Mac:
 
 **Cost and plan:** free and not counted in the usage figures; nothing is sent to a server. Writing a line's emotion from its scene is a separate, online text request: see [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac).
 
-> **For agents:** four MCP tools manage this engine, all app-wide and none spending money. They read nothing from the project, but an outside agent can reach them only while a saved project is open in the app, because the MCP server runs only then. `sound_voice_engine` reads the service and the models. `sound_voice_engine_set` takes `service` (`google`, `elevenlabs`, `device`) and `preferred` (`qwen`, `svara`). `sound_voice_model_download` takes `model` (`qwen`, `svara`, `copy`), returns when the download has finished (minutes) and needs the size plus 2 GB free. `sound_voice_model_remove` takes the same `model`. `sound_voice_set` (MCP) sets the character's `gender` and `years` that these models build the voice from. The in-app Assistant has no tool for any of this.
+> **For agents:** four MCP tools manage this engine, all app-wide and none spending money. They read nothing from the project, but an outside agent can reach them only while a saved project is open in the app, because the MCP server runs only then. `sound_voice_engine` reads the service and the models. `sound_voice_engine_set` takes `service` (`google`, `elevenlabs`, `device`) and `preferred` (`qwen`, `svara`). `sound_voice_model_download` takes `model` (`qwen`, `svara`, `copy`), returns when the download has finished (minutes) and needs the size plus 2 GB free. `sound_voice_model_remove` takes the same `model`. `sound_voice_set` (MCP) sets the character's `gender` and `years` that these models build the voice from. `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` (MCP) make, choose and let go of a character's chosen voice; they change the project, and the copying needs `copy` downloaded. The in-app Assistant has no tool for any of this.
 
 ## System voice
 
@@ -448,7 +451,7 @@ The **AI Usage** sheet shows today's use, an estimated cost, and under **QUOTA**
 
 ## Per-project AI settings
 
-A project has no AI settings of its own. **Project Settings** has an **AI** tab, and everything on it is for information.
+A project has one AI setting of its own: the look of pictures drawn on this Mac (**Project Settings › Cinematography › GENERATED PREVIEWS**; see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)). Which service does which task is never a project setting. **Project Settings** also has an **AI** tab, and everything on it is for information.
 
 **Where:** **Project Settings** (⌘9) › **AI**.
 
@@ -458,9 +461,9 @@ A project has no AI settings of its own. **Project Settings** has an **AI** tab,
 | **PROVIDERS** | The service now chosen for Text Generation, Image Generation, Video Generation, AI Chat and Dialogue Voices, and two fixed lines: "Character Analysis — Google Gemini (pinned)" and "Screenplay Import — Google Gemini (pinned)". After a successful test it lists the services the server offers. **Change services in Settings → AI Services…** opens the app-wide page |
 | **USAGE & COSTS** | This session's text calls, pictures, videos, cost, tokens in and out, video seconds, and a **Pricing Reference** |
 
-**What it saves:** nothing. The only AI data kept for a project is its usage total (above) and the Editor's conversation with an outside agent (see [Agents and MCP](11-agents-and-mcp.md)).
+**What it saves:** the AI tab saves nothing. The AI data kept for a project is its picture look, each character's chosen voice (see [Story Design](04-story-design.md#choose-a-voice-for-a-character)), its usage total (above) and the Editor's conversation with an outside agent (see [Agents and MCP](11-agents-and-mcp.md)).
 
-> **For agents:** no tool reads this page.
+> **For agents:** no tool reads the AI tab. `project_get` (MCP) with `kind: "project"` returns `picture_look` when the project has a look of its own.
 
 ## Known limits
 
@@ -485,7 +488,8 @@ On this Mac:
 
 - **The text and picture models cannot be removed from Settings.** Only voice models have **Remove**. Delete the folders by hand, as described in their sections.
 - **Text-model sizes pile up.** Choosing another size keeps the earlier download on disk.
-- **Qwen3-TTS Voice Copy does nothing yet.** It can be downloaded (3.10 GB) and removed, but no screen and no tool gives a character the "chosen voice" it copies. Do not download it.
+- **Qwen3-TTS Voice Copy does nothing until a character has a chosen voice.** It speaks only the lines of a character whose voice was chosen on the character's Voice page or with `sound_voice_choose` (MCP). Download it (3.10 GB) when you choose voices.
+- **A project's own look is used only while that project is open,** and only by the built-in picture model. The Storyboard sketch and every other picture drawn on this Mac follow it.
 - **Writing line emotions spends online even when Text Generation is set to this Mac.** The AI Services page does not say so. The switch in Sound and in Playback does: "The text model on this Mac is not used for this."
 - **Two text jobs follow the Dialogue Voices choice, not Text Generation:** the emotion tags suggested for a line in the Bubble view, and **Auto-Detect from Script** on a character's Voice page. With Dialogue Voices on Google Gemini they go to Gemini. With **On this Mac** they go to the built-in text model, which must be downloaded. With ElevenLabs the text request is addressed to ElevenLabs, which the app does not offer as a text service.
 - **Receipt Analyze, reading a character's reference picture and describing a camera position cannot work with the built-in text model.** The picture is dropped without a message, and anything the model answers was not read from it. Receipt Analyze also checks the server first, so it fails offline with "Could not reach the AI server."

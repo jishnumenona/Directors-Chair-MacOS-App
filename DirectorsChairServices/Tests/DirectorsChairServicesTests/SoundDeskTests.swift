@@ -12,6 +12,43 @@ final class FakeBridge: SoundProjectBridge {
     var edits = 0
     var saves = 0
     func save() async throws { saves += 1 }
+    var pictured: [String] = []
+    var pictureProblem: String?
+    func makeShotPicture(_ shot: String) async throws -> String {
+        if let pictureProblem { throw SoundDesk.Problem(pictureProblem) }
+        pictured.append(shot)
+        let path = "assets/shots/\(shot)/latest.png"
+        try edit { project in
+            for s in project.sequences.indices {
+                for c in project.sequences[s].scenes.indices {
+                    for i in project.sequences[s].scenes[c].shots.indices where project.sequences[s].scenes[c].shots[i].uuid == shot {
+                        project.sequences[s].scenes[c].shots[i].previewImage = path
+                    }
+                }
+            }
+        }
+        return path
+    }
+    var wanted: [ReferencePictureJob] = []
+    var everyReference: [ReferencePictureJob] = []
+    var referencesMade: [ReferencePictureJob] = []
+    func referencePictures(all: Bool) -> [ReferencePictureJob] { all ? everyReference : wanted }
+    func makeReferencePicture(_ job: ReferencePictureJob) async throws -> String {
+        if job.name == "Broken" { throw SoundDesk.Problem("Make the character's picture first.") }
+        referencesMade.append(job)
+        wanted.removeAll { $0 == job }
+        return "assets/\(job.kind)/\(job.name).png"
+    }
+    var ran: [(tool: String, arguments: String)] = []
+    func assistantTools() -> [AssistantToolInfo] {
+        [AssistantToolInfo(name: "generate_character_images", summary: "Draw a character's reference pictures.", does: "spends", plan: "creator",
+                           parameters: ["type": "object", "properties": ["character": ["type": "string"]]])]
+    }
+    func runAssistantTool(_ name: String, arguments: Data) async throws -> String {
+        ran.append((name, String(decoding: arguments, as: UTF8.self)))
+        if String(decoding: arguments, as: UTF8.self).contains("Nobody") { throw ActionError("no character named Nobody") }
+        return #"{"status": "applied", "images": 1}"#
+    }
     var directed: [Set<String>] = []
     var voiced: [[String]] = []
 
@@ -276,8 +313,8 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 30)
-        XCTAssertEqual(SoundTools.ids.count, 30, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 33)
+        XCTAssertEqual(SoundTools.ids.count, 33, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")

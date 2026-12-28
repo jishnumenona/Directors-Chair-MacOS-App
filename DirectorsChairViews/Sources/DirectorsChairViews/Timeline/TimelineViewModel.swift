@@ -218,6 +218,8 @@ public class TimelineViewModel: ObservableObject {
     /// The project's folder, where its voice takes are: a line with a take
     /// lasts as long as the take (DC-0171).
     var projectFolder: URL? { projectFilePath?.deletingLastPathComponent() }
+    /// What the voice takes looked like at the last look (see `redrawIfTakesChanged`).
+    var takesStamp: Int?
 
     /// Called when the reading speed is changed here, so it is saved with
     /// the project and every other screen times the film the same way.

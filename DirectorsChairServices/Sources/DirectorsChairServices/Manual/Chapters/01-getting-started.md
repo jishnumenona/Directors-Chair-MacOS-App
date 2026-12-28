@@ -37,6 +37,8 @@ The toolbar's **Settings** button is the project's settings. The app-wide settin
 
 Other chapters: `11-agents-and-mcp.md` for outside agents, `12-project-file.md` for the project file, and `13-making-a-film.md` for the order of work.
 
+This manual opens inside the app from the **Help** menu: **DirectorsChair Manual** (⌘?). See "Open the manual in the app" in `00-start-here.md`.
+
 ## At a glance
 
 | You want to | Section |
@@ -45,7 +47,7 @@ Other chapters: `11-agents-and-mcp.md` for outside agents, `12-project-file.md` 
 | Switch sections and go back | Move between sections |
 | Show or hide the Navigator and the Timeline | Show and hide the panels |
 | Jump to a scene, shot, character or command by typing | Find anything with the command palette |
-| Undo, play and pause, open the Assistant from anywhere | Keys that work everywhere |
+| Undo, play and pause, open the Assistant or the manual from anywhere | Keys that work everywhere |
 | Know what the first launch shows | Go through the first launch |
 | See the spotlight tour again | Take the guided tour |
 | See every project on this Mac and in the cloud | Browse your projects |
@@ -63,6 +65,7 @@ Other chapters: `11-agents-and-mcp.md` for outside agents, `12-project-file.md` 
 | Get a written read of the project, free, on this Mac | Get AI Insights on Overview |
 | Set the title, genre, status, type, director, dates and budget | Fill in Project Settings |
 | Choose 720p, 1080p or 4K for generated pictures | Set the size of generated pictures |
+| Keep one look, Sketch or Comic, for this project's pictures drawn on this Mac | Set the look of pictures drawn on this Mac |
 | See which AI service each job uses | Check the project's AI services and usage |
 | See counts, the project's id, folder and size | See project facts and storage |
 | Add, rename and delete sequences, scenes and shots | Build the outline in the Navigator |
@@ -133,7 +136,7 @@ The right side of the toolbar, from left to right:
 
 **What it saves:** nothing in the project. For each project the app remembers, on this Mac, the last character, location, prop, shot and scene you had open, the Story Design mode and tab, and the Editor tab.
 
-> **For agents:** `navigate` (Assistant) opens a section. `view` is one of `overview`, `script`, `bubble`, `scenes`, `assets`, `visionBoard`, `shotList`, `production`, `storyDesign`, `sound`, `editor`, `curation`, `playback`, `settings`, `projects`; optional `scene`, `character`, `sequence`, `location` (names), `shot` (number) and `production_tab` select something there. It runs without approval and changes nothing in the project. No MCP tool moves the app between sections: `playhead_set` (MCP) moves only the Editor's playhead.
+> **For agents:** `navigate` (Assistant) opens a section. `view` is one of `overview`, `script`, `bubble`, `scenes`, `assets`, `visionBoard`, `shotList`, `production`, `storyDesign`, `sound`, `editor`, `curation`, `playback`, `settings`, `projects`; optional `scene`, `character`, `sequence`, `location` (names), `shot` (number) and `production_tab` select something there. It runs without approval and changes nothing in the project. An outside agent runs it with `assistant_run` (MCP): `tool: "navigate"` and the same values in `arguments`. `playhead_set` (MCP) moves only the Editor's playhead.
 
 ## Show and hide the panels
 
@@ -191,14 +194,15 @@ The palette does not open over the sign-in screen or the introduction. Character
 |---|---|
 | ⇧ pressed twice | Opens or closes the Assistant. **View › AI Chat Assistant** (⇧⌘Space) does the same. |
 | Space | Plays or pauses the video visible in the current section. In Sound it plays or pauses the sound; in Playback it plays or pauses the film. It does nothing while you are typing in a text field. |
-| ⌘Z and ⇧⌘Z | Undo and redo. Every change to the project made outside Script is one step, named after the section in the **Edit** menu ("Shot List Edit"), up to 100 steps. Script keeps its own undo, keystroke by keystroke (see `02-writing.md`). The history is cleared when a project is opened or closed. |
+| ⌘Z and ⇧⌘Z | Undo and redo. Every change to the project made outside Script is one step, named after the section in the **Edit** menu ("Shot List Edit"), up to 100 steps. A change made by an outside agent is a step of its own, named "Agent Change" (**Edit › Undo Agent Change**), whichever section is on screen. Script keeps its own undo (see `02-writing.md`). The history is cleared when a project is opened or closed. |
 | ⌘[ and ⌘] | Back and forward (see "Move between sections"). |
 | ⌘K | The command palette. |
 | ⌘, | The app-wide **Settings** window. |
+| ⌘? | This manual, in its own window (**Help › DirectorsChair Manual**). |
 
 The window cannot be made smaller than 1200 × 800 points. At launch it is resized to fill the screen.
 
-> **For agents:** no tool undoes a change to the project. A change made with `project_put`, `project_move` or `project_delete` (MCP) is an undo step for the person (**Edit › Undo**), not for the agent, and it is recorded only while a section other than **Script** is on screen: read an item with `project_get` before you change or delete it. The Assistant's last applied card can be undone by the person in the chat; `undo` and `redo` (MCP) act on the Editor's timeline only.
+> **For agents:** no tool undoes a change to the project. Every change an outside agent makes with a `project_*` or `sound_*` tool (MCP) is one undo step for the person, named "Agent Change" (**Edit › Undo Agent Change**), not for the agent. It is recorded whichever section is on screen, the **Script** section included. Undo puts the project's data back; it does not remove a file the tool wrote (a take, a picture). Read an item with `project_get` before you change or delete it. A change made by an Assistant tool run through `assistant_run` (MCP) is recorded in the same way, as "Agent Change", also while **Script** is on screen. The Assistant's last applied card can be undone by the person in the chat; `undo` and `redo` (MCP) act on the Editor's timeline only.
 
 ## Go through the first launch
 
@@ -484,7 +488,7 @@ Things to know:
 - Everything lands in one sequence. Acts are not detected.
 - PDF is the only format that can be imported. Fountain, Final Draft, plain text and Word files cannot be, although the app can export the first two.
 
-> **For agents:** `import_screenplay` (Assistant) takes `path`, the file path of a PDF on this Mac. Unlike the button, it fills the **open** project and replaces its sequences, scenes, characters, locations and props. It needs the person's approval, spends about $0.05, takes one to two minutes and is on the Free plan. No MCP tool imports a screenplay.
+> **For agents:** `import_screenplay` (Assistant) takes `path`, the file path of a PDF on this Mac. Unlike the button, it fills the **open** project and replaces its sequences, scenes, characters, locations and props. It needs the person's approval, spends about $0.05, takes one to two minutes and is on the Free plan. Over MCP, `assistant_run` with `tool: "import_screenplay"` runs it at once, with no approval card and no plan check: ask the person before you replace their project.
 
 ## Read the Overview page
 
@@ -638,7 +642,7 @@ One choice per project decides how large the generated shot, scene and location 
 | **Full HD 1080p** | 1920 × 1080 | The default |
 | **4K UHD** | 3840 × 2160 | The card warns: "4K previews are large files (about 15 MB each) and take longer to generate and sync." |
 
-Shot, scene and location previews made after this are 16:9 frames at the chosen size. Character, costume and prop pictures keep their own square format. This is the one choice in Project Settings that changes what generation produces.
+Shot, scene and location previews made after this are 16:9 frames at the chosen size. Character, costume and prop pictures keep their own square format. This and the look in the next section are the two choices in Project Settings that change what generation produces.
 
 The rest of the **Cinematography** tab:
 
@@ -651,6 +655,29 @@ The rest of the **Cinematography** tab:
 **What it saves:** the preview size, in the project, on **Save Changes**.
 
 > **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"preview_resolution": "720p"}` (or `"1080p"` or `"4k"`) sets the preview size. It changes the project at once, with no approval, and spends nothing; any other value is refused. `project_overview` (MCP) returns the current size. The Assistant has no tool for it, and no tool changes the rest of the **Cinematography** tab.
+
+## Set the look of pictures drawn on this Mac
+
+The built-in picture model draws in one of two looks, **Sketch** or **Comic**. The look is an app-wide setting. A project can keep its own, so its pictures stay in one look whatever the app-wide setting is at the time.
+
+**Where:** **Project Settings** (⌘9) **› Cinematography › GENERATED PREVIEWS**, the three buttons under the line "The look of pictures drawn on this Mac for this project. Pictures already made keep the look they were made in."
+
+1. Choose a look.
+2. Click **Save Changes**.
+
+| Choice | What it does |
+|---|---|
+| **Same as the app** | The project follows **Settings › AI Services › Look**. The button shows which look that is now. This is how every project starts |
+| **Sketch** | "Pencil & ink linework on white paper — the classic storyboard look". No colour |
+| **Comic** | "Bold inks, flat printed colour and halftone — costume and character ideas in colour" |
+
+- The look is used only by the built-in picture model on this Mac. Online services and ComfyUI ignore it.
+- It applies to pictures made after you save. A picture already made keeps the look it was made in; make it again to change it.
+- It applies while this project is open. Another project uses its own choice, or the app's.
+
+**What it saves:** the look, in the project, on **Save Changes**. With **Same as the app** nothing is stored.
+
+> **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`) sets the project's look at once, with no approval and no **Save Changes**; `{"picture_look": null}` goes back to the app's setting. It spends nothing. A value other than `sketch` or `comic` is not refused: it is stored and the project then follows the app's setting. No tool changes the app-wide look.
 
 ## Check the project's AI services and usage
 
@@ -912,7 +939,7 @@ Every lock in the desktop app is at Creator. Nothing is locked at Studio.
 | Voices | Voicing one line from Bubble or the Timeline ("AI dialogue voice") | Locked | Open | Open |
 | Voices | **Voice all dialogue**, in Sound and in Playback | Locked | Open | Open |
 | Playback | Storyteller mode | Locked | Open | Open |
-| Shot List | Generating a shot's pictures ("AI shot images") and its video ("AI shot video") | Locked | Open | Open |
+| Shot List | Generating a shot's pictures ("AI shot images"), the Storyboard grid's **Make the N missing pictures**, and a shot's video ("AI shot video") | Locked | Open | Open |
 | Story Design | Generating character pictures, location pictures, location angles, floor plans and prop concepts, and a costume's **Generate Character in This Outfit** ("AI costume images") | Locked | Open | Open |
 | Story Design | A costume's **Generate Costume Image**, and its angle **Generate** and **Redo** | Open | Open | Open |
 | Story Design | A character's **Export** (the HTML character sheet) | Locked | Open | Open |
@@ -1303,7 +1330,7 @@ If the app quit unexpectedly, the next launch says "The app quit unexpectedly la
 
 - No tool, in the MCP server or in the Assistant, creates, opens, closes, deletes, syncs or exports a project (apart from `export_movie` and `sound_report` over MCP), renames its folder, takes or restores a snapshot, makes a poster, or signs in.
 - Over MCP, `project_save` saves the open project, and `project_put` with `kind: "project"` sets the fields of Project Settings, the title and the preview size included. The Assistant cannot save, and changes only the five fields of `update_project_metadata`.
-- The `project_*` tools (MCP) change the open project at once. No tool undoes such a change; the person can, with **Edit › Undo**.
+- The `project_*` tools (MCP) change the open project at once. No tool undoes such a change; the person can, with **Edit › Undo Agent Change**.
 - The MCP server runs only while a saved project is open, and makes no plan check and asks for no approval.
 
 ## See also

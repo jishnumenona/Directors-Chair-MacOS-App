@@ -9,7 +9,7 @@ order: 110
 
 DirectorsChair has a Model Context Protocol (MCP) server built in. While a saved project is open, an AI agent on the same Mac can connect to it and work on the **project itself** (its script, shots, characters, locations, props, vision board and production plan), on the project's **sound** (voices, dialogue takes, music, sound notes) and on the project's **edit** (the Editor's timeline). This chapter is the first thing an outside agent should read: it says how to connect, what the rules are, what can and cannot be done today, and gives every tool with its parameters.
 
-If you are an agent, read "Ground rules for agents" and the two tables "What you can do today" and "What you cannot do today" before you call anything that changes the project. Over MCP you read this manual with `manual_index`, `manual_read` and `manual_search`; this chapter's id is `agents`. An outside agent can write everything a project holds as data, with `project_put`. It cannot have the app generate the picture of a character, a location, a costume, a prop or a shot, cannot make video, and cannot create or open a project. Those jobs belong to a person or to the in-app Assistant.
+If you are an agent, read "Ground rules for agents" and the two tables "What you can do today" and "What you cannot do today" before you call anything that changes the project. Over MCP you read this manual with `manual_index`, `manual_read` and `manual_search`; this chapter's id is `agents`. An outside agent can write everything a project holds as data, with `project_put`, and can have the app make the project's pictures: the reference pictures of characters, locations, costumes, props and location angles with `project_reference_pictures`, and the shot pictures with `project_shot_pictures`. It cannot create a project, and no tool opens one; that belongs to a person.
 
 ## At a glance
 
@@ -28,17 +28,17 @@ If you are an agent, read "Ground rules for agents" and the two tables "What you
 
 ## Outside agents and the in-app Assistant
 
-An **outside agent** is any program that speaks MCP and connects to the app's server: the Claude Code that the app starts for you from **Editor › Live**, a Claude Code session you run in Terminal, or another MCP client that can send the token. The **in-app Assistant** is the chat panel inside the app. They are two separate things with two separate sets of tools. No tool is in both sets.
+An **outside agent** is any program that speaks MCP and connects to the app's server: the Claude Code that the app starts for you from **Editor › Live**, a Claude Code session you run in Terminal, or another MCP client that can send the token. The **in-app Assistant** is the chat panel inside the app. They are two separate things with two separate sets of tools. No tool is in both sets. An outside agent can still run one of the Assistant's tools: `assistant_tools` (MCP) lists them and `assistant_run` (MCP) runs one, at once and with no approval card (see "Tools: the project").
 
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 118 MCP tools in this chapter | Its own Assistant tools |
+| Tools | The 125 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
-| What it can generate | Dialogue voices, and loose pictures in the edit's sources | Character, location, scene and vision-board pictures, voices, video |
-| Approval before a change | None. A call takes effect at once | Every change and every spend is shown on a card and applied only when the person agrees |
+| What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
+| Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
 | Plan check | None | The tools offered depend on the account's plan |
-| Undo | `undo` and `redo` for the edit; `sound_file_restore` for an edited sound file. No tool undoes a change to the project | The person can undo the last applied card |
+| Undo | `undo` and `redo` for the edit; `sound_file_restore` for an edited sound file. No tool undoes a change to the project: the person can, with **Edit › Undo Agent Change** | The person can undo the last applied card |
 | Who pays for the agent's own thinking | The person's own Claude (or other) account | The app's online allowance |
 
 A Claude Code session that the app starts from **Editor › Live** is allowed to use only this server's tools: writing files, running commands and using the web are switched off for it. A Claude Code session that the person starts in Terminal has whatever tools that session has, in addition to these.
@@ -94,11 +94,30 @@ Treat the token like a password. Do not paste it into a chat, a document or a bu
 
 The server exists only while the app is running, a saved project is open and **Allow Claude to edit the timeline** is on. It serves one project at a time: the one that is open. When the person opens another project the server restarts for that project, and every id you hold (clips, tracks, sources, lines, notes) is stale.
 
+### Start the app with a project open
+
+No tool opens a project, but the app can be started with one already open, so that the server is there without a person choosing the project on the Projects page. Start the app with the flag `--open-project` followed by the path of the project's `project.json`, or of the project's folder. An agent that can run commands on this Mac does it from the shell, with the app's name as it appears in Applications:
+
+```
+open -a "<the app's name>" --args --open-project "/path/to/My Film"
+```
+
+| Case | What happens |
+|---|---|
+| The path is a `project.json` that exists | That project is opened when the app starts |
+| The path is a folder | The `project.json` inside it is opened |
+| The path does not exist, or the folder holds no `project.json` | The flag is ignored. The app starts as usual: it opens the last project, or shows the Projects page when there is none |
+| The file exists but cannot be loaded | The app shows the Projects page |
+| The app has never been set up on this Mac (the welcome screens are not finished) | The flag is not read. A person has to finish the welcome screens first |
+| The app is already running | The flag is read only when the app starts. Ask the person to quit the app first, or to open the project themselves |
+
+`~` at the start of the path is expanded. The flag opens a project that exists; it does not create one. It does not turn on **Allow Claude to edit the timeline**, and it does not register you or give you the token: the connection must have been set up once by a person, as in "Connect as a person". After starting the app, wait a few seconds and call a tool; if nothing answers, see the table below.
+
 If the connection fails:
 
 | What you see | What it means | What to do |
 |---|---|---|
-| Nothing answers at the address | The app is not running, no saved project is open, the switch is off, or the port moved | Ask the person to open a saved project and to read the address under **Settings › Connect to Claude › Listening at** |
+| Nothing answers at the address | The app is not running, no saved project is open, the switch is off, or the port moved | Ask the person to open a saved project and to read the address under **Settings › Connect to Claude › Listening at**. If the app is not running and you can run commands on this Mac, start it with `--open-project` (see "Start the app with a project open") |
 | 401 | The token is missing or wrong | Ask the person to run the **Copy** command again. Do not ask them to tell you the token |
 | Every tool call answers "Agent control of the Editor is paused by the user. Ask them to resume it in the Editor's Live tab." | The person paused you | Stop and ask |
 | A project or sound tool answers "no project is open in the app" | The project was closed | Ask the person to open it |
@@ -125,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 118 tools with a JSON Schema each. 30 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the nine `project_*` tools among them, by search |
+| Tool list | `tools/list` returns all 125 tools with a JSON Schema each. 31 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -138,7 +157,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 ## Ground rules for agents
 
 1. **Every call takes effect at once.** There is no approval card, no confirmation and no plan check on this server. That holds for the project tools too: `project_put`, `project_move` and `project_delete` change the open project the moment they are called, on any plan, including production items that the app's own **Production** section locks below the Creator plan. The person's only controls are the switch in Settings and **Pause agent control**. You are the approval step: say what you are about to do before you do it.
-2. **Ask before you spend.** Four tools can spend money through the app's online AI services. Ask the person before calling one of them in a way that spends, and tell them the estimate. The project tools spend nothing.
+2. **Ask before you spend.** Seven tools can spend money through the app's online AI services: `sound_lines_voice`, `sound_line_perform`, `sound_lines_direct`, `picture_generate`, `project_reference_pictures`, `project_shot_pictures` and `assistant_run`. Ask the person before calling one of them in a way that spends, and tell them the estimate. The other project tools spend nothing.
 3. **Ask before you overwrite or delete.** Ask before you delete anything from the project (`project_delete`), replace words, descriptions or lists the person wrote (`project_put` on an item that exists), re-make takes that exist (`regenerate`), replace directions (`replace`), write over a file (`export_movie` or `sound_report` to a path that exists), remove a track, or change an app-wide setting. Read an item with `project_get` before you change or delete it, so that you can put it back.
 4. **Look before you report.** Render a frame or a contact sheet after a visual change, and measure the sound. You cannot hear: say so. After a change to the project, run `project_check`, and `project_timing` when lengths matter.
 5. **Write names exactly.** The project links its parts by name: a line's `character`, a shot's `characters`, a scene's `location` and `props` must be spelled as the character, location or prop is named. `project_put` does not check names and does not follow a rename; `project_check` reports the names that match nothing.
@@ -155,7 +174,11 @@ Prices are the app's own estimates, read from the app on 2026-12-27. The server'
 | `sound_lines_direct` | Always. Directions are never written by the text model on this Mac, whatever is chosen in Settings | One online text request per scene. The app estimates text at $0.30 per million tokens in and $2.50 per million tokens out | Count the scenes involved. With no `scene` and no `lines` it covers the whole project | Write directions yourself with `sound_line_direct`, which is free |
 | `picture_generate` | The picture is made by an online image service | About $0.04 a picture | No tool reads which image service is chosen in Settings, so `service: "default"` may or may not spend. The result reports the `service` and `model` used, afterwards | Pass `service: "device"` or `service: "comfyui"`. Both need that engine to be set up on this Mac |
 
-Nothing else on this server spends money: the nine `project_*` tools and the three `manual_*` tools are free. `sound_voice_model_download` costs disk space (about 3.1 to 3.6 GB a model) and minutes of time. Rendering, stabilising and exporting cost computer time only.
+| `project_reference_pictures` | Pictures are drawn by an online image service | About $0.04 a picture, at most `limit` pictures a call (default 4, at most 12) | Call it with `list: true`: nothing is made, and the answer gives the pictures that are wanted, their `count`, the `service`, `onThisMac` and the `estimatedCost` of making them all | The person sets Image Generation to **On this Mac**; no tool sets it |
+| `project_shot_pictures` | Pictures are drawn by an online image service | About $0.04 a picture, at most `limit` pictures a call (default 4, at most 12) | The answer reports `service`, `onThisMac` and `estimatedCost`, afterwards. To read the image service beforehand, call `project_reference_pictures` with `list: true`: it reports `service` and `onThisMac` and makes nothing | The person sets Image Generation to **On this Mac**; no tool sets it |
+| `assistant_run` | The Assistant tool you run is one that spends (`does: "spends"` in `assistant_tools`): pictures, voices, video, screenplay import, the AI passes | The tool's own price: about $0.04 a picture, $0.40 a second of video, about $0.05 for a screenplay import (see `10-assistant.md`, "Tool reference") | `assistant_tools` marks each tool `reads`, `changes` or `spends`. Nothing shows an estimate before the tool runs | Picture and voice tools are free when that task is set to this Mac. Video and the AI passes are always online |
+
+Nothing else on this server spends money: the other nine `project_*` tools, `assistant_tools` and the three `manual_*` tools are free. `project_reference_pictures` with `list: true` is free. `sound_voice_candidates` makes its takes on this Mac and is free. `sound_voice_model_download` costs disk space (about 3.1 to 3.6 GB a model) and minutes of time. Rendering, stabilising and exporting cost computer time only.
 
 ### What can and cannot be undone
 
@@ -164,9 +187,13 @@ Nothing else on this server spends money: the nine `project_*` tools and the thr
 | Any change to the timeline | Yes, with `undo` and `redo`. One tool call, or one `timeline_apply_edits` batch, is one step. The app keeps 200 steps in memory; they are lost when the project closes or the app quits |
 | The edit's source list (`source_import`, `sources_rescan`, `picture_generate`) | No. The source list is not part of undo. The files stay in the project folder |
 | An edited sound file (`sound_file_edit`) | Yes, with `sound_file_restore`, which puts back the first version. This works for WAV files. For a sound that is not a WAV file, the edit is written to a new WAV file beside it and `sound_file_restore` has no earlier version to put back |
-| A change to the project (`project_put`, `project_move`) | Not by a tool. The change is recorded as one step of the app's own undo, so the person can undo it in the app with ⌘Z, unless the **Script** section was on screen when you made it: changes made then are not recorded. You can also put an item back yourself with `project_put`, if you read it with `project_get` before you changed it |
-| A deleted item (`project_delete`) | Not by a tool. The person can undo it in the app, on the same condition. To put it back yourself you need the whole item as `project_get` returned it before the delete (with `full: true` for a scene or a sequence), sent again with `project_put`. Files on disk are not removed by the delete |
-| A change to the project's sound (`sound_voice_set`, `sound_voices_cast`, `sound_line_direct`, `sound_lines_direct`, `sound_take_use`, `sound_line_clear_take`, the music and sound-note tools) | Not by an agent: no tool undoes it. The change goes through the app's own undo, so the person can undo it in the app, on the same condition |
+| A change to the project (`project_put`, `project_move`) | Not by a tool. Each change is recorded as one step of the app's own undo, named "Agent Change", so the person can undo it in the app with **Edit › Undo Agent Change**. It is recorded whichever section is on screen, the **Script** section included. You can also put an item back yourself with `project_put`, if you read it with `project_get` before you changed it |
+| A deleted item (`project_delete`) | Not by a tool. The person can undo it in the app, in the same way. To put it back yourself you need the whole item as `project_get` returned it before the delete (with `full: true` for a scene or a sequence), sent again with `project_put`. Files on disk are not removed by the delete |
+| A change to the project's sound (`sound_voice_set`, `sound_voices_cast`, `sound_voice_choose`, `sound_voice_release`, `sound_line_direct`, `sound_lines_direct`, `sound_take_use`, `sound_line_clear_take`, the music and sound-note tools) | Not by an agent: no tool undoes it. The change is one "Agent Change" step of the app's own undo, so the person can undo it in the app, in the same way |
+| A picture made by `project_shot_pictures` | The shot's link to the picture is one "Agent Change" step, which the person can undo. The picture files stay in the shot's folder: undo does not remove a file |
+| A picture made by `project_reference_pictures` | The same: each picture stored on its owner is an "Agent Change" step, and the file stays. A costume's front picture made again with `regenerate` is written over the old file, which undo does not bring back |
+| Takes made by `sound_voice_candidates` | Nothing in the project changed. The files stay until the next call for the same character replaces them |
+| A change made by an Assistant tool run with `assistant_run` | Not by a tool, and there is no **Undo assistant changes** for it: that button belongs to a card applied in the chat. What the tool changes in the project is recorded as an "Agent Change" step of the app's own undo, whichever section is on screen, the **Script** section included, so the person can undo it with **Edit › Undo Agent Change**. Files the tool wrote (pictures, takes, video) stay |
 | A take re-made with `sound_lines_voice` and `regenerate: true` | No. The new sound is written over the line's file |
 | Answers from `sound_line_perform` that were not chosen | No. They are deleted when you choose one with `sound_take_use`, and when you call `sound_line_perform` again for the same line |
 | A file written over by `export_movie` or `sound_report` | No |
@@ -180,6 +207,10 @@ Nothing else on this server spends money: the nine `project_*` tools and the thr
 | Timeline tools | The edit: the file `editor/edit.json` in the project folder | Saved after every change. The edit is not part of the project file |
 | `project_put`, `project_move`, `project_delete` | The open project itself | The project is marked as having unsaved changes. The app's autosave then writes the project file about half a second later, when the project folder can be written. `project_save` writes it at once |
 | `sound_*` tools that change something | The open project itself | As for the project tools: autosave about half a second later, or `project_save` at once |
+| `project_reference_pictures` | Picture files in the owner's folder, and the path on the owner in the open project: a character's `base_image`, a location's `primary_image` and variation pictures, a costume's `image_front`, a prop's `thumbnail`, an angle's `image` | The files at once; the project as for the project tools |
+| `project_shot_pictures` | Picture files in each shot's folder, and the shot's `preview_image` in the open project | The files at once; the project as for the project tools |
+| `sound_voice_candidates` | Sound files in the project folder. The project is not changed | At once |
+| `assistant_run` | Whatever the Assistant tool changes: the open project, and files in the project folder for the tools that generate | As that tool does in the chat |
 | `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` | App-wide settings and files on this Mac, for every project | At once |
 | `source_import`, `picture_generate`, `sound_music_add`, a sound note's `file`, voicing | Files copied or written into the project folder | At once |
 | `export_movie`, `sound_report` | A file in the project's `exports` folder, or at the `path` you give | At once |
@@ -192,6 +223,9 @@ Files the tools write inside the project folder:
 | `assets/editor/imports/` | Files brought in with `source_import` |
 | `assets/editor/generated/` | Pictures made with `picture_generate` |
 | `assets/audio/dialogues/` | Voice takes, one per line, and the kept takes of each line |
+| `assets/audio/voices/<character id>/` | The takes to choose a character's voice from (`candidate-1.wav` and so on, with their words in `candidates.txt`) and the chosen take (`voice.wav`) |
+| `assets/shots/shot_<number>/` | Shot previews made with `project_shot_pictures`: `latest.png`, a dated copy and the prompt as text |
+| `assets/characters/<Name>/`, `assets/locations/<Name>/`, `assets/props/<Name>/` | Reference pictures made with `project_reference_pictures`: a character's base picture; a location's primary picture and `day.png`, `night.png`, `golden_hour.png`, `overcast.png`; a costume's `costumes/<Costume>/front.png`; a prop's `concept_<number>.png`; an angle's `angles/<angle id>/preview_<date>.png` |
 | `assets/audio/soundtracks/` | Music brought in with `sound_music_add` |
 | `assets/audio/sound/` | Sound files attached to sound notes |
 | `exports/` | Movies from `export_movie` and lists from `sound_report` |
@@ -203,7 +237,7 @@ Files the tools write inside the project folder:
 | Job | What an outside agent can do | Tools |
 |---|---|---|
 | Project | Read the whole project at a glance; find what is missing; see how long everything lasts; save | `project_overview`, `project_check`, `project_timing`, `project_save` |
-| Project | Set the project's own fields: title, genre, type, director, description, logline, tagline, status, picture size, reading speed, default look | `project_put` with `kind: "project"` (`name`, `genre`, `project_type`, `director`, `description`, `overview_logline`, `overview_tagline`, `status`, `preview_resolution`, `reading_speed_wpm`, `default_film_style`) |
+| Project | Set the project's own fields: title, genre, type, director, description, logline, tagline, status, picture size, the look of pictures drawn on this Mac, reading speed, default film look | `project_put` with `kind: "project"` (`name`, `genre`, `project_type`, `director`, `description`, `overview_logline`, `overview_tagline`, `status`, `preview_resolution`, `picture_look`, `reading_speed_wpm`, `default_film_style`) |
 | Writing | Create, rename, reorder and delete sequences and scenes; move a scene to another sequence; set a scene's description, location, time of day, weather, notes and status | `project_put` (`kind: "sequence"`, `"scene"`), `project_move`, `project_delete` |
 | Writing | Write, change, reorder and delete dialogue, actions, narration and scene notes; move one to another scene; attach an action to a line | `project_put` (`kind: "dialogue"`, `"action"`, `"narration"`, `"scene_note"`), `project_move`, `project_delete` |
 | Writing | Read the script as data: every line, action and narration with its id and order | `project_list`, `project_get` |
@@ -220,6 +254,9 @@ Files the tools write inside the project folder:
 | Timing | Set or clear a hand-set length on a line, an action or a narration; set a shot's planned length; set the reading speed | `project_put` (`manual_duration`, where `null` clears it; a shot's `duration`; the project's `reading_speed_wpm`) |
 | Timing | Read the film's length, each scene's length, and when each line, action and shot plays | `project_timing` |
 | Pictures | See the project's pictures: scene, location, shot, character and prop pictures | `sources_rescan`, `sources_list`, `source_view` |
+| Pictures | Make the reference pictures the project still lacks, in the order they depend on each other: each character's base picture, each location's primary picture and its pictures for the times of day its scenes use, each costume's front picture, each prop's concept picture, each named angle's picture | `project_reference_pictures` |
+| Pictures | Make the shot previews: every missing one, one scene's, or the shots you name, the way the app's own **Generate** does | `project_shot_pictures` |
+| Pictures | Have the app make a character's reference pictures, a location's pictures, a scene's overview picture, a vision-board picture, or the pictures every character and location is missing | `assistant_run` with `generate_character_images`, `generate_location_images`, `generate_scene_image`, `generate_vision_board_image`, `generate_missing_images` |
 | Pictures | Make a new still picture, with project pictures as references. It is saved as a loose file in the edit's sources, attached to nothing | `picture_generate` |
 | Pictures | Bring a picture file on this Mac into the edit's sources | `source_import` |
 | Pictures | Point a shot, a character, a location or a prop at a picture file that is already inside the project folder, such as one made with `picture_generate` | `project_put` (a shot's `preview_image`, a character's `base_image`, a location's `primary_image`, a prop's `thumbnail`) |
@@ -227,6 +264,7 @@ Files the tools write inside the project folder:
 | Looks | Create and change the project's own looks, and choose the look of the project, a scene or a shot | `project_put` (`kind: "film_style"`; `default_film_style`; `style_override`) |
 | Sound | See what is voiced, directed and missing | `sound_overview`, `sound_lines_list` |
 | Sound | Cast voices; choose the voice service; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
+| Sound | For dialogue voiced on this Mac: make a few voices from a character's description, make one of them the character's voice so that every line copies it, or let it go | `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Sound | Add, change and remove music tracks (from files on this Mac) | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Sound | Write sound notes into scenes and attach sound files | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -235,44 +273,46 @@ Files the tools write inside the project folder:
 | Editing | Look at the result and check it | `render_frame`, `render_contact_sheet`, `timeline_check`, `audio_measure_loudness`, `playhead_set` |
 | Production | Read and write schedule items, plan tasks, cast and crew members, teams, equipment and its allocations, and the lighting and effects library lists. No plan is checked | `project_list`, `project_get`, `project_put`, `project_delete` (`kind: "schedule_item"`, `"gantt_task"`, `"cast_member"`, `"crew_member"`, `"team"`, `"equipment"`, `"equipment_allocation"`, `"lighting"`, `"effect"`) |
 | Production | Read and write the budget, its lines, expenses and purchase orders | `project_get` and `project_put` with `kind: "project"` (`project_budget`) |
+| The Assistant's tools | List the in-app Assistant's tools and run one, with no approval card: import a screenplay, make a video of a shot, write a biography, analyse traits or the timeline, check the schedule for conflicts, open a screen of the app, search the web | `assistant_tools`, `assistant_run` |
 | Manual | Read this user manual: list the chapters, read a chapter or a section, search | `manual_index`, `manual_read`, `manual_search` |
 | Export | Export the edit as a movie or a sound file | `export_movie` |
 | Export | Write the sound team's lists as CSV files: dialogue, voices, music, sound | `sound_report` |
 
 ## What you cannot do today
 
-Each row was checked against the full tool list. "Assistant" names the in-app Assistant's tool where it has one: an outside agent cannot call it, but the person can ask the Assistant in the app.
+Each row was checked against the full tool list. A job that one of the in-app Assistant's tools does is not in this table, because `assistant_run` runs that tool: importing a screenplay, the pictures of characters, locations, scenes and the vision board, a video of a shot, the trait, biography and timeline passes, the schedule's conflict check, opening a screen and searching the web.
 
 | Job | What an outside agent cannot do | Tool on this server | Who can do it |
 |---|---|---|---|
-| Project | Create, open, close or sync a project; take or restore a snapshot | No tool exists. The server runs only while a saved project is open | A person, in the app |
-| Writing | Import a screenplay | No tool exists | A person; Assistant `import_screenplay` |
+| Project | Create, open, close or sync a project; take or restore a snapshot | No tool exists. The server runs only while a saved project is open. An agent that can run commands on this Mac can start the app with an existing project open (`--open-project`, see "Connect as an agent") | A person, in the app |
 | Writing | Lock scene numbers or start a revision round | No tool exists | A person, in the app |
-| Characters | Detect characters from the script, analyse traits, or read a character from a photo | No tool exists. Write the fields yourself with `project_put` | A person; the Assistant for traits and biography |
-| Pictures | Have the app generate a character, costume, location, location-angle, prop, scene, shot, poster or vision-board picture | No tool exists. `picture_generate` makes a loose picture from a prompt you write and the references you list. `project_put` can then store its path on a shot, a character, a location or a prop, and the app shows the picture there (read from the code, not tested). That is not the app's own generation: the words are not built from the item's fields, the references are not chosen by the app's rules, the picture is not made at the project's picture size, and the file is not put in the item's folder, so a shot's version history, a location's variations, a character's angles and costume pictures cannot be made this way | A person; the Assistant for character, location, scene and vision-board pictures |
+| Characters | Detect characters from the script, or read a character from a photo | No tool exists. Write the fields yourself with `project_put` | A person, in the app |
+| Characters | Bring a recording of a real person in as a character's voice | No tool exists. A chosen voice is one of the takes `sound_voice_candidates` made | Nobody |
+| Pictures | Have the app generate a keyframe or poster picture, or a floor plan | No tool exists. `picture_generate` makes a loose picture from a prompt you write and the references you list; that is not the app's own generation | A person, in the app |
+| Pictures | Make a costume's other five pictures (only the front is made), a location variation for a time of day other than Day, Night, Golden Hour and Overcast, or an angle's picture composed in the Studio (with a sketch or a camera placement) | No tool exists. `project_reference_pictures` makes the front costume picture, the four named variations and an angle's picture drawn from words and the primary picture. A character's six angle pictures are made with `assistant_run` and `generate_character_images` | A person, in the app |
 | Pictures | Edit a picture, sketch, or place story elements in the Studio | No tool exists | A person, in the app |
-| Shots | Make a **shot preview** or a storyboard picture for a shot | No tool exists | A person, in the app |
-| Shots | Generate a video for a shot | No tool exists | A person; Assistant `generate_shot_video` |
+| Shots | Draw a storyboard sketch for a shot, or make a shot preview from a prompt edited by hand | No tool exists. `project_shot_pictures` makes shot previews from the app's own words | A person, in the app |
+| Shots | Make a video of a shot from its picture, with keyframes or reference pictures | No tool exists. `assistant_run` with `generate_shot_video` makes a clip from words only | A person, in the app |
 | Shots | Renumber shots 1 to N in story order and move their picture folders | No tool exists. `project_put` gives a new shot the next free number, and `project_move` renumbers nothing | A person, with **Move Up** and **Move Down** in the Outline |
 | Timing | Add a Timeline flag, or a lighting, SFX or support cue | No tool exists. Flags are not in the project file, and the cue lists are not a kind | A person, for flags and for lighting and SFX cues |
 | Sound | Bring a recording made outside the app into the project as a line's take | No tool copies the file. `project_put` can set a line's `audio_file_path` to a sound file that is already inside the project folder | A person, in the app |
 | Sound | Compose or generate music or sound effects | No tool exists. Music and sound files must already be on this Mac | Nobody in the app |
-| Sound | Choose the text or picture service, pick a model, or download the text or picture model | No tool exists. Only the dialogue voice service and voice models can be set | A person, in **Settings** |
+| Sound | Choose the text or picture service, pick a model, set the app-wide picture look, or download the text or picture model | No tool exists. Only the dialogue voice service, the voice models and the project's own picture look (`picture_look`) can be set | A person, in **Settings** |
+| Sound | Hear a take, or a voice to choose from | No tool plays sound to an agent. `sound_file_info` measures a file | A person |
 | Editing | Keep more than one timeline in a project | No tool exists. A project has one edit | Nobody |
 | Editing | Freeze a frame of running video; add an audio effect; change a marker once added; export part of the timeline | No tool exists | Nobody |
-| Production | Have the app fill a schedule item from its scene, run **Sync** on the Gantt tab, or check the schedule for conflicts | No tool exists. `project_put` stores a production item exactly as you write it | A person; Assistant `get_schedule_conflicts` |
+| Production | Have the app fill a schedule item from its scene, or run **Sync** on the Gantt tab | No tool exists. `project_put` stores a production item exactly as you write it | A person, in the app |
 | Vision board | Create a board | No tool exists: boards are not a kind. A card goes on a board that exists, through its `board_id` | A person, in the app |
 | Export | Export a script, a PDF, a shot list, a storyboard, a stripboard, a character sheet, a board or the accounts | No tool exists | A person, in the app |
 | Other | Read the account's plan | No tool exists. No call on this server is checked against a plan | A person, in the app |
-| Other | Navigate the app or select something for the person to see | No tool exists. `playhead_set` moves the Editor's playhead only | Assistant `navigate` |
-| Other | Ask the person to approve a change or a spend inside the app | No tool exists | Ask in your own conversation |
-| Other | Search the web through the server | No tool exists | Use your own tools |
+| Other | Open the Help window, the Assistant's chat or the Studio | No tool exists. `assistant_run` with `navigate` opens a section of the app | A person, in the app |
+| Other | Ask the person to approve a change or a spend inside the app | No tool exists. `assistant_run` shows no approval card | Ask in your own conversation |
 
-An agent that needs a scene, a line, a shot, a character, a location or a prop that does not exist can create it with `project_put`. An agent that needs the app's own picture of a character, a place or a shot (made from the item's fields and reference pictures, at the project's size) must stop and ask the person to make it in the app, or through the in-app Assistant for character and location pictures, and then continue.
+An agent that needs a scene, a line, a shot, a character, a location or a prop that does not exist can create it with `project_put`. An agent that needs the app's own picture of a character, a place, a costume, a prop or a location angle calls `project_reference_pictures`; for the picture of a shot it calls `project_shot_pictures`. Make the reference pictures before the shot pictures. For a floor plan, a keyframe or a poster, stop and ask the person to make the picture in the app, and then continue.
 
 ## Tool reference
 
-The server has 118 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 30 `sound_*` tools, 9 `project_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 125 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 33 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -289,9 +329,9 @@ The server has 118 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: history | `agents#tools-history` | `timeline_apply_edits`, `undo`, `redo`, `history` |
 | Tools: rendering and export | `agents#tools-rendering-and-export` | `render_frame`, `render_contact_sheet`, `export_movie` |
 | Tools: sources and pictures | `agents#tools-sources-and-pictures` | `sources_list`, `source_get`, `source_view`, `source_import`, `sources_rescan`, `picture_generate` |
-| Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_save` |
+| Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_reference_pictures`, `project_shot_pictures`, `assistant_tools`, `assistant_run`, `project_save` |
 | Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
-| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
+| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -303,7 +343,7 @@ Each entry gives the tool's name, what it does, three flags and its parameters.
 
 | Flag | Meaning |
 |---|---|
-| Read-only | `yes` for the 30 tools the server marks read-only. They change nothing |
+| Read-only | `yes` for the 31 tools the server marks read-only. They change nothing |
 | Changes the project | `no`; `yes (the edit)`: changes the timeline, saved in `editor/edit.json`; `yes (the project)`: changes the open project's own data; `yes (files)`: writes a file without changing the edit or the project's data; `no (app-wide)`: changes a setting or files of the app on this Mac, for every project |
 | Spends money | `no`, or when and how much. See "Tools that spend money" in "Ground rules for agents" |
 
@@ -1406,7 +1446,7 @@ The result gives the new `source`, the `service` and `model` used, the `seconds`
 
 ## Tools: the project
 
-The nine `project_*` tools read and change the project that is open in the app: the same data the app's own screens edit. With no project open they are refused. They work on the project as it is stored, so every field has the name it has in the project file: `12-project-file.md` lists every key, its type and its allowed values, section by section. Read the section for a kind before you write it.
+The eleven `project_*` tools read and change the project that is open in the app: the same data the app's own screens edit. Nine of them work on the project's data and spend nothing; `project_reference_pictures` and `project_shot_pictures` make pictures. This section also holds `assistant_tools` and `assistant_run`, which reach the in-app Assistant's tools. With no project open all thirteen are refused. They work on the project as it is stored, so every field has the name it has in the project file: `12-project-file.md` lists every key, its type and its allowed values, section by section. Read the section for a kind before you write it.
 
 How these tools behave:
 
@@ -1580,9 +1620,108 @@ Read-only: yes · Changes the project: no · Spends money: no
 |---|---|---|---|---|
 | `scene` | string | no | default the whole film | A scene, by id or name: its lines, actions and shots with their times |
 
+### `project_reference_pictures`
+
+Makes the reference pictures the project still lacks, one after another, each as the app's own button for it does, and stores each on its owner. Shots are matched to these pictures, so make them before `project_shot_pictures`. The pictures are made in this order, because the later ones are drawn from the earlier ones:
+
+| Order | `kind` | What is made | Drawn from | Stored as |
+|---|---|---|---|---|
+| 1 | `character` | Each character's base picture. Not the six angle pictures: `assistant_run` with `generate_character_images` makes those | The character's fields. It is the picture the Assistant's `generate_character_images` makes | The character's `base_image` |
+| 2 | `location` | Each location's primary picture, then one picture for each of Day, Night, Golden Hour and Overcast that a scene set there has as its `time_of_day` | The location's fields; a time-of-day picture is drawn from the primary picture. They are the pictures the Assistant's `generate_location_images` makes | The location's `primary_image`; `assets/locations/<Name>/day.png`, `night.png`, `golden_hour.png`, `overcast.png` |
+| 3 | `costume` | The front picture of each costume in a character's wardrobe. Not the costume's other five pictures | The costume's fields, on the wearer's base picture | The costume's `image_front`: `assets/characters/<Name>/costumes/<Costume>/front.png` |
+| 4 | `prop` | Each prop's concept picture | The prop's name, description, category and specifications, with the prop's reference photos | The prop's `thumbnail`: `assets/props/<Name>/concept_<number>.png` |
+| 5 | `angle` | The picture of each named angle of a location | The words "Establishing view of <location> from the angle "<name>".", the angle's description, and the location's primary picture | The angle's `image`: `assets/locations/<Name>/angles/<angle id>/preview_<date>.png` |
+
+A picture is wanted when its owner has no path for it, or when the file at that path is gone. A scene belongs to a location when its `location` is the location's name (letter case is ignored). A time of day outside the four words, such as "Dusk", gets no picture of its own: shots of that scene use the primary picture.
+
+It answers with `made` (a list: `kind`, `of`, `picture`, the path in the project folder), `failed` (a list: `kind`, `of`, `problem`), `remaining`, `service` (the image service used), `onThisMac`, `estimatedCost` (0 on this Mac, else $0.04 for each picture made) and a `note`. `of` names the owner: "Iris Rao" for a base picture, "Harbour Office: primary" or "Harbour Office: night" for a location picture, "Iris Rao: Audit Whites" for a costume, the prop's name for a prop, "Harbour Office: From the door" for an angle. At most `limit` pictures are made in one call: call again while `remaining` is above 0.
+
+With `list: true` nothing is made. The answer is `wanted` (a list: `kind`, `of`), `count`, `service`, `onThisMac`, `estimatedCost` for all of them, and a `note`. Call it first, to tell the person what will be made, by which service and at what cost.
+
+What stops one picture, without stopping the call:
+
+| `problem` | Cause | What to do |
+|---|---|---|
+| "<Name> has no base picture yet. Make the character's picture first: the costume is drawn on it." | A costume was asked for before its wearer has a base picture | Make the character's picture first (leave `kinds` out, or include `character`) |
+| "<Place> has no primary picture yet. Make that first: the others are drawn from it." | A time-of-day picture was asked for before the primary picture exists | Make the location's primary picture first |
+| "<Place> has no primary picture yet. Make the location's picture first: the angle is drawn from it." | An angle was asked for before the primary picture exists | The same |
+
+A picture that failed is still wanted, and the next call tries it again. A failure does not use up `limit`: the call goes on to the pictures after it, and stops early only after 12 failures. `remaining` counts the pictures the call did not reach.
+
+Limits to tell the person about:
+
+- An angle's picture made this way is a new drawing of the place, from words and the primary picture. It is not composed in the Studio: there is no sketch and no camera placement. How well the view follows the angle's description on the real picture model is not yet measured.
+- Only the front picture of a costume is made, and only the base picture of a character.
+- You cannot judge a likeness as the person can. Look at a picture with `sources_rescan` and `source_view`, and ask the person to look too.
+
+Read-only: no · Changes the project: yes (the project), and writes picture files · Spends money: about $0.04 a picture when the image service is online; nothing on this Mac, where a picture takes about a minute. No approval is asked and no plan is checked
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `kinds` | list | no | `character`, `location`, `costume`, `prop`, `angle`; default all | Only these kinds. Another word is refused |
+| `names` | list | no | default everything | Only the pictures of these: character, location or prop names. A character's name covers their costumes; a location's name covers its time-of-day pictures and its angles |
+| `regenerate` | boolean | no | default `false` | Make pictures again where one already exists. It is refused without `kinds` or `names`, because it replaces pictures the person may have chosen |
+| `list` | boolean | no | default `false` | Make nothing: list the pictures that would be made |
+| `limit` | integer | no | 1 to 12, default 4 | How many pictures at most in this call |
+
+Each picture stored is one "Agent Change" undo step for the person. Undoing it puts the owner back as it was before the picture; the file stays in the project folder.
+
+### `project_shot_pictures`
+
+Makes the picture (the **shot preview**) of each shot that has none, one after another, exactly as **Generate** on the shot's page does: with the project's pictures of the place, the people and the props as references, the app's own words for the shot, and the image service chosen in **Settings › AI Services**. Each picture is saved in the shot's folder (`assets/shots/shot_<number>/latest.png`, with a dated copy and the prompt as text) and stored on the shot as `preview_image`. It is the same job as **Make the N missing pictures** above the Storyboard grid (`05-shots-and-storyboard.md`, "Make every missing shot picture").
+
+A shot needs a picture when it has no `preview_image`, or when that file is gone from the project folder. With neither `scene` nor `shots` the whole project is taken. At most `limit` pictures are made in one call; the answer says how many remain, so call again until `remaining` is 0.
+
+It answers with `made` (a list: `shot`, the shot's number; `id`; `picture`, the path in the project folder), `failed` (a list: `shot`, `id`, `problem`), `remaining`, `service` (the image service used), `onThisMac`, `estimatedCost` (0 on this Mac, else $0.04 for each picture made) and a `note`. A shot that fails does not stop the call. A shot named in `shots` that does not exist refuses the whole call before any picture is made.
+
+Before you call it: make the reference pictures (`project_reference_pictures`, repeated while `remaining` is above 0) and run `project_check`, or the shots have nothing to match. On this Mac a picture takes about a minute, so a call with a high `limit` takes many minutes; at most four reference pictures reach the model, and three people in one shot get mixed (`05-shots-and-storyboard.md`, "Which reference pictures are sent").
+
+Read-only: no · Changes the project: yes (the project), and writes picture files · Spends money: about $0.04 a picture when the image service is online; nothing on this Mac. No approval is asked and no plan is checked
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `scene` | string | no | default the whole project | Only this scene's shots, by id or name |
+| `shots` | list | no | — | Only these shots, by id or shot number. Overrides `scene` |
+| `regenerate` | boolean | no | default `false` | Make the picture again for shots that already have one |
+| `limit` | integer | no | 1 to 12, default 4 | How many pictures at most in this call |
+
+The picture stored on each shot is one "Agent Change" undo step for the person. Undoing it clears the shot's picture; the files stay in the shot's folder. With `regenerate`, the earlier picture stays in the shot's history as a dated copy.
+
+### `assistant_tools`
+
+Lists the tools of the in-app Assistant: for each its `name`, a `summary`, what it `does` (`reads`, `changes` or `spends`), the lowest `plan` on which the app's own chat offers it, and its `arguments` as a JSON Schema. They cover jobs no other tool on this server does: pictures made and attached to a character, a location, a scene or the Vision Board, the pictures a project is missing, a video of a shot, importing a screenplay, the biography, trait and timeline passes, the schedule, the plan, the budget and the people. `10-assistant.md`, "Tool reference", describes each tool. Run one with `assistant_run`.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+No parameters.
+
+### `assistant_run`
+
+Runs one tool from `assistant_tools`, at once, with the arguments that tool lists. It returns `tool` and `result`: what the tool reports, as an object when the tool answers in JSON and as text otherwise.
+
+What is checked, and what is not:
+
+| | In the app's chat | Through `assistant_run` |
+|---|---|---|
+| The tool's name | Must be one of the Assistant's tools | The same. An unknown name is refused: "the Assistant has no tool …" |
+| The arguments | Checked by the tool before a card is shown | The same check. A missing or wrong argument, or a name that matches nothing, is refused with the tool's own message |
+| Approval | A card with the change and its cost, applied when the person agrees | None. The tool acts at once |
+| The plan | A tool outside the account's plan is not offered | Not checked. `plan` in `assistant_tools` is for your information |
+| Cost | An estimate on the card | None is shown. A tool that spends, spends |
+| Undo | **Undo assistant changes** for the last applied card | No **Undo assistant changes** button. The change is an undo step named "Agent Change" in the app (**Edit › Undo Agent Change**), recorded also while the **Script** section is on screen |
+
+These tools name things by their name (a scene, a character, a location), not by id; a shot by its number. A tool takes as long as its job takes: `import_screenplay` a minute or two, a picture on this Mac about a minute. `generate_shot_video` orders the clip and returns; the clip arrives later as a take. `import_screenplay` replaces the project's sequences, scenes, dialogue, characters, locations and props: ask the person first.
+
+Read-only: no · Changes the project: depends on the tool (`does` in `assistant_tools`) · Spends money: when the tool's `does` is `spends` and the service it uses is online
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `tool` | string | yes | A name from `assistant_tools` | The tool to run |
+| `arguments` | object | no | default `{}` | Its arguments, as its entry in `assistant_tools` describes them |
+
 ### `project_save`
 
-Saves the open project to its file now. Without it, a change is saved by the app's autosave about half a second after it is made.
+Saves the open project to its file now. Without it, a change is saved by the app's autosave about half a second after it is made. When the file cannot be written the call is refused: "The project could not be saved: its file is missing or cannot be written."
 
 Read-only: no · Changes the project: yes (files) · Spends money: no
 
@@ -1654,7 +1793,7 @@ The switch in the Sound section's settings that turns directing-before-voicing o
 
 ### `sound_line_voice_plan`
 
-Says, for one line and with the settings as they are, which service and model will speak it (`service`, `model`, `where`), whether that is free (`free`), and the line's `emotion`. For a model on this Mac it also gives `told`: exactly what the model will be given. For Qwen3-TTS that is the language and the voice description built from the character (gender, age, cast voice, tone, personality, pace, accent, style) with the line's emotion. For svara-TTS it is the language voice, the emotion tag and the text. `problem` says what is missing when the line cannot be voiced; `warning` says when the character's gender is not set. Read it before voicing, to check that a character will sound right.
+Says, for one line and with the settings as they are, which service and model will speak it (`service`, `model`, `where`), whether that is free (`free`), and the line's `emotion` (empty when the line has none). For a model on this Mac it also gives `told`: what the model will be given. For Qwen3-TTS Voice Design that is `language` and `voiceAndDelivery`: the voice description built from the character (gender, age, cast voice, tone, personality, pace, accent, style), followed by "This line is spoken: <emotion>." when the line has an emotion. For svara-TTS it is the language `voice`, the `emotionTag` and the `text`. For a line that copies its character's chosen voice (dialogue is voiced on this Mac, the character has a chosen voice whose file is in the project, the `copy` model is downloaded, and the line is not in an Indian script), `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` ("the character's chosen voice") and `delivery` (the "This line is spoken: …" sentence, or `none`). A line with no emotion and no usable tags has no "This line is spoken" sentence: the character's style is part of the description and is not repeated as the line's emotion. `problem` says what is missing when the line cannot be voiced; `warning` says when the character's gender is not set. Read it before voicing, to check that a character will sound right.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1666,7 +1805,7 @@ Read-only: yes · Changes the project: no · Spends money: no
 
 ### `sound_voices_list`
 
-Lists every character with `id`, `name`, `role`, `gender`, `age` (in years), `voice`, the voice the app would choose for a character without one (`wouldGet`), `tone`, `personality`, `pace`, `accent`, `voiceAge`, `style` and the number of `lines` they speak. It also lists every voice that can be cast, as women's, men's and other voices. For a character's other fields use `project_get` with `kind: "character"`.
+Lists every character with `id`, `name`, `role`, `gender`, `age` (in years), `voice`, the voice the app would choose for a character without one (`wouldGet`), `tone`, `personality`, `pace`, `accent`, `voiceAge`, `style`, `chosenVoice` (the path of the character's chosen take in the project folder, or an empty text when no voice is chosen) and the number of `lines` they speak. It also lists every voice that can be cast, as women's, men's and other voices. For a character's other fields use `project_get` with `kind: "character"`.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1690,6 +1829,50 @@ Read-only: no · Changes the project: yes (the project) · Spends money: no
 | `gender` | string | no | `male`, `female`, `neutral` or `other` | The character's gender. A voice model on this Mac needs `male` or `female` to know whose voice to make |
 | `years` | number | no | A whole number from 0 to 150 | The character's age in years. A voice model on this Mac builds the voice from it |
 | `style` | string | no | — | Free notes on the voice, such as "calm and low, never raises it" |
+
+### `sound_voice_candidates`
+
+For dialogue voiced on this Mac. Makes a few different voices from a character's description, each speaking the same line, and saves them as takes in the project folder (`assets/audio/voices/<character id>/candidate-1.wav` and so on). One of them is then made the character's voice with `sound_voice_choose`; after that every line of the character copies it, and the character sounds like one person on every line. Without a chosen voice the model builds the voice afresh for every line, and one character can sound like different people.
+
+It answers with `character`, the `line` spoken, the `description` the voices were made from, and `candidates` (a list: `candidate`, its number from 1; `file`, its path in the project folder). Takes made by an earlier call for the same character are replaced. The project's data is not changed.
+
+You cannot hear the takes. Tell the person where the files are and let them choose, or choose the first and say that you did.
+
+It needs Qwen3-TTS Voice Design downloaded (`sound_voice_model_download` with `model: "qwen"`); it works whichever service **Dialogue Voices** is set to. A `line` written in an Indian script is refused: those lines are spoken by svara-TTS, which has one voice of each kind.
+
+Read-only: no · Changes the project: yes (files) · Spends money: no; a few seconds a voice, on this Mac
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `character` | string | yes | — | The character, by name or id |
+| `count` | integer | no | 1 to 6, default 3 | How many voices |
+| `line` | string | no | default: the longest of the character's own lines of 8 to 26 words, else a standard sentence | The words they speak. Keep it to 8 to 26 words: a take longer than 15 seconds cannot be chosen. The length is not checked here |
+| `round` | integer | no | 0 to 50, default 0 | Give 1, 2, 3 … to hear other voices from the same description |
+
+### `sound_voice_choose`
+
+Makes one of the takes from `sound_voice_candidates` the character's voice. The take is copied to `assets/audio/voices/<character id>/voice.wav`, and the character gets `voice_reference` (that path), `voice_reference_text` (the words spoken in it) and `voice_reference_description` (the description it was made from). From then on every line of the character that is voiced on this Mac is spoken by Qwen3-TTS Voice Copy, copying that take, with the line's emotion given beside it, whichever model is preferred for everyone else. A line written in an Indian script still goes to svara-TTS.
+
+It answers with `character`, `voice` (the path), `copied` and a `note`. `copied` is false when the voice-copying model is not downloaded: the choice is saved, and lines are still made from the description until you call `sound_voice_model_download` with `model: "copy"`. Takes that exist are not re-made: voice the lines again (`sound_lines_voice` with `character` and `regenerate: true`).
+
+It is refused when that take is not in the project ("Make the voices again") and when the take is longer than 15 seconds.
+
+Read-only: no · Changes the project: yes (the project) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `character` | string | yes | — | The character, by name or id |
+| `candidate` | integer | yes | 1 to 6 | Which take, 1 for the first |
+
+### `sound_voice_release`
+
+Stops copying a chosen voice: the character's voice is made from the description on every line again. The chosen take's file is left in the project folder. Takes that exist are not re-made.
+
+Read-only: no · Changes the project: yes (the project) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `character` | string | yes | — | The character, by name or id |
 
 ### `sound_voices_cast`
 
@@ -1726,9 +1909,9 @@ Read-only: no · Changes the project: no (app-wide: files on this Mac) · Spends
 
 | Parameter | Type | Required | Allowed values or default | Meaning |
 |---|---|---|---|---|
-| `model` | choice | yes | `qwen`, `svara`, `copy` | `qwen`: Qwen3-TTS Voice Design, about 3.1 GB. `svara`: svara-TTS, about 3.6 GB with its decoder. `copy`: the voice-copying model, about 3.1 GB |
+| `model` | choice | yes | `qwen`, `svara`, `copy` | `qwen`: Qwen3-TTS Voice Design, about 3.1 GB. `svara`: svara-TTS, about 3.6 GB with its decoder. `copy`: Qwen3-TTS Voice Copy, the voice-copying model, about 3.1 GB |
 
-Downloading `copy` changes nothing today: the model copies a character's chosen voice from a take, and no screen and no tool sets a chosen voice yet.
+`copy` is needed only for characters with a chosen voice (`sound_voice_choose`): it speaks their lines by copying the chosen take. It speaks for nobody else.
 
 ### `sound_voice_model_remove`
 
@@ -2020,7 +2203,7 @@ No parameters.
 
 ### `tools_list`
 
-Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 118 tools: `tools/list` in the protocol does that.
+Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 125 tools: `tools/list` in the protocol does that.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2035,7 +2218,7 @@ Each recipe names the tools in order. Ids in angle brackets come from the earlie
 
 ### Build a scene from nothing
 
-This writes a new scene with its place, its people, its lines and its shots, and then checks it. Everything here is free and takes effect at once. It makes no picture and no voice: those follow, and the pictures need a person.
+This writes a new scene with its place, its people, its lines and its shots, and then checks it. Everything in steps 1 to 9 is free and takes effect at once. The pictures follow in steps 11 and 12, which spend when the image service is online; the voices are the next recipe.
 
 1. `project_overview`. Note the sequence the scene goes in, and the names of the characters and locations that exist, so that you reuse them and do not make a second "Noor".
 2. Read the keys you are about to write: `manual_read` with `{"chapter": "project-file#sequences-and-scenes"}`, then `project-file#dialogue-actions-and-narration`, `project-file#shots-and-takes`, `project-file#characters` and `project-file#locations-and-angles`.
@@ -2082,7 +2265,10 @@ This writes a new scene with its place, its people, its lines and its shots, and
 7. `project_check` with `{"scene": "The Ledger"}`. Fix what you can with `project_put`: a speaker or a cast name that matches no character, a location that matches no location, a shot linked to nothing. Then `project_check` with no arguments, for the new character and location.
 8. `project_timing` with `{"scene": "The Ledger"}`. Every shot should have more than 0 `seconds`, the shots should start in shot order, and the scene's length should be what the scene needs. Until the lines are voiced their lengths are estimates from the words.
 9. `project_save`.
-10. Tell the person what you made and what is still missing. The findings "no reference picture", "no picture" and "not voiced" are expected: a person generates the character's base picture, the location's picture and each shot preview in the app, and you can cast and voice the lines with the sound tools (the next recipe).
+10. Tell the person what you made and what is still missing. The findings "no reference picture", "no picture" and "not voiced" are expected at this point.
+11. Make the reference pictures. `project_reference_pictures` with `{"list": true}` says which are wanted, which service will draw them and what they cost: tell the person and wait for their answer when it spends. Then call `project_reference_pictures` with no arguments, and again while `remaining` is above 0. Read `failed` each time. For this scene that is at least Idris's base picture, the Harbour Office's primary picture and its Night picture; it also makes whatever else the project lacks, unless you give `names`.
+12. Make the shot pictures. `project_shot_pictures` with `{"scene": "The Ledger"}`, and again while `remaining` is above 0. Then `sources_rescan` and `source_view` to look at them, and ask the person to look: you cannot judge a likeness as they can.
+13. Cast and voice the lines with the sound tools (the next recipe).
 
 What makes this fiddly: nothing checks a name when you write it, so one changed letter in `character`, `characters` or `location` unlinks the item without a refusal; only `project_check` shows it. And a refused change in `items` cancels the whole call: read which change was refused, correct it, and send the call again.
 
@@ -2098,6 +2284,7 @@ Voicing on this Mac is free and sends nothing to a server. It needs a downloaded
 6. `sound_lines_list` with `{"scene": "<scene>", "show": "unvoiced"}`.
 7. For two or three of the lines, `sound_line_voice_plan` with `{"line": "<line id>"}`. Check that `free` is true and that there is no `problem` or `warning`, and read `told`.
 8. Decide about the emotions. Either write them yourself with `sound_line_direct` (free), or accept one online text request for the scene.
+   To make each speaker one person on every line, fix their voices first: `sound_voice_model_download` with `{"model": "copy"}`, then for each speaker `sound_voice_candidates` with `{"character": "<name>"}`, tell the person the `file` paths so that they can listen and choose, and `sound_voice_choose` with `{"character": "<name>", "candidate": <number>}`. Without this step each line's voice is built afresh from the description. Afterwards `sound_line_voice_plan` names "Qwen3-TTS Voice Copy" as the `model` for these speakers' lines: check that it does.
 9. `sound_lines_voice` with `{"scene": "<scene>", "direct": false}`. Check `onThisMac` is true, `estimatedCost` is 0 and `failed` is 0. If `remaining` is more than 0, call again.
 10. Check the result. `sound_lines_list` with `show: "unvoiced"` should now be empty for the scene. For each line, `sound_file_info` with `{"line": "<line id>"}`, and compare `seconds`, `peakDb` and `levelDb` across the lines: a take that is far shorter than its words need, much quieter than the others, or peaking at 0 dB stands out.
 11. If a line is wrong, `sound_line_perform` with `{"line": "<line id>", "direction": "<how>", "count": 2}`, measure the answers, and `sound_take_use` with the one you choose.
@@ -2144,11 +2331,16 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **`project_delete` cleans up nothing else.** Links, names and files that pointed at the deleted item stay as they were.
 - **`project_list` shows less than its kinds suggest for nine kinds.** The listing of `scene_note`, `costume`, `vision_card`, `schedule_item`, `cast_member`, `equipment`, `equipment_allocation`, `lighting` and `effect` asks for some fields under names those items do not have (for example a schedule item's date is `shoot_date`, and a note's words are `content`), so those fields are missing from the list. `project_get` returns every field.
 - **`project_check` does not look at everything.** It does not check props, the wardrobe plot, the vision board or production items.
-- **`project_save` does not report a failed save.** It answers that the project is saved even when the project file could not be written.
 - **The cue lists, vision boards and Timeline flags have no tool.** With `kind: "project"`, `project_put` refuses `light_cues`, `sfx_cues`, `support_cues` and `vision_boards` and says to use the kind for that list, but no such kind exists.
-- **A change made from outside is not recorded for undo while the Script section is on screen.** At any other time the person can undo it in the app with ⌘Z.
+- **Only the person can undo a change to the project.** Each change made with a `project_*` or `sound_*` tool, or by an Assistant tool run through `assistant_run`, is an undo step named "Agent Change" (**Edit › Undo Agent Change**), recorded whichever section is on screen. Undo does not remove a file a tool wrote, such as a take or a picture.
+- **`assistant_run` checks no plan and shows no approval card or cost.** `assistant_tools` reports the plan the chat would need; nothing enforces it here.
+- **`project_shot_pictures` cannot say what a run will cost before it runs.** It has no `list`. `project_reference_pictures` with `list: true` reports the image service and whether it is on this Mac; a shot picture then costs about $0.04 online and nothing on this Mac.
+- **`project_reference_pictures` does not make every reference picture.** It makes a character's base picture and not the six angles, a costume's front picture and not its other five, a location's primary picture and the Day, Night, Golden Hour and Overcast pictures its scenes use and no other time of day, and no floor plan.
+- **An angle's picture made by `project_reference_pictures` is not a Studio composition.** It is a new drawing of the place from the angle's name and description and the location's primary picture, with no sketch and no camera placement. How well the view follows the description is not yet measured.
+- **A reference picture that keeps failing is tried again on every call.** It does not hold back the others: a failure does not use up `limit`. Read `failed` in the answer for the reason.
+- **An agent cannot hear the voices it makes.** `sound_voice_candidates` returns file paths; a person must listen, or the agent chooses blind.
 - **The manual tools are not loaded up front.** In Claude Code only the ten tools named in "How calls behave" are loaded at the start; `manual_index`, `manual_read` and `manual_search` are found by tool search, as the connection instructions tell the agent to do.
-- **The server's title is still the Editor's.** It introduces itself as "Directors Chair Editor", and its pause message speaks of "Agent control of the Editor", although 30 of its tools work on the project's sound (three of them change app-wide voice settings and files), nine read and write the project itself, and three read the manual.
+- **The server's title is still the Editor's.** It introduces itself as "Directors Chair Editor", and its pause message speaks of "Agent control of the Editor", although 33 of its tools work on the project's sound (three of them change app-wide voice settings and files), ten read and write the project itself, two run the Assistant's tools, and three read the manual.
 - **Turning the switch off does not stop a running server.** **Allow Claude to edit the timeline** is read when a project opens. Turned off while a project is open, calls keep working until the project is closed and opened again. To stop an agent at once, use **Pause agent control** in **Editor › Live**. The text under the switch says "Turn it off and no agent can change an edit".
 - **The port can move.** If 47823 is busy the server takes one of the next nine ports, and a registration made earlier points at the wrong one.
 - **Published ranges are mostly not enforced.** Only effect `params`, the `params` of `transition_add` and `color_grade` values are checked strictly. A misspelled parameter name is ignored without a message.
@@ -2161,7 +2353,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **Writing emotions always goes online.** `sound_lines_direct`, and `sound_lines_voice` with `direct` true, send a text request to an online service even when text is set to this Mac in Settings.
 - **`sound_lines_voice` with `regenerate` writes over the old take.** Use `sound_line_perform` and `sound_take_use` when the old take should be kept.
 - **`sound_file_restore` works for WAV files only.** An edit to a sound in another format is written to a new WAV file, and no first version is kept for it.
-- **The voice-copying model does nothing yet.** `sound_voice_model_download` accepts `copy`, but nothing sets the chosen voice it would copy.
+- **The voice-copying model speaks only for characters with a chosen voice.** Download `copy` when you use `sound_voice_choose`; for every other character it changes nothing.
 - **`picture_generate` cannot be made to report its cost first**, and its pictures stay loose in the edit's sources until you store a path with `project_put`.
 - **Marker colours are stored but not returned**, and a marker cannot be changed.
 
@@ -2169,7 +2361,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 
 - `01-getting-started.md`: creating and saving a project, which must happen before an agent can connect.
 - `03-timing.md`: how the app works out the lengths that `project_timing` reports.
-- `05-shots-and-storyboard.md`: shots, and the shot previews and storyboard pictures that only a person can make.
+- `05-shots-and-storyboard.md`: shots, the shot previews that `project_shot_pictures` makes, the reference pictures each service is sent, and the storyboard sketches that only a person can make.
 - `06-sound.md`: the Sound section that the `sound_*` tools mirror.
 - `07-editor.md`: the Editor, its Live, Sources and Tools tabs, and the edit.
 - `09-ai-services.md`: the AI services the spending tools use, and running them on this Mac.

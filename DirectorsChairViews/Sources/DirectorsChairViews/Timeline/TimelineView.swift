@@ -342,6 +342,11 @@ public struct TimelineView: View {
             .onAppear {
                 UserDefaults.standard.set(0, forKey: "NSInitialToolTipDelay")
             }
+            // DC-0171: a take made again changes a line's length without
+            // changing the project; look once a second while on screen.
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                viewModel.redrawIfTakesChanged()
+            }
             .onChange(of: viewModel.visibleSegments) { _, _ in
                 // Clamp vertical offset when content changes (e.g. scene switch)
                 let maxOffset = max(0, totalTracksContentHeight() - 100)

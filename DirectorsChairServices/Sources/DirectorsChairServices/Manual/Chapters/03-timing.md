@@ -87,6 +87,8 @@ A shot's place comes from what it is linked to (see "Link shots to the lines the
 | Linked to nothing, and dragged on the Timeline | At the second you dragged it to | Its own duration |
 | Linked, and dragged on the Timeline | At the second you dragged it to | The span of what it is linked to |
 
+A shot that is linked and was also dragged starts where you dragged it on every screen that places shots by these rules, and in `project_timing`: the Timeline and Playback agree. It lasts as long as what it is linked to.
+
 The scene counts as at least 5 s for this. A shot you dragged counts as a placed shot for the unlinked shots either side of it. The result is that every shot has a place and unlinked shots do not play out of order; the cases where an unlinked shot still gets no time are in "Set the length of an unlinked shot".
 
 In Playback the picture on screen is always the last shot whose start has passed, so a shot stays up until the next shot starts.
@@ -162,7 +164,7 @@ The Timeline, Playback, the Sound score and the scene page all use the rules in 
 
 | Screen | What it shows | What it adds to the shared rule, or leaves out |
 |---|---|---|
-| Timeline panel: blocks, the Shots lane and **Duration:** | The whole film | Shows hand-placed starts. Stretches the total to the end of the longest music track or cue. Lengths are worked out when the Timeline redraws from the project. |
+| Timeline panel: blocks, the Shots lane and **Duration:** | The whole film | Shows hand-placed starts. Stretches the total to the end of the longest music track or cue. Lengths are worked out when the Timeline redraws from the project. While it is on screen it also looks at the voice take files once a second and redraws when a take was made, removed or rewritten. |
 | Playback: clock, subtitles, voice takes, pictures | The whole film | Ignores the hand-placed starts of lines, actions and narrations. Takes each shot's place from its card on the Timeline, so a shot you dragged there is honoured. Counts no shot as shorter than 1.0 s. The total is the later of the script's end and the last shot's end. Everything is worked out when Playback opens. |
 | **Sound › Score** | The whole film | Ignores hand-placed starts. Looks at the take files again about once a second, so a take that is made again shows its new length there without anything else changing. |
 | **Scenes**, a scene's page: the figure such as "~1m 12.0s" | One scene | The sum of the scene's lines and free-standing actions and narrations by the shared rule. It never reads less than "~5.0s", although on the Timeline only a scene with nothing in it is given 5 s. Shot durations do not change it. |
@@ -281,7 +283,7 @@ What makes this fiddly:
 
 **What it saves:** the hand-set length on that line, action, narration or sound note, in the project, saved at once without asking. A left-edge trim also saves a hand-placed start.
 
-> **For agents:** `project_put` (MCP) sets a hand-set length: give `kind` (`dialogue`, `action`, `narration` or `sound_note`), the item's `id` and `value: {"manual_duration": 3.2}` (seconds, above 0). `null` in place of the number removes the hand-set length, which the app can do only for a voiced line. It changes the project at once, with no approval, and spends nothing; the person can undo it with **Edit › Undo**. Read the stored value with `project_list` (`kind`, `scene`) or `project_get`, and what each length was decided by with `project_timing` (`scene`). No tool checks the value: a length shorter than the line's take is accepted and cuts the take off, and `project_check` reports it afterwards. The Assistant has no tool for this. The key is described in `12-project-file.md`.
+> **For agents:** `project_put` (MCP) sets a hand-set length: give `kind` (`dialogue`, `action`, `narration` or `sound_note`), the item's `id` and `value: {"manual_duration": 3.2}` (seconds, above 0). `null` in place of the number removes the hand-set length, which the app can do only for a voiced line. It changes the project at once, with no approval, and spends nothing; the person can undo it with **Edit › Undo Agent Change**. Read the stored value with `project_list` (`kind`, `scene`) or `project_get`, and what each length was decided by with `project_timing` (`scene`). No tool checks the value: a length shorter than the line's take is accepted and cuts the take off, and `project_check` reports it afterwards. The Assistant has no tool for this. The key is described in `12-project-file.md`.
 
 ## Reset a line to its spoken length
 
@@ -352,7 +354,7 @@ Limits:
 - One line at a time. There is no "follow every take", and no list of the lines that have a hand-set length. To find them, right-click each voiced block and look for **Follow the voice take**.
 - Changing a voiced line's words changes neither its take nor its length. Voice the line again.
 - A longer line moves every later line, and every shot linked to those lines, later. Music, flags and cues stay where they are.
-- After a take is made again or edited, the Timeline can go on showing the old length until it next redraws from the project.
+- After a take is made again or edited, the Timeline shows the new length within about a second: while it is on screen it looks at the take files once a second and redraws when one has changed.
 
 **What it saves:** **Follow the voice take** removes the line's hand-set length and its hand-placed start from the project, saved at once. The waveform editor changes the sound file.
 
@@ -478,7 +480,7 @@ What to expect:
 - When none of the unlinked shots in a stretch has a duration, they get equal shares.
 - When some have a duration and some have none, each one with none counts as the average of the durations the others have. Give every unlinked shot in the stretch a duration when the shares matter.
 - When the linked shots either side leave no time free, an unlinked shot between them keeps its own duration from that moment and overlaps the next shot on the Timeline. Playback shows the last shot whose start has passed, so such a shot may not be seen there. Link it to something, or leave an action between the lines for it.
-- A shot you drag is pinned: it starts at that second of the whole film and lasts its own duration. It does not move when the script before it changes length.
+- A shot you drag is pinned: it starts at that second of the whole film. An unlinked shot lasts its own duration; a linked shot lasts as long as what it is linked to. It does not move when the script before it changes length.
 - For a linked shot, the number is stored but the card goes back to the span of what it covers the next time the Timeline redraws.
 - In Playback a shot stays up until the next shot starts, and no shot is counted as shorter than 1.0 s.
 
@@ -486,7 +488,7 @@ Other things you can do on a shot card: click to select it and place the playhea
 
 **What it saves:** the shot's duration, and its hand-placed position if you moved it, in the project.
 
-> **For agents:** `project_put` (MCP) with `kind: "shot"`, the shot's `id` and `value: {"duration": 3}` sets the shot's duration in seconds; `null` removes it. It changes the project at once, with no approval, and spends nothing. No tool drags a shot card; the drag writes `timeline_position` (seconds from the start of the film) on the shot, a key `project_put` accepts, and `null` clears it. `project_timing` (MCP, reads only) with `scene` returns each shot's `start`, its `seconds` on screen and its `plannedSeconds` (the stored duration). The Assistant has no tool for either.
+> **For agents:** `project_put` (MCP) with `kind: "shot"`, the shot's `id` and `value: {"duration": 3}` sets the shot's duration in seconds; `null` removes it. It changes the project at once, with no approval, and spends nothing. No tool drags a shot card; the drag writes `timeline_position` (seconds from the start of the film) on the shot, a key `project_put` accepts, and `null` clears it. A shot with a `timeline_position` starts there, linked or not. `project_timing` (MCP, reads only) with `scene` returns each shot's `start` (the dragged place when there is one), its `seconds` on screen and its `plannedSeconds` (the stored duration). The Assistant has no tool for either.
 
 ## What Analyze does and does not do
 
@@ -514,7 +516,7 @@ Read the **Chronology Reordering** group with care, and cancel if it is long: se
 
 **Cost and plan:** it sends the script text of each scene to an online text service, always Google Gemini whatever text service you chose in Settings. It cannot run on this Mac and needs you to be signed in. It makes 2 calls for a scene without shots and 4 for a scene with shots. The button has no plan check.
 
-> **For agents:** `analyze_timeline` (Assistant) runs the same analysis on every scene, or on one with `scene`. It spends money, needs the person's approval and the Creator plan, and on approval applies every change with no review sheet. No MCP tool runs the analysis. An outside agent that has worked out the changes itself writes the same four things with `project_put` (MCP): `chronology_number` and `parent_dialogue_id` on lines, actions and narrations, and the links and `duration` on shots. Do not use `analyze_timeline` to fix pacing: it sets no lengths.
+> **For agents:** `analyze_timeline` (Assistant) runs the same analysis on every scene, or on one with `scene`. It spends money, needs the person's approval and the Creator plan, and on approval applies every change with no review sheet. Over MCP, `assistant_run` with `tool: "analyze_timeline"` runs it at once: no approval card, no plan check, and it spends. An outside agent that has worked out the changes itself writes the same four things with `project_put` (MCP): `chronology_number` and `parent_dialogue_id` on lines, actions and narrations, and the links and `duration` on shots. Do not use `analyze_timeline` to fix pacing: it sets no lengths.
 
 ## Voice a line from the Timeline
 
@@ -528,7 +530,7 @@ You can make or hear one line's take without leaving the Timeline.
 
 Before it voices, the app gives the character a voice if they have none. If the line has no emotion, and the Sound setting that directs each line from its scene is on (it is by default), it writes one first.
 
-**What it saves:** the take as a sound file in the project folder, and its place on the line. A line with no hand-set length then lasts as long as the take plus 0.3 s; the block and the blocks after it may keep their old places on screen until the Timeline next redraws from the project. The mute choice is not kept.
+**What it saves:** the take as a sound file in the project folder, and its place on the line. A line with no hand-set length then lasts as long as the take plus 0.3 s; the Timeline, while it is on screen, sees the new take within about a second and redraws. The mute choice is not kept.
 
 **Cost and plan:** uses the service chosen for dialogue voices: an online service, which spends money, or **On this Mac**, which is free. Writing a missing emotion is an online text request. Needs the Creator plan; on a lower plan, or signed out, an upgrade prompt for "AI dialogue voice" appears. See `06-sound.md` and `09-ai-services.md`.
 
@@ -634,7 +636,7 @@ If the project has no shots, the picture reads "No shots to play" and Play does 
 
 **What it saves:** nothing. Speed, volume and mutes are not kept.
 
-> **For agents:** no MCP tool opens or drives Playback. The Assistant's `navigate` with `view: "playback"` opens it, runs without approval and changes nothing in the project. `project_timing` (MCP, reads only) returns the lengths of the lines, actions and narrations that Playback plays. Its shot times are the shared rule's; Playback then counts no shot as shorter than 1.0 s and cuts a shot at the next shot's start, so a shot can differ there. An outside agent that needs a timed cut it can check and export builds one with the Editor tools (see `07-editor.md` and `11-agents-and-mcp.md`).
+> **For agents:** no tool drives Playback. The Assistant's `navigate` with `view: "playback"` opens it, runs without approval and changes nothing in the project; an outside agent runs it with `assistant_run` (MCP). `project_timing` (MCP, reads only) returns the lengths of the lines, actions and narrations that Playback plays. Its shot times are the shared rule's; Playback then counts no shot as shorter than 1.0 s and cuts a shot at the next shot's start, so a shot can differ there. An outside agent that needs a timed cut it can check and export builds one with the Editor tools (see `07-editor.md` and `11-agents-and-mcp.md`).
 
 ## Voice all dialogue from Playback
 
@@ -682,7 +684,7 @@ Timing in this mode:
 
 **Cost and plan:** one text request and one voice request per scene that is not cached, from the services chosen for text and for dialogue voices. Needs the Creator plan. The narrator's voice is set in **Sound**, settings, **Narrator**.
 
-> **For agents:** `start_storyteller` (Assistant, Creator plan) opens Playback in this mode. It spends nothing itself: the person confirms any cost in the app. No MCP tool does this.
+> **For agents:** `start_storyteller` (Assistant, Creator plan) opens Playback in this mode. It spends nothing itself: the person confirms any cost in the app. Over MCP, `assistant_run` with `tool: "start_storyteller"` runs it; no plan is checked there.
 
 ## Fix a project whose pacing feels wrong
 
@@ -711,7 +713,7 @@ What you cannot do in the app: trim, reset or un-trim many lines at once, set a 
 - An action's length comes from the number of words in its description, between 2.0 s and 20 s. It says nothing about how long the event takes on screen; set that by hand.
 - The 0.3 s after a take cannot be changed.
 - If a take's sound file is missing or cannot be read, the line is timed from its words, and nothing says so.
-- After a take is made again or edited, the Timeline can go on showing the old length until it next redraws from the project. Playback shows it when it is next opened.
+- After a take is made again or edited, the Timeline shows the new length within about a second while it is on screen. Playback shows it when it is next opened.
 - The pauses, **Shortest Action** and **Sound Note Duration** in **Settings › Timeline** belong to this Mac, not to the project. The same project can have a different length on a Mac where they differ. Only the reading speed set with **WPM:** travels with the project, and a project that has none follows each Mac's **Words Per Minute**.
 - An ellipsis typed as three dots is counted as three sentence ends and one ellipsis: 2.1 s of pause.
 - How words are counted in scripts that do not use spaces and Latin letters the way English does (Malayalam and other Indic scripts, for example) is not confirmed. Check a few lines on the Timeline.
@@ -782,7 +784,7 @@ What you cannot do in the app: trim, reset or un-trim many lines at once, set a 
 - `project_put` checks nothing about timing. A hand-set length shorter than the line's take, a link to an item of another scene and a duration on a linked shot are all accepted. Afterwards `project_check` reports a hand-set length shorter than its take, and a shot none of whose links is in its scene.
 - `project_timing` gives the script's clock. Its film length does not include a music track or a cue that ends after the script, which the Timeline's **Duration:** does, and it ignores the hand-placed starts of lines, actions and narrations. It does not list an action or a narration that is attached to a line, because that item takes no time.
 - The order of lines, actions and narrations is `chronology_number`. `project_move` changes an item's place in its list or its scene, not that number: set `chronology_number` with `project_put` to reorder.
-- No tool, in the MCP server or the Assistant, opens or drives the Timeline panel, adds a flag, or adds, reads or changes a lighting, SFX or support cue. No MCP tool opens Playback or runs **Analyze**.
+- No tool, in the MCP server or the Assistant, opens or drives the Timeline panel, adds a flag, or adds, reads or changes a lighting, SFX or support cue. An outside agent opens Playback and runs **Analyze** only through the Assistant's tools (`assistant_run` with `navigate` or `analyze_timeline`).
 
 ## See also
 

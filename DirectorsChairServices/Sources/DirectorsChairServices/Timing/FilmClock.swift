@@ -131,7 +131,10 @@ public enum FilmClock {
         for (index, shot) in shots.enumerated() {
             let linked = (shot.linkedDialogueIds + shot.linkedActionIds + shot.linkedNarrationIds).compactMap { items[$0] }
             if let first = linked.map(\.start).min(), let last = linked.map(\.end).max() {
-                spans[index] = Span(start: first, duration: max(0, last - first))
+                // Shown for as long as what it is linked to; and where it was
+                // dragged to on the Timeline, when it was (the Timeline draws it
+                // there, so every other screen must agree).
+                spans[index] = Span(start: shot.timelinePosition ?? first, duration: max(0, last - first))
             } else if let placed = shot.timelinePosition {
                 // Dragged into place on the Timeline: it stays there, at its own length.
                 spans[index] = Span(start: placed, duration: max(0, shot.duration ?? 0))

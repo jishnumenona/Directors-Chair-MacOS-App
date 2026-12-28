@@ -51,6 +51,21 @@ extension TimelineViewModel {
         rebuild()
     }
 
+    /// DC-0171: a line lasts as long as its voice take, and a take can be
+    /// made again without the project changing at all (same file, new
+    /// sound). Looks at the take files; when any was made, removed or
+    /// rewritten since the last look, the Timeline is drawn again. Cheap:
+    /// one file-system look per voiced line. Returns whether it redrew.
+    @discardableResult
+    public func redrawIfTakesChanged() -> Bool {
+        guard let project else { return false }
+        let now = TakeLengths.shared.stamp(of: project, folder: projectFolder)
+        defer { takesStamp = now }
+        guard let before = takesStamp, before != now else { return false }
+        rebuild()
+        return true
+    }
+
     /// Move a scene boundary marker to a new time position
     public func moveSceneBoundary(name: String, newTime: CGFloat) {
         let clampedTime = max(0, newTime)

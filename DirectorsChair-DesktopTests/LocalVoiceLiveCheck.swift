@@ -10,6 +10,7 @@
 //   TEST_RUNNER_DC_VOICE_ONLY=qwen|svara    optional: one model only
 
 import XCTest
+import DirectorsChairCore
 import DirectorsChairServices
 @testable import DirectorsChair_Desktop
 
@@ -138,5 +139,113 @@ final class LocalVoiceLiveCheck: XCTestCase {
             try response.audioData.write(to: out.appendingPathComponent(take.name + ".wav"))
             print("VOICE-LIVE \(take.name): \(String(format: "%.2f", length)) s of sound in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
         }
+    }
+
+    /// DC-0165: a chosen voice, with the real models, through the app's own
+    /// route. Makes three voices from a description, chooses the first,
+    /// then speaks the same four lines twice: copied from the chosen voice,
+    /// and made from the description as before. Writes every take, and
+    /// prints how alike each line's voice is to the chosen one.
+    ///
+    ///   TEST_RUNNER_DC_VOICE_CHOSEN=<folder>
+    func testAChosenVoiceHoldsAcrossLines() async throws {
+        guard let outPath = ProcessInfo.processInfo.environment["DC_VOICE_CHOSEN"] else {
+            throw XCTSkip("Set TEST_RUNNER_DC_VOICE_CHOSEN to run the live check.")
+        }
+        let out = URL(fileURLWithPath: outPath)
+        let folder = out.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let engine = LocalVoiceEngine.shared
+        for model in [LocalVoiceCatalog.qwen, LocalVoiceCatalog.qwenCopy] where !engine.isDownloaded(model) {
+            let started = Date()
+            try await engine.prepare(model)
+            print("VOICE-CHOSEN downloaded \(model.displayName) in \(Int(Date().timeIntervalSince(started))) s")
+        }
+        XCTAssertTrue(engine.copiesVoices)
+        let saved = AIServiceClient.onDeviceSpeechEngine
+        AIServiceClient.onDeviceSpeechEngine = engine
+        defer { AIServiceClient.onDeviceSpeechEngine = saved }
+
+        var iris = Character(name: "Iris", gender: "female")
+        iris.age = 38
+        iris.voiceTone = "Warm"
+        iris.voiceStyle = "calm and low, never raises it"
+        let words = "You sleep here again, the union bills me for a hotel, and I am not paying it twice."
+
+        var started = Date()
+        let takes = try await VoiceChoice.makeCandidates(for: iris, line: words, projectFolder: folder)
+        print("VOICE-CHOSEN made \(takes.count) voices in \(Int(Date().timeIntervalSince(started))) s from: \(VoiceChoice.description(of: iris))")
+        for (index, take) in takes.enumerated() {
+            let name = "voice \(["A", "B", "C"][index]).wav"
+            try? FileManager.default.removeItem(at: out.appendingPathComponent(name))
+            try FileManager.default.copyItem(at: folder.appendingPathComponent(take), to: out.appendingPathComponent(name))
+        }
+        try VoiceChoice.choose(takes[0], line: words, for: &iris, projectFolder: folder)
+
+        let lines: [(name: String, text: String, emotion: String?)] = [
+            ("1 plain", "The second reel is in the tin by the door. Bring it up when you come.", nil),
+            ("2 furious", "Get out. I mean it. Take the reels and get out of my booth.", "furious, spitting the words"),
+            ("3 whisper", "He is still in the lobby. Do not turn the lamp on.", "urgent whisper, clipped"),
+            ("4 close to tears", "Forty years I kept this place running. Forty years, and they send a letter.", "quiet, close to tears")
+        ]
+        var described = iris
+        VoiceChoice.letGo(of: &described)
+        var made: [(name: String, way: String, file: URL)] = []
+        for (way, person) in [("copied", iris), ("described", described)] {
+            for line in lines {
+                let request = SpeechGenerationRequest.line(text: line.text, characterName: "Iris", character: person,
+                                                           delivery: line.emotion, provider: .onDevice, projectFolder: folder)
+                XCTAssertEqual(request.voiceReference != nil, way == "copied")
+                started = Date()
+                let sound = try await engine.speak(request)
+                let file = out.appendingPathComponent("\(way) \(line.name).wav")
+                try sound.write(to: file)
+                let take = try LocalVoiceSound.read(file)
+                let seconds = Double(take.samples.count) / Double(take.sampleRate)
+                XCTAssertGreaterThan(seconds, 0.5, "\(way) \(line.name)")
+                XCTAssertLessThan(seconds, 20, "\(way) \(line.name)")
+                print("VOICE-CHOSEN \(way) \(line.name): \(String(format: "%.1f", seconds)) s of speech, made in \(Int(Date().timeIntervalSince(started))) s")
+                made.append((line.name, way, file))
+            }
+        }
+
+        // How alike each line's voice is to the chosen one, by the copying model's own measure.
+        let core = QwenVoiceCore()
+        let chosen = try LocalVoiceSound.read(folder.appendingPathComponent(VoiceChoice.chosenPath(of: iris)))
+        let directory = engine.directory(of: LocalVoiceCatalog.qwenCopy.id)
+        var scores: [String: [Float]] = [:]
+        for take in made {
+            let sound = try LocalVoiceSound.read(take.file)
+            let score = try await core.likeness(of: chosen.samples, sampleRate: chosen.sampleRate,
+                                                to: sound.samples, sampleRate: sound.sampleRate, modelDirectory: directory)
+            scores[take.way, default: []].append(score)
+            print("VOICE-CHOSEN likeness to the chosen voice, \(take.way) \(take.name): \(String(format: "%.2f", score))")
+        }
+        await core.unload()
+        let mean: ([Float]) -> Float = { $0.isEmpty ? 0 : $0.reduce(0, +) / Float($0.count) }
+        print("VOICE-CHOSEN mean likeness: copied \(String(format: "%.2f", mean(scores["copied"] ?? []))), described \(String(format: "%.2f", mean(scores["described"] ?? [])))")
+        XCTAssertGreaterThan(mean(scores["copied"] ?? []), mean(scores["described"] ?? []),
+                             "a chosen voice should hold better than one made afresh on every line")
+    }
+
+    /// How alike the voices in some takes are to the first of them, by the
+    /// copying model's measure (for reading the numbers the check above prints).
+    ///
+    ///   TEST_RUNNER_DC_VOICE_LIKENESS=<first.wav>|<other.wav>|…
+    func testHowAlikeTakesAre() async throws {
+        guard let list = ProcessInfo.processInfo.environment["DC_VOICE_LIKENESS"] else {
+            throw XCTSkip("Set TEST_RUNNER_DC_VOICE_LIKENESS to compare takes.")
+        }
+        let files = list.split(separator: "|").map { URL(fileURLWithPath: String($0)) }
+        let core = QwenVoiceCore()
+        let directory = LocalVoiceEngine.shared.directory(of: LocalVoiceCatalog.qwenCopy.id)
+        let first = try LocalVoiceSound.read(files[0])
+        for other in files.dropFirst() {
+            let sound = try LocalVoiceSound.read(other)
+            let score = try await core.likeness(of: first.samples, sampleRate: first.sampleRate,
+                                                to: sound.samples, sampleRate: sound.sampleRate, modelDirectory: directory)
+            print("VOICE-LIKENESS \(String(format: "%.3f", score))  \(files[0].lastPathComponent)  vs  \(other.lastPathComponent)")
+        }
+        await core.unload()
     }
 }

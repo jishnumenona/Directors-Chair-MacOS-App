@@ -463,11 +463,29 @@ final class LocalVoiceTests: XCTestCase {
         XCTAssertEqual(asked.samples, 48_000)
         XCTAssertEqual(asked.folder.lastPathComponent, "Qwen3-TTS-12Hz-1.7B-Base-8bit")
 
+        // A chosen voice wins over the model set for everyone else, and a
+        // caller can name the model (choosing a voice is done by the describing one).
+        defaults.set(LocalVoiceCatalog.svara.id, forKey: LocalVoiceCatalog.preferenceKey)
+        try markReady(LocalVoiceCatalog.svara)
+        _ = try await engine.speak(request)
+        copied = await copy.asked.count
+        XCTAssertEqual(copied, 2)
+        var named = request
+        named.voiceReference = nil
+        named.localVoiceModel = LocalVoiceCatalog.qwen.id
+        named.voiceSeed = 77
+        _ = try await engine.speak(named)
+        designed = await qwen.asked.count
+        let seed = await qwen.asked.last?.seed
+        XCTAssertEqual(designed, 2)
+        XCTAssertEqual(seed, 77)
+        defaults.removeObject(forKey: LocalVoiceCatalog.preferenceKey)
+
         // No chosen voice: described. A take too long to copy: refused, plainly.
         request.voiceReference = nil
         _ = try await engine.speak(request)
         designed = await qwen.asked.count
-        XCTAssertEqual(designed, 2)
+        XCTAssertEqual(designed, 3)
         request.voiceReference = LocalVoiceReference(file: URL(fileURLWithPath: "/tmp/iris.wav"), text: "x")
         LocalVoiceEngine.readReference = { _ in LocalVoiceAudio(samples: [Float](repeating: 0.1, count: 24_000 * 20), sampleRate: 24_000) }
         do { _ = try await engine.speak(request); XCTFail("a 20 second take was copied") } catch let error as LocalVoiceError {

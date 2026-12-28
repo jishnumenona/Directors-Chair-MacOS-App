@@ -252,6 +252,7 @@ extension ProjectSettingsView {
         defaultExpenseDepartment = p.defaultExpenseDepartment
         defaultExpenseAccountCode = p.defaultExpenseAccountCode
         previewResolution = p.previewResolution
+        pictureLook = p.pictureLook ?? ""
         aiProxyURL = "https://directorschair.app/ai"
         hasUnsavedChanges = false
     }
@@ -273,6 +274,7 @@ extension ProjectSettingsView {
         projectViewModel.project.defaultExpenseDepartment = defaultExpenseDepartment
         projectViewModel.project.defaultExpenseAccountCode = defaultExpenseAccountCode
         projectViewModel.project.previewResolution = previewResolution
+        projectViewModel.project.pictureLook = pictureLook.isEmpty ? nil : pictureLook
         projectViewModel.isDirty = true
         hasUnsavedChanges = false
     }
@@ -295,7 +297,8 @@ extension ProjectSettingsView {
             endDate != p.endDate ||
             defaultExpenseDepartment != p.defaultExpenseDepartment ||
             defaultExpenseAccountCode != p.defaultExpenseAccountCode ||
-            previewResolution != p.previewResolution
+            previewResolution != p.previewResolution ||
+            pictureLook != (p.pictureLook ?? "")
     }
 
     func checkAIHealth() {

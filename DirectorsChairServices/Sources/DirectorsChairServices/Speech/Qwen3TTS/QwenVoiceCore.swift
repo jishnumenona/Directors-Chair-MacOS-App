@@ -55,6 +55,24 @@ public actor QwenVoiceCore {
         )
     }
 
+    /// How alike the voices in two takes are, by the copying model's own
+    /// measure of who is speaking. The scale is narrow: on takes measured
+    /// on this Mac (28 Dec 2026) a man against a woman scored 0.93 to
+    /// 0.95, another voice made from the same description 0.97, and a
+    /// line copied from the take 0.99. For checks; nothing in the app
+    /// decides by it.
+    public func likeness(of first: [Float], sampleRate firstRate: Int, to second: [Float], sampleRate secondRate: Int,
+                         modelDirectory: URL) throws -> Float {
+        let model = try loadedModel(at: modelDirectory)
+        let a = try model.voiceVector(samples: first, sampleRate: firstRate)
+        let b = try model.voiceVector(samples: second, sampleRate: secondRate)
+        var dot: Float = 0, lengthA: Float = 0, lengthB: Float = 0
+        for index in 0..<min(a.count, b.count) {
+            dot += a[index] * b[index]; lengthA += a[index] * a[index]; lengthB += b[index] * b[index]
+        }
+        return lengthA > 0 && lengthB > 0 ? dot / (lengthA.squareRoot() * lengthB.squareRoot()) : 0
+    }
+
     /// Drops the model so memory is returned.
     public func unload() {
         guard model != nil else { return }

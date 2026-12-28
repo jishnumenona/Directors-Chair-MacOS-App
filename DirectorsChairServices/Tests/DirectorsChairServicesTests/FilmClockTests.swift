@@ -168,6 +168,12 @@ final class FilmClockTests: XCTestCase {
         var placed = shot(1, planned: 4)
         placed.timelinePosition = 102.5
         XCTAssertEqual(FilmClock.shotSpans(for: [placed], sceneStart: 100, sceneLength: 20, items: items), [Span(start: 102.5, duration: 4)])
+        // Linked and dragged: where it was dragged to, for as long as what it is linked to.
+        var moved = shot(1, lines: ["d1"])
+        moved.timelinePosition = 104
+        let linkedLength = FilmClock.shotSpans(for: [shot(1, lines: ["d1"])], sceneStart: 100, sceneLength: 20, items: items)[0].duration
+        XCTAssertEqual(FilmClock.shotSpans(for: [moved], sceneStart: 100, sceneLength: 20, items: items),
+                       [Span(start: 104, duration: linkedLength)])
         // A link to something that is not in the scene is no link.
         XCTAssertEqual(FilmClock.shotSpans(for: [shot(1, lines: ["gone"])], sceneStart: 100, sceneLength: 20, items: items),
                        [Span(start: 100, duration: 20)])

@@ -64,6 +64,15 @@ extension Qwen3TTSModel {
         return reference
     }
 
+    /// The voice vector of a take: what the copying model hears as "who is speaking".
+    func voiceVector(samples: [Float], sampleRate: Int) throws -> [Float] {
+        guard let speakerEncoder else {
+            throw Qwen3TTSError.wrongModel("this folder holds the voice-design model; a voice vector needs the Base model.")
+        }
+        let audio = try conditionedReference(samples: samples, sampleRate: sampleRate)
+        return speakerEncoder.embedding(samples: audio).asArray(Float.self)
+    }
+
     // MARK: - Prompt
 
     /// Qwen's in-context layout (the reference's `generate_icl_prompt`):

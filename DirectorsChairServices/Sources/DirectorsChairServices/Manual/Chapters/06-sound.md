@@ -25,6 +25,7 @@ Three words are used the same way throughout this chapter:
 | Work on one line, scene, track or sound | [Work on the selection in the side panel](#work-on-the-selection-in-the-side-panel) |
 | Set how a character sounds | [Define a character's voice](#define-a-characters-voice) |
 | Give characters a voice, one by one or all at once | [Cast voices](#cast-voices) |
+| Make a character sound like one person on every line voiced on this Mac | "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character) |
 | Choose who speaks the dialogue: Google, ElevenLabs or this Mac | [Choose the dialogue voice service](#choose-the-dialogue-voice-service) |
 | Know what each service does with each voice setting | [What each voice service is told](#what-each-voice-service-is-told) |
 | Voice dialogue free on this Mac | [Voice dialogue on this Mac](#voice-dialogue-on-this-mac) |
@@ -175,7 +176,10 @@ How one line is spoken is not a voice attribute. It is that line's emotion: see 
 **The SPEAKER card's "Voiced by" block** shows, with the settings as they are: the model that will speak this character, where it runs, and what it is told about the character. An orange warning appears when something will go wrong:
 
 - with an online voice, when no voice is chosen ("No voice is chosen yet. Choose one below."), or when the chosen voice is a woman's and the character is set to Male, or the reverse;
-- on this Mac, when the gender is not Male or Female, or when no voice model is downloaded.
+- on this Mac, when the gender is not Male or Female, or when no voice model is downloaded;
+- on this Mac, for a character with a chosen voice: when Qwen3-TTS Voice Copy is not downloaded, when the chosen take's file is missing, or when the description has changed since the voice was chosen.
+
+**A chosen voice, on this Mac.** While dialogue is voiced on this Mac, the SPEAKER card also has a block headed "<Name>'s voice". Without it, the model builds the character's voice from the description afresh on every line, so one character can sound like different people from line to line. With it, three voices are made from the description, you pick one, and every later line of the character copies that take. The steps, the buttons and what is saved are in "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
 
 **To preview the voice:** in the PREVIEW card, type or keep the text (it starts as the character's first line) and press **Preview Voice**. The text is spoken with the current settings and played. Nothing is kept. The button is off until a voice is chosen.
 
@@ -185,7 +189,7 @@ How one line is spoken is not a voice attribute. It is that line's emotion: see 
 
 **Cost and plan:** Preview Voice is one call to the dialogue voice service (paid online, free on this Mac). Auto-Detect is one text request.
 
-> **For agents:** `sound_voice_set` (MCP) sets any of these on one character: `character` (name or id), `voice`, `tone`, `personality`, `pace`, `accent`, `age` (voice age), `gender`, `years` (age in years), `style`. Give only what changes; an empty string clears a field. It changes the project and spends nothing. `sound_voices_list` reads every character's settings. No tool runs Auto-Detect or a preview.
+> **For agents:** `sound_voice_set` (MCP) sets any of these on one character: `character` (name or id), `voice`, `tone`, `personality`, `pace`, `accent`, `age` (voice age), `gender`, `years` (age in years), `style`. Give only what changes; an empty string clears a field. It changes the project and spends nothing. `sound_voices_list` reads every character's settings, and `chosenVoice`, the path of the character's chosen take when there is one. `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` (MCP) make, choose and let go of a chosen voice: see [Story Design](04-story-design.md#choose-a-voice-for-a-character). No tool runs Auto-Detect or a preview.
 
 ## Cast voices
 
@@ -208,6 +212,17 @@ To cast everyone at once, press **Cast all N** / **Cast the other N**. Each char
 
 Other controls on the panel: **Hear their lines** opens the Table Read on the scene of the character's first line. The play button on a cast character's card plays one of their takes that already exists.
 
+When dialogue is voiced on this Mac, the panel's **ON THIS MAC** block starts with one line on the character's chosen voice:
+
+| The line reads | Meaning |
+|---|---|
+| "No voice chosen: made from the description on every line. Choose one in Character design." | The voice is built afresh for every line and can differ from line to line |
+| "A voice is chosen: every line copies it." | Every line copies the chosen take |
+| "A voice is chosen, but Qwen3-TTS Voice Copy is not downloaded, so lines are still made from the description." | Download the model in Settings › AI Services |
+| "The chosen voice is missing from the project's files. Choose again in Character design." | The take's file is gone; lines are made from the description |
+
+A voice is not chosen here. Press **Character design** and use the Voice tab: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
+
 **The 30 named voices.** They are Google's online voices. Each has a one-word character.
 
 | Group | Voices |
@@ -227,7 +242,7 @@ Other controls on the panel: **Hear their lines** opens the Table Read on the sc
 
 **Cost and plan:** an audition is one call to the dialogue voice service: "Each is one paid voice call" online, "spoken on this Mac, free" otherwise. Casting itself costs nothing.
 
-> **For agents:** `sound_voices_list` (MCP) lists every character with their voice settings, their line count, the voice the app would choose for anyone without one (`wouldGet`), and every voice that can be cast. `sound_voices_cast` gives every character without a voice one of their own; `sound_voice_set` casts one. Both change the project and spend nothing. No tool auditions a voice.
+> **For agents:** `sound_voices_list` (MCP) lists every character with their voice settings, their line count, the voice the app would choose for anyone without one (`wouldGet`), and every voice that can be cast. `sound_voices_cast` gives every character without a voice one of their own; `sound_voice_set` casts one. Both change the project and spend nothing. No tool auditions a voice. Casting a named voice and choosing a voice on this Mac are two different things: a named voice is one of Google's 30; a chosen voice is a take made on this Mac that later lines copy (`sound_voice_candidates`, `sound_voice_choose`).
 
 ## Choose the dialogue voice service
 
@@ -237,7 +252,7 @@ One app-wide setting, **Dialogue Voices**, decides what speaks every character's
 |---|---|---|---|
 | **Google Gemini** (the default) | Gemini 2.5 Flash TTS | Online, through the DirectorsChair server | "about $X.XX" |
 | **ElevenLabs** | ElevenLabs | Online, through the server | "about $X.XX" |
-| **On this Mac** | Qwen3-TTS Voice Design or svara-TTS | On this Mac (Apple silicon only); nothing is sent to a server | "free on this Mac" |
+| **On this Mac** | Qwen3-TTS Voice Design or svara-TTS; Qwen3-TTS Voice Copy for a character with a chosen voice | On this Mac (Apple silicon only); nothing is sent to a server | "free on this Mac" |
 
 **Where:** any of these; they are the same setting:
 
@@ -255,7 +270,7 @@ Every place in the app that voices a line builds its request the same way, so th
 
 ## What each voice service is told
 
-The services do very different things with the same character. This table says what reaches each one.
+The services do very different things with the same character. This table says what reaches each one. A fifth speaker, Qwen3-TTS Voice Copy, is described under the table: it speaks the lines of a character with a chosen voice.
 
 | Attribute | Google Gemini | ElevenLabs | On this Mac: Qwen3-TTS Voice Design | On this Mac: svara-TTS |
 |---|---|---|---|---|
@@ -275,9 +290,12 @@ In more detail:
 - **Google Gemini** is sent the line, the named voice, and one instruction sentence built in this order: age and gender, voice age, tone, personality, pace, accent, the style note, the line's emotion. The server asks the voice to "Say in a <instruction> voice: <line>". The instruction shapes the performance. It cannot change who is heard, so choose a named voice that matches the character. A character with no voice is given one before voicing.
 - **ElevenLabs** is passed the line's words only. None of the character's settings and none of the line's emotion reach it.
 - **Qwen3-TTS Voice Design** has no fixed voices. It is given a description in plain words and builds the voice from it, for example: "A 34-year-old woman, firm voice, warm tone, calm, slow pace, British accent, goes quiet instead of loud when angry. This line is spoken: low and shaken, holding back tears."
+- **Qwen3-TTS Voice Copy** speaks only for a character who has a chosen voice. It is given the chosen take, the words spoken in that take, the line, and, when the line has an emotion, that emotion as one sentence: "This line is spoken: low and shaken, holding back tears." It is told nothing else about the character: gender, age, tone, personality, pace, accent and style reached the voice once, when the chosen take was made from the description. That is why a change to the description does not change a chosen voice until you choose again.
 - **svara-TTS** has one man's and one woman's voice in each language. It is given the voice ("Malayalam (Female)") and the line's words followed by at most one emotion tag. The tag is picked from key words in the line's emotion: for example "furious", "cold" or "sharp" give anger; "nervous", "urgent" or "trembling" give fear; "grief", "weary" or "pleading" give sad; "warm", "playful" or "tender" give happy. The earliest match in the sentence wins. With no match the line is read plainly. Two women in the same Malayalam scene sound the same.
 
 When a line has no emotion, its tags stand in, except screenplay marks that say where a voice comes from or where a pause falls (O.S., V.O., CONT'D, beat, pause, into phone), which are never sent to a voice.
+
+On this Mac, a line with no emotion and no usable tags gets no "This line is spoken: …" sentence at all. The character's style note is part of the description of who is speaking; it is not said a second time as the line's emotion.
 
 > **For agents:** `sound_line_voice_plan` (MCP) with `line` returns, for one line and the settings as they are, the service and model that will speak it, whether it is free, and for a model on this Mac exactly what it will be told (`told.voiceAndDelivery` and `told.language` for Qwen3-TTS; `told.voice`, `told.emotionTag` and `told.text` for svara-TTS). It only reads. Read it before voicing; change the character with `sound_voice_set` and the line with `sound_line_direct`.
 
@@ -287,7 +305,7 @@ With downloaded models, dialogue is voiced free, with nothing sent to a server. 
 
 **Where:** **Settings › AI Services**, the "On this Mac" side, the card **Dialogue voices** (see `09-ai-services.md`).
 
-1. Download at least one of the two speaking models: press **Download** on its row. A progress bar shows with **Stop**; what has arrived is kept, so starting again carries on. A download needs its size plus 2 GB free.
+1. Download at least one of the two speaking models, Qwen3-TTS Voice Design or svara-TTS: press **Download** on its row. A progress bar shows with **Stop**; what has arrived is kept, so starting again carries on. A download needs its size plus 2 GB free.
 2. If you downloaded both, press **Prefer** on the one that should speak lines either could speak.
 3. Set Dialogue Voices to **On this Mac** ([Choose the dialogue voice service](#choose-the-dialogue-voice-service)).
 4. Set each character's Gender to Male or Female ([Define a character's voice](#define-a-characters-voice)). On this Mac, gender decides whose voice is made.
@@ -296,25 +314,28 @@ With downloaded models, dialogue is voiced free, with nothing sent to a server. 
 |---|---|---|---|
 | **Qwen3-TTS Voice Design** | Builds each character's voice from their description and speaks the line with its emotion, given in plain words | English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian | about 3.08 GB |
 | **svara-TTS** | Indian languages, with a man's and a woman's voice in each. Emotion is one of happy, sad, angry or afraid. | As the screen lists it: "Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Punjabi and ten more, with Indian English" (see Known limits) | about 3.53 GB, plus an 80 MB sound decoder |
-| **Qwen3-TTS Voice Copy** | Nothing yet: see below | The same ten languages as Voice Design | about 3.10 GB |
+| **Qwen3-TTS Voice Copy** | Speaks the lines of a character who has a chosen voice, by copying the chosen take. It is not a speaking model of its own and cannot be preferred | The same ten languages as Voice Design | about 3.10 GB |
 
 A downloaded model has a green dot, and **Remove** deletes its files from this Mac. Takes already made with it are kept.
 
 **Which model speaks a line:**
 
-1. A line written mostly in an Indian script (Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam) always goes to svara-TTS. If svara-TTS is not downloaded, the line is refused: "This line is in <language>. Download svara-TTS in Settings › AI to voice it on this Mac."
-2. Any other line goes to the preferred model if it is downloaded, otherwise to whichever one is.
-3. With neither downloaded: "No voice model is downloaded yet. Download one in Settings › AI, under On this Mac."
+1. A line written mostly in an Indian script (Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam) always goes to svara-TTS, also when its character has a chosen voice. If svara-TTS is not downloaded, the line is refused: "This line is in <language>. Download svara-TTS in Settings › AI Services to voice it on this Mac."
+2. Any other line whose character has a chosen voice goes to Qwen3-TTS Voice Copy, when that model is downloaded. This holds whichever model is preferred.
+3. Any other line goes to the preferred model if it is downloaded, otherwise to whichever one is.
+4. With neither speaking model downloaded: "No voice model is downloaded yet. Download one in Settings › AI Services, under On this Mac."
 
-So an English line is spoken by svara-TTS, as Indian English, only when svara-TTS is the preferred model or the only one downloaded.
+So an English line is spoken by svara-TTS, as Indian English, only when svara-TTS is the preferred model or the only one downloaded, and its character has no chosen voice.
 
-**A voice made from a description can differ from line to line.** Qwen3-TTS Voice Design does not store a voice. It builds the voice again from the character's description every time a line is voiced, and each line's emotion is part of what it is given. The app starts every line of the same character from the same starting point, which keeps the lines close, but two lines of one character can still sound like slightly different people. To keep a character steady: set Gender and Age in years, fill in the Voice page so the description is specific, and listen to a scene in the Table Read after voicing it. If one line stands out, make a new take of that line. An online named voice does not have this problem, because it is a fixed person.
+**A voice made from a description differs from line to line.** Qwen3-TTS Voice Design does not store a voice. It builds the voice again from the character's description every time a line is voiced, and each line's emotion is part of what it is given. The app starts every line of the same character from the same starting point, which keeps the lines close, but one character can still sound like different people from line to line. An online named voice does not have this problem, because it is a fixed person.
+
+**To keep a character the same person on every line, choose a voice for them.** On the character's Voice tab the app makes three voices from the description; you pick one, and from then on every line of that character voiced on this Mac is spoken by Qwen3-TTS Voice Copy, copying the take you picked, with the line's emotion given beside it. It needs both Qwen3-TTS downloads. Takes made before you chose are not made again: voice those lines again. The task is described in "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
 
 **If the gender is not Male or Female**, the app guesses man or woman from the character's named voice. A character with no named voice is given one before voicing, from the men's voices unless their gender is Female, so they are then voiced as a man. If the named voice is Gacrux or Sadachbia, which count as neither, Qwen3-TTS is told only "A speaker" and chooses for itself, and svara-TTS uses the woman's voice. The Cast panel, the Voice page and the side panel all warn about this.
 
-**Where to read what the model is told:** the Cast panel's **ON THIS MAC** block (the character's description; shown only when dialogue is voiced on this Mac), the Voice page's Voiced by block, and the side panel's "It is told:" line (with the line's emotion).
+**Where to read what the model is told:** the Cast panel's **ON THIS MAC** block (whether a voice is chosen, then the character's description; shown only when dialogue is voiced on this Mac), the Voice page's Voiced by block, and the side panel's "It is told:" line (with the line's emotion). For a line that copies a chosen voice, the side panel reads "Qwen3-TTS Voice Copy" and "Copies <Name>'s chosen voice."
 
-**Qwen3-TTS Voice Copy can be downloaded, but nothing uses it yet.** It is meant to keep a character's voice the same on every line by copying it from a take you have approved. On this branch there is no screen and no tool that gives a character such a chosen voice, so no line is ever spoken by this model. Downloading it uses about 3.10 GB and changes nothing you can hear. It cannot be marked as preferred.
+**Qwen3-TTS Voice Copy without a chosen voice does nothing.** It speaks only the lines of characters whose voice you have chosen. Downloading it uses about 3.10 GB. It cannot be marked as preferred. If a character has a chosen voice and this model is not downloaded, the character's lines are still made from the description, and the Voice page and the Cast panel say so.
 
 Other things to expect on this Mac:
 
@@ -324,7 +345,7 @@ Other things to expect on this Mac:
 
 **Cost and plan:** free, and not counted against your account. The plan lock on "Voice N missing lines" and "Perform 3 takes" still applies.
 
-> **For agents:** `sound_voice_engine` (MCP) reports each model's state. `sound_voice_model_download` and `sound_voice_model_remove` take `model` = `qwen`, `svara` or `copy`; the download returns when it is finished, which takes minutes. `sound_voice_engine_set` with `service: "device"` switches dialogue to this Mac, and `preferred` chooses `qwen` or `svara`. These four change this Mac's app-wide state, not the project. They read nothing from the project and are not refused for lack of one, but the app's MCP server runs only while a saved project is open, so an outside agent can reach them only then. Downloading `copy` has no effect on any voicing.
+> **For agents:** `sound_voice_engine` (MCP) reports each model's state. `sound_voice_model_download` and `sound_voice_model_remove` take `model` = `qwen`, `svara` or `copy`; the download returns when it is finished, which takes minutes. `sound_voice_engine_set` with `service: "device"` switches dialogue to this Mac, and `preferred` chooses `qwen` or `svara`. These four change this Mac's app-wide state, not the project. They read nothing from the project and are not refused for lack of one, but the app's MCP server runs only while a saved project is open, so an outside agent can reach them only then. Download `copy` when a character has, or is about to get, a chosen voice (`sound_voice_choose`): without it the choice is saved and the lines are still made from the description.
 
 ## Check what will speak a line
 
@@ -337,15 +358,18 @@ It reads one of:
 - "Gemini 2.5 Flash TTS" · "Google, online · about $0.02"
 - "ElevenLabs" · "online · about $0.02"
 - "Qwen3-TTS Voice Design" or "svara-TTS" · "on this Mac · free"
+- "Qwen3-TTS Voice Copy" · "on this Mac · free", for a line that copies its character's chosen voice
 - "on this Mac · not downloaded", with the reason in amber.
 
 On this Mac, a line starting "It is told:" follows, with the description and emotion for Qwen3-TTS, or the language voice and emotion tag for svara-TTS. An amber warning appears when the character's gender is not Male or Female.
+
+A line copies a chosen voice when its character has one, the chosen take's file is in the project, Qwen3-TTS Voice Copy is downloaded, and the line is not in an Indian script. For such a line the "It is told:" line reads "Copies <Name>'s chosen voice.", followed by "This line is spoken: <emotion>." when the line has an emotion. The description is not shown, because the model is not given it.
 
 The **Change** menu sets **Dialogue voices** (Google Gemini, ElevenLabs, On this Mac) and, when On this Mac is chosen, **Preferred model on this Mac** (Qwen3-TTS Voice Design, svara-TTS).
 
 **What it saves:** Change sets app settings that apply to all dialogue in every project. Looking changes nothing.
 
-> **For agents:** `sound_line_voice_plan` (MCP) gives the same answer for one line. For online services it reports the service, model and price note, but not the instruction sentence.
+> **For agents:** `sound_line_voice_plan` (MCP) gives the same answer for one line. For online services it reports the service, model and price note, but not the instruction sentence. For a line that copies a chosen voice its `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` and `delivery` (the "This line is spoken: …" sentence, or `none`).
 
 ## Write a line's emotion
 
@@ -698,8 +722,11 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 
 **Voices and services**
 
-- **Qwen3-TTS Voice Copy is never used.** It can be downloaded and removed, and its row says it keeps a chosen voice "by copying a take you have approved", but nothing in the app or the tools lets you choose such a take. No line is spoken by it.
-- **A voice made from a description on this Mac is not identical from line to line.** Qwen3-TTS Voice Design builds the voice again for every line. Nothing in the app locks it.
+- **A voice made from a description on this Mac is not the same from line to line.** Qwen3-TTS Voice Design builds the voice again for every line, and one character can sound like different people. Choosing a voice for the character fixes it: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
+- **A chosen voice works only on this Mac and only with Qwen3-TTS Voice Copy downloaded.** An online service never uses it. A line in an Indian script never uses it: svara-TTS speaks that line in its own voice.
+- **Choosing a voice does not re-make takes.** Lines voiced before keep their old takes until you voice them again.
+- **A recording of a real person cannot be made a character's voice.** There is no control and no tool for it. A chosen voice is always one of the takes the app made from the description.
+- **A take longer than 15 seconds cannot be chosen as a voice.**
 - **ElevenLabs dialogue is unproven.** Only the line's words are passed to ElevenLabs: no character setting and no emotion. The app also sends the character's Google voice name where ElevenLabs expects one of its own voice ids. Whether such a request gives a usable take has not been confirmed. The Voice page shows nothing for ElevenLabs beyond "ElevenLabs · online".
 - **An online named voice cannot be changed by the description.** If the named voice is a woman's and the character is Male, you hear a woman. The Voice page warns; the Cast panel does not.
 - **svara-TTS ignores almost everything on the Voice page.** Age, tone, personality, pace, accent and style cannot reach it, and it has one man's and one woman's voice per language.

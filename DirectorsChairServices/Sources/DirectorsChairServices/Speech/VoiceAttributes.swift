@@ -54,11 +54,23 @@ public struct CharacterVoicePlan: Equatable, Sendable {
         return request
     }
 
+    /// `projectFolder` and `copies` (the voice-copying model is downloaded)
+    /// say whether a chosen voice is in use (DC-0165).
     public static func of(_ character: Character, service wireId: String, preferred: LocalVoiceModel,
-                          downloaded: Set<String>) -> CharacterVoicePlan {
+                          downloaded: Set<String>, projectFolder: URL? = nil, copies: Bool = false) -> CharacterVoicePlan {
         let request = request(for: character)
         switch wireId {
         case "device":
+            switch VoiceChoice.state(of: character, projectFolder: projectFolder, copies: copies) {
+            case .chosen:
+                return CharacterVoicePlan(
+                    model: LocalVoiceCatalog.qwenCopy.displayName, detail: "on this Mac · free",
+                    told: "Every line copies \(character.name)'s chosen voice; the line's emotion is given with it. A line in an Indian script is spoken by svara-TTS instead.",
+                    warning: VoiceChoice.descriptionChanged(for: character)
+                        ? "The description below has changed since this voice was chosen. Choose again to hear the new description." : nil)
+            case .described, .chosenWithoutModel, .fileMissing:
+                break
+            }
             guard !downloaded.isEmpty else {
                 return CharacterVoicePlan(model: "No voice model", detail: "on this Mac · not downloaded", told: nil,
                                           warning: LocalVoiceError.noModel.errorDescription)
@@ -71,8 +83,17 @@ public struct CharacterVoicePlan: Equatable, Sendable {
                 let person = LocalVoicePrompt.person(for: request) == "man" ? "man's" : "woman's"
                 told.append("\(LocalVoiceCatalog.svara.displayName) speaks lines in an Indian script in the \(person) voice of the line's language, with the line's emotion as happy, sad, anger or fear. It has one voice of each kind, so age, tone, personality, pace, accent and style cannot reach it.")
             }
+            var warning = LocalVoicePrompt.speakerWarning(for: request)
+            switch VoiceChoice.state(of: character, projectFolder: projectFolder, copies: copies) {
+            case .chosenWithoutModel:
+                warning = "A voice is chosen for \(character.name), but \(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description. Download it in Settings › AI Services."
+            case .fileMissing:
+                warning = "\(character.name)'s chosen voice is missing from the project's files. Choose again."
+            case .described, .chosen:
+                break
+            }
             return CharacterVoicePlan(model: first.displayName, detail: "on this Mac · free", told: told.joined(separator: "\n"),
-                                      warning: LocalVoicePrompt.speakerWarning(for: request))
+                                      warning: warning)
         case "elevenlabs":
             return CharacterVoicePlan(model: "ElevenLabs", detail: "online", told: nil, warning: nil)
         default:

@@ -285,6 +285,16 @@ extension AIServiceClient {
     /// reference), then the labelled set ordered by what a composition
     /// needs most — location, characters, props, costumes — capped at
     /// klein's practical four.
+    /// The order kinds of picture are given to the engine in, lowest
+    /// first; anything else comes last, a location's named angle among
+    /// them. DC-0173 tried the angle first, as the place, with a sentence
+    /// of its own: on the real model, across three rounds, that cost the
+    /// people their likeness (a cap lost in 8 of 9 pictures, a person
+    /// drawn twice) while the pictures made the old way kept it in 7 of
+    /// 7, so the old way stands. A variable so a side-by-side check can
+    /// try another order.
+    nonisolated(unsafe) static var onDeviceReferenceOrder: [String: Int] = ["location": 0, "character": 1, "prop": 2, "costume": 3]
+
     static func onDeviceReferences(for request: ImageGenerationRequest) -> (pictures: [Data], labels: [String]) {
         var pictures: [Data] = []
         var labels: [String] = []
@@ -292,8 +302,7 @@ extension AIServiceClient {
             pictures.append(data); labels.append("")
         }
         let kindOf: (String) -> String = { $0.split(separator: ":").first.map(String.init)?.lowercased() ?? "" }
-        // DC-0173: a location's named angle is the place too (it rode last and was the first dropped).
-        let rank: (String) -> Int = { ["location": 0, "angle": 0, "character": 1, "prop": 2, "costume": 3][kindOf($0)] ?? 4 }
+        let rank: (String) -> Int = { Self.onDeviceReferenceOrder[kindOf($0)] ?? 4 }
         // Composing a shot or scene: full-body costume sheets make the model
         // reproduce a sheet of panels (owner-reported collage); wardrobe
         // reaches it through the face picture and the subject text instead.
@@ -309,9 +318,18 @@ extension AIServiceClient {
         // kind moved a scene's location plate ahead of the preview being
         // edited (annotation review, 2026-08-28) — edits keep their order.
         let editing = request.brief?.purpose == .edit || request.isEditOfExistingImage
-        let ordered = (request.referenceImages ?? []).enumerated()
+        let kept = (request.referenceImages ?? []).enumerated()
             .filter { !(composing && kindOf($0.element.label) == "costume") }
             .filter { !(shotScoped && kindOf($0.element.label) == "character" && !named.contains($0.element.label)) }
+        // DC-0173: a prop's picture as the fourth picture makes the model
+        // draw a person twice (real-model check, 28 Dec 2026: place + two
+        // people + a lantern drew a third man in 3 of 3 pictures; without
+        // the lantern's picture, 3 of 3 had the two people and one lantern,
+        // drawn from its words). So prop pictures go only while three or
+        // fewer pictures are going in all.
+        let others = kept.filter { kindOf($0.element.label) != "prop" }.count
+        let ordered = kept
+            .filter { !(composing && !editing && kindOf($0.element.label) == "prop" && others >= 3) }
             .sorted { editing ? $0.offset < $1.offset
                               : (rank($0.element.label), $0.offset) < (rank($1.element.label), $1.offset) }
         for (_, reference) in ordered {
@@ -482,6 +500,13 @@ public struct SpeechGenerationRequest: Sendable {
     /// voice-copying model is downloaded. nil: the voice is made from the
     /// description.
     public var voiceReference: LocalVoiceReference?
+    /// Where the model starts from when it makes a voice. nil: the same
+    /// place for the same character every time. Set to hear other voices
+    /// from one description.
+    public var voiceSeed: UInt64?
+    /// The model on this Mac that must speak it (a `LocalVoiceModel` id),
+    /// whatever the chosen model is. nil: the usual choice.
+    public var localVoiceModel: String?
 
     public init(
         text: String,
@@ -547,8 +572,11 @@ public struct SpeechGenerationRequest: Sendable {
     /// voice age, accent and style, then how this line is spoken.
     /// `suggestedVoice` is the voice the project's casting rule gives a
     /// character who has none.
+    /// `projectFolder` is where the project's files are: with it, a
+    /// character's chosen voice (DC-0165) travels with the line.
     public static func line(text: String, characterName: String, character: Character?, tags: [String] = [],
-                            delivery: String? = nil, provider: AIProvider, suggestedVoice: String? = nil) -> SpeechGenerationRequest {
+                            delivery: String? = nil, provider: AIProvider, suggestedVoice: String? = nil,
+                            projectFolder: URL? = VoiceChoice.openProjectFolder()) -> SpeechGenerationRequest {
         let cast = character.flatMap { VoiceCasting.isCast($0) ? $0.voice : nil }
         let voice = cast ?? suggestedVoice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
         var said: [String] = []
@@ -560,6 +588,14 @@ public struct SpeechGenerationRequest: Sendable {
                                        voicePersonality: character?.voicePersonality, voicePace: character?.voicePace,
                                        voiceAccent: character?.voiceAccent, voiceAge: character?.voiceAge)
             .describing(character, delivery: delivery, tags: tags)
+            .copying(VoiceChoice.reference(for: character, projectFolder: projectFolder))
+    }
+
+    /// The same request, voiced by copying a chosen voice when there is one.
+    public func copying(_ reference: LocalVoiceReference?) -> SpeechGenerationRequest {
+        var request = self
+        request.voiceReference = reference
+        return request
     }
 
     /// What is sent to the server. The character's voice fields travel

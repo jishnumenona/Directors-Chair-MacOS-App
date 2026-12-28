@@ -33,6 +33,8 @@ class ProjectViewModel: ObservableObject {
             // DC-0090: package code that generates pictures never sees the
             // Project — it reads the size from here.
             ProjectImageDefaults.shared.previewSize = ImageTargetSize(project.previewResolution)
+            // DC-0173: and the project's own look for pictures drawn on this Mac.
+            ProjectImageDefaults.shared.look = project.pictureLook
         }
     }
 
@@ -47,6 +49,8 @@ class ProjectViewModel: ObservableObject {
         didSet {
             // Save to UserDefaults whenever project path changes
             saveLastProjectPath()
+            // DC-0165: lines voiced anywhere find their character's chosen voice here.
+            VoiceChoice.setOpenProjectFolder(projectPath?.deletingLastPathComponent())
         }
     }
 
@@ -140,7 +144,7 @@ class ProjectViewModel: ObservableObject {
                 self.undoBaseline = project
                 if !self.isRestoringUndo, !self.isLoading,
                    let previous,
-                   self.shouldRecordUndo?() ?? true,
+                   self.undoNameForNextCommit != nil || (self.shouldRecordUndo?() ?? true),
                    let manager = self.windowUndoManager {
                     // Commits can land OUTSIDE any event — an assistant
                     // action finishing on a background task, a sync
@@ -155,7 +159,7 @@ class ProjectViewModel: ObservableObject {
                     }
                     if !manager.isUndoing, !manager.isRedoing {
                         manager.setActionName(
-                            self.undoActionNameProvider?() ?? "Edit")
+                            self.undoNameForNextCommit ?? self.undoActionNameProvider?() ?? "Edit")
                     }
                     if needsOwnGroup { manager.endUndoGrouping() }
                 }
@@ -263,6 +267,27 @@ class ProjectViewModel: ObservableObject {
     /// is frontmost, project snapshots stay out of the way. Wired by
     /// ContentView from the coordinator.
     var shouldRecordUndo: (() -> Bool)?
+
+    /// A commit made by someone other than the frontmost surface (an agent
+    /// over MCP) is always an undo step with its own name, even while the
+    /// script editor is frontmost: its own undo knows nothing of a change
+    /// it did not make. Set for the length of one commit by `commit(_:undoName:)`.
+    private var undoNameForNextCommit: String?
+
+    /// Every commit made while `work` runs is a named undo step (an
+    /// Assistant tool run for an agent commits through its own code).
+    func namingCommits<T>(_ undoName: String, while work: () async throws -> T) async rethrows -> T {
+        undoNameForNextCommit = undoName
+        defer { undoNameForNextCommit = nil }
+        return try await work()
+    }
+
+    /// Replaces the project as one named undo step.
+    func commit(_ changed: Project, undoName: String) {
+        undoNameForNextCommit = undoName
+        project = changed
+        undoNameForNextCommit = nil
+    }
 
     /// "Undo Shot List Edit" beats "Undo Edit" — wired to the frontmost
     /// surface's name.

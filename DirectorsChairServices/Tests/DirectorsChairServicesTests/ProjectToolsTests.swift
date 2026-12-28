@@ -57,7 +57,7 @@ final class ProjectToolsTests: XCTestCase {
         XCTAssertEqual(ProjectTools.ids.count, ProjectTools.specs.count, "no id is used twice")
         XCTAssertTrue(ProjectTools.ids.isSubset(of: Set(EditorToolHost.hostSpecs.map(\.id))))
         XCTAssertEqual(ProjectTools.specs.filter(\.readOnly).map(\.id).sorted(),
-                       ["project_check", "project_get", "project_list", "project_overview", "project_timing"])
+                       ["assistant_tools", "project_check", "project_get", "project_list", "project_overview", "project_timing"])
         XCTAssertEqual(Set(ProjectTools.kinds.map(\.name)).count, ProjectTools.kinds.count)
         // The stored form reads back as the same project: nothing is lost by going through it.
         let project = fixture()
@@ -228,5 +228,94 @@ final class ProjectToolsTests: XCTestCase {
         XCTAssertEqual(shot["start"]?.doubleValue ?? -1, 0, accuracy: 0.01, "the shot is on screen with the line it is linked to")
         XCTAssertEqual(shot["seconds"]?.doubleValue ?? 0, 4 + FilmClock.takeTail, accuracy: 0.02)
         _ = await refusal(host, "project_timing", ["scene": "nowhere"])
+    }
+
+    func testShotPicturesAreMadeForTheShotsThatHaveNone() async throws {
+        var project = fixture()
+        project.sequences[0].scenes[0].shots.append(Shot(uuid: "sh2", shotId: 2, description: "The far shore."))
+        project.sequences[1].scenes[0].shots = [Shot(uuid: "sh3", shotId: 3, description: "Later.")]
+        let bridge = FakeBridge(project: project, folder: folder)
+        let host = host(bridge)
+
+        let scene = try await call(host, "project_shot_pictures", ["scene": "Opening", "limit": 1])
+        XCTAssertEqual(bridge.pictured, ["sh1"], "in shot order, no more than the limit")
+        XCTAssertEqual(scene["remaining"]?.intValue, 1)
+        XCTAssertEqual(scene["made"]?.arrayValue?.first?["picture"]?.stringValue, "assets/shots/sh1/latest.png")
+        XCTAssertEqual(bridge.project?.sequences[0].scenes[0].shots[0].previewImage, "assets/shots/sh1/latest.png")
+
+        // The picture's file is not on disk here, so it still counts as missing; a shot by number.
+        bridge.pictured = []
+        _ = try await call(host, "project_shot_pictures", ["shots": [3]])
+        XCTAssertEqual(bridge.pictured, ["sh3"])
+
+        // A failure is reported for its shot and the others go on.
+        bridge.pictureProblem = "The picture model is not downloaded."
+        let failed = try await call(host, "project_shot_pictures", ["scene": "Opening"])
+        XCTAssertEqual(failed["made"]?.arrayValue?.count, 0)
+        XCTAssertEqual(failed["failed"]?.arrayValue?.count, 2)
+        XCTAssertEqual(failed["failed"]?.arrayValue?.first?["problem"]?.stringValue, "The picture model is not downloaded.")
+        _ = await refusal(host, "project_shot_pictures", ["scene": "nowhere"])
+    }
+
+    // DC-0174: the reference pictures a project lacks, made in the order they depend on each other.
+    func testReferencePicturesAreListedAndMadeInOrder() async throws {
+        let bridge = FakeBridge(project: fixture(), folder: folder)
+        bridge.wanted = [ReferencePictureJob(kind: "character", owner: "c1", name: "Iris"),
+                         ReferencePictureJob(kind: "location", owner: "l1", item: "primary", name: "Clinic: primary"),
+                         ReferencePictureJob(kind: "costume", owner: "c1", item: "k1", name: "Iris: Audit Whites"),
+                         ReferencePictureJob(kind: "prop", owner: "p1", name: "Broken"),
+                         ReferencePictureJob(kind: "angle", owner: "l1", item: "a1", name: "Clinic: From the door")]
+        bridge.everyReference = bridge.wanted + [ReferencePictureJob(kind: "character", owner: "c2", name: "Teo")]
+        let host = host(bridge)
+
+        let listed = try await call(host, "project_reference_pictures", ["list": true])
+        XCTAssertEqual(listed["count"]?.intValue, 5)
+        XCTAssertEqual(listed["wanted"]?.arrayValue?.first?["of"]?.stringValue, "Iris")
+        XCTAssertTrue(bridge.referencesMade.isEmpty, "list makes nothing")
+
+        let first = try await call(host, "project_reference_pictures", ["limit": 2])
+        XCTAssertEqual(bridge.referencesMade.map(\.kind), ["character", "location"], "in the order given, no more than the limit")
+        XCTAssertEqual(first["remaining"]?.intValue, 3)
+        XCTAssertEqual(first["made"]?.arrayValue?.first?["picture"]?.stringValue, "assets/character/Iris.png")
+
+        // A character's name covers their costumes; one that fails is reported and the rest go on.
+        let iris = try await call(host, "project_reference_pictures", ["names": ["iris"]])
+        XCTAssertEqual(iris["made"]?.arrayValue?.first?["of"]?.stringValue, "Iris: Audit Whites")
+        let rest = try await call(host, "project_reference_pictures", [:])
+        XCTAssertEqual(rest["failed"]?.arrayValue?.first?["problem"]?.stringValue, "Make the character's picture first.")
+        XCTAssertEqual(rest["made"]?.arrayValue?.first?["kind"]?.stringValue, "angle")
+
+        // One that fails does not use up the limit: the picture after it is still made.
+        bridge.wanted = [ReferencePictureJob(kind: "prop", owner: "p1", name: "Broken"),
+                         ReferencePictureJob(kind: "prop", owner: "p2", name: "Lamp")]
+        let past = try await call(host, "project_reference_pictures", ["limit": 1])
+        XCTAssertEqual(past["made"]?.arrayValue?.first?["of"]?.stringValue, "Lamp")
+        XCTAssertEqual(past["failed"]?.arrayValue?.count, 1)
+        XCTAssertEqual(past["remaining"]?.intValue, 0)
+
+        // Making pictures again has to say which.
+        _ = await refusal(host, "project_reference_pictures", ["regenerate": true])
+        _ = await refusal(host, "project_reference_pictures", ["kinds": ["poster"]])
+        bridge.referencesMade = []
+        _ = try await call(host, "project_reference_pictures", ["regenerate": true, "kinds": ["character"]])
+        XCTAssertEqual(bridge.referencesMade.map(\.name), ["Iris", "Teo"])
+    }
+
+    func testTheAssistantsToolsCanBeListedAndRun() async throws {
+        let bridge = FakeBridge(project: fixture(), folder: folder)
+        let host = host(bridge)
+        let tools = try await call(host, "assistant_tools")
+        XCTAssertEqual(tools["tools"]?.arrayValue?.first?["name"]?.stringValue, "generate_character_images")
+        XCTAssertEqual(tools["tools"]?.arrayValue?.first?["does"]?.stringValue, "spends")
+
+        let ran = try await call(host, "assistant_run", ["tool": "generate_character_images", "arguments": ["character": "Mara"]])
+        XCTAssertEqual(ran["result"]?["status"]?.stringValue, "applied")
+        XCTAssertEqual(bridge.ran.first?.tool, "generate_character_images")
+        XCTAssertEqual(bridge.ran.first?.arguments.contains("Mara"), true)
+
+        let unknown = await refusal(host, "assistant_run", ["tool": "make_coffee"])
+        XCTAssertTrue(unknown.contains("assistant_tools"))
+        let refused = await refusal(host, "assistant_run", ["tool": "generate_character_images", "arguments": ["character": "Nobody"]])
+        XCTAssertTrue(refused.contains("no character named Nobody"), refused)
     }
 }

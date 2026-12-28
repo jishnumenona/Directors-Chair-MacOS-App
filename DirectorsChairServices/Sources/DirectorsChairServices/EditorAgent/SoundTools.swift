@@ -33,6 +33,60 @@ public protocol SoundProjectBridge: AnyObject {
     func useTake(_ take: String, line: String, phrase: String?) throws -> String
     /// Saves the open project to its file (DC-0172).
     func save() async throws
+    /// Makes the picture of one shot (by its id) with the project's
+    /// reference pictures and stores it on the shot (DC-0173). Returns the
+    /// picture's path in the project.
+    func makeShotPicture(_ shot: String) async throws -> String
+    /// The reference pictures of the open project (DC-0174): a base picture
+    /// per character, a primary picture per location and one for each time
+    /// of day its scenes use, a front picture per costume, a concept
+    /// picture per prop and a kept picture per named angle. In the order
+    /// they have to be made. `all` false: only the ones that are missing.
+    func referencePictures(all: Bool) -> [ReferencePictureJob]
+    /// Makes one of them as the app's own buttons do and stores it on its
+    /// owner. Returns the picture's path in the project.
+    func makeReferencePicture(_ job: ReferencePictureJob) async throws -> String
+    /// The in-app Assistant's tools: what the app's own chat can call.
+    func assistantTools() -> [AssistantToolInfo]
+    /// Runs one of the Assistant's tools at once, with no approval card,
+    /// and returns what it answered.
+    func runAssistantTool(_ name: String, arguments: Data) async throws -> String
+}
+
+/// One reference picture a project wants (DC-0174).
+public struct ReferencePictureJob: Equatable, Sendable {
+    /// "character", "location", "costume", "prop" or "angle".
+    public var kind: String
+    /// The character's id (character, costume), the location's id
+    /// (location, angle) or the prop's id.
+    public var owner: String
+    /// The costume's id, the angle's id, or the location picture's name
+    /// ("primary", "night", "golden_hour"…). Empty for a character or prop.
+    public var item: String
+    /// For people: "Iris Rao", "Echo Clinic: night", "Iris Rao: Audit Whites".
+    public var name: String
+
+    public init(kind: String, owner: String, item: String = "", name: String) {
+        self.kind = kind; self.owner = owner; self.item = item; self.name = name
+    }
+}
+
+/// One of the in-app Assistant's tools, as an outside agent sees it.
+public struct AssistantToolInfo: Equatable, Sendable {
+    public var name: String
+    public var summary: String
+    /// "reads", "changes" or "spends".
+    public var does: String
+    /// The lowest plan the app's own chat offers it on.
+    public var plan: String
+    public var parameters: EditValue
+    public init(name: String, summary: String, does: String, plan: String, parameters: EditValue) {
+        self.name = name
+        self.summary = summary
+        self.does = does
+        self.plan = plan
+        self.parameters = parameters
+    }
 }
 
 public struct SoundDirectingResult: Equatable, Sendable {
@@ -91,6 +145,24 @@ public enum SoundTools {
                         EditParamSpec("years", .number, "The character's age in years. A voice model on this Mac builds the voice from it."),
                         EditParamSpec("style", .string, "Free notes on the voice, such as \"calm and low, never raises it\".")
                      ], symbol: "person.crop.circle.badge.checkmark"),
+        EditToolSpec(id: "sound_voice_candidates", category: category, title: "Make voices to choose from",
+                     summary: "For dialogue voiced on this Mac: makes a few different voices from a character's description, each speaking the same line, and saves them as takes in the project. One of them is then made the character's voice with sound_voice_choose, after which every line of that character copies it and the character sounds like one person on every line. Free; a few seconds a voice. You cannot hear them: tell the person where the takes are and let them choose, or choose the first and say so.",
+                     params: [
+                        EditParamSpec("character", .string, "The character, by name or id.", required: true),
+                        EditParamSpec("count", .integer, "How many voices.", default: 3, min: 1, max: 6),
+                        EditParamSpec("line", .string, "The words they speak, 8 to 26 words. Default: one of the character's own lines."),
+                        EditParamSpec("round", .integer, "Give 1, 2, 3 … to hear other voices from the same description.", default: 0, min: 0, max: 50)
+                     ], symbol: "person.wave.2"),
+        EditToolSpec(id: "sound_voice_choose", category: category, title: "Choose a character's voice",
+                     summary: "Makes one of the takes from sound_voice_candidates the character's voice. From then on every line of theirs voiced on this Mac copies it (the voice-copying model must be downloaded: sound_voice_model_download model copy). Takes already made are not re-made: voice the lines again to hear them in the chosen voice.",
+                     params: [
+                        EditParamSpec("character", .string, "The character, by name or id.", required: true),
+                        EditParamSpec("candidate", .integer, "Which take, 1 for the first.", required: true, min: 1, max: 6)
+                     ], symbol: "checkmark.seal"),
+        EditToolSpec(id: "sound_voice_release", category: category, title: "Stop copying a chosen voice",
+                     summary: "The character's voice is made from their description on every line again. The chosen take's file is left in the project.",
+                     params: [EditParamSpec("character", .string, "The character, by name or id.", required: true)],
+                     symbol: "xmark.seal"),
         EditToolSpec(id: "sound_voices_cast", category: category, title: "Cast everyone without a voice",
                      summary: "Give every character with no voice one of their own, chosen by gender and age, avoiding voices other characters hold. Characters already cast are untouched.",
                      symbol: "person.3"),
@@ -224,7 +296,7 @@ public enum SoundTools {
                      ], symbol: "checkmark.circle"),
 
         EditToolSpec(id: "sound_voice_engine", category: category, title: "Read what voices dialogue",
-                     summary: "Which voice service speaks dialogue now (google, elevenlabs, or device = a model on this Mac), and for this Mac the two downloadable voice models: Qwen3-TTS Voice Design (builds each character's voice from their description; English and nine other major languages) and svara-TTS (19 Indian languages including Malayalam and Hindi; one man's and one woman's voice per language; emotion as happy, sad, anger or fear). For each: whether it is downloaded, its size, and whether it is the preferred one. It reads nothing from the project.",
+                     summary: "Which voice service speaks dialogue now (google, elevenlabs, or device = a model on this Mac), and for this Mac the downloadable voice models: Qwen3-TTS Voice Design (builds each character's voice from their description; English and nine other major languages) and svara-TTS (19 Indian languages including Malayalam and Hindi; one man's and one woman's voice per language; emotion as happy, sad, anger or fear). For each: whether it is downloaded, its size, and whether it is the preferred one. It reads nothing from the project.",
                      symbol: "cpu", readOnly: true),
         EditToolSpec(id: "sound_voice_engine_set", category: category, title: "Choose what voices dialogue",
                      summary: "Set the app-wide voice service for dialogue, and which model on this Mac speaks lines either model could. A line in an Indian script always goes to svara-TTS whatever is preferred. Voicing on this Mac is free and sends nothing to a server. Give at least one of service, preferred.",
@@ -438,10 +510,13 @@ extension EditorToolHost {
             let engine = SoundTools.voiceEngine
             let downloaded = engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false }
             let preferred = LocalVoiceCatalog.selected(in: SoundTools.voiceDefaults)
+            let request = SoundTools.localRequest(for: line, in: project)
+            // DC-0165: a character with a chosen voice is copied, whatever model is set for the rest.
+            let copying = service == "device" && request.voiceReference != nil && engine.copiesVoices
+                && LocalVoiceScript.indianLanguage(of: line.text) == nil
             let source = LocalVoiceSource.of(text: line.text, service: service,
                                              price: SoundDesk.voicingPrice(of: [line], onThisMac: false),
-                                             preferred: preferred, downloaded: downloaded)
-            let request = SoundTools.localRequest(for: line, in: project)
+                                             preferred: preferred, downloaded: downloaded, copying: copying)
             var answer: [String: EditValue] = [
                 "line": .string(line.uuid), "character": .string(line.character), "text": .string(line.text),
                 "service": .string(service), "model": .string(source.model), "where": .string(source.detail),
@@ -449,7 +524,11 @@ extension EditorToolHost {
                 "emotion": .string(LocalVoicePrompt.emotion(for: request) ?? ""),
                 "note": .string("\(source.model), \(source.detail)")
             ]
-            if service == "device", case .success(let model) = LocalVoiceCatalog.model(for: line.text, preferred: preferred, downloaded: downloaded) {
+            if copying {
+                answer["told"] = ["language": .string(LocalVoiceScript.qwenLanguage(of: line.text)),
+                                  "copies": .string("the character's chosen voice"),
+                                  "delivery": .string(LocalVoicePrompt.emotion(for: request).map { "This line is spoken: \($0)." } ?? "none")]
+            } else if service == "device", case .success(let model) = LocalVoiceCatalog.model(for: line.text, preferred: preferred, downloaded: downloaded) {
                 switch model.kind {
                 case .qwenVoiceDesign:
                     answer["told"] = ["language": .string(LocalVoiceScript.qwenLanguage(of: line.text)),
@@ -501,6 +580,7 @@ extension EditorToolHost {
                      "tone": .string(person.voiceTone ?? ""), "personality": .string(person.voicePersonality ?? ""),
                      "pace": .string(person.voicePace ?? ""), "accent": .string(person.voiceAccent ?? ""),
                      "voiceAge": .string(person.voiceAge ?? ""), "style": .string(person.voiceStyle ?? ""),
+                     "chosenVoice": .string(person.voiceReference ?? ""),
                      "lines": Self.number(counts[person.name.lowercased()] ?? 0)]
                 }),
                 "voices": [
@@ -526,6 +606,57 @@ extension EditorToolHost {
             let now = bridge.project.flatMap { project in SoundDesk.characterIndex(character, in: project).map { project.characters[$0] } }
             return ["ok": true, "character": .string(now?.name ?? character), "voice": .string(now?.voice ?? ""),
                     "note": .string("\(now?.name ?? character): \(now?.voice ?? "no voice")")]
+
+        case "sound_voice_candidates":
+            let wanted = try args.requireString("character")
+            guard let index = SoundDesk.characterIndex(wanted, in: project), let folder = bridge.projectFolder else {
+                throw EditError.notFound("sound_voice_candidates: there is no character called “\(wanted)”.")
+            }
+            let person = project.characters[index]
+            let line = args.string("line").flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                ?? VoiceChoice.line(for: person, in: project)
+            do {
+                let made = try await VoiceChoice.makeCandidates(for: person, line: line, count: args.int("count") ?? 3,
+                                                                projectFolder: folder, round: args.int("round") ?? 0)
+                return ["character": .string(person.name), "line": .string(line),
+                        "description": .string(VoiceChoice.description(of: person)),
+                        "candidates": .array(made.enumerated().map { ["candidate": .number(Double($0.offset + 1)), "file": .string($0.element)] }),
+                        "note": "Made from the description above. The person should listen and choose; then call sound_voice_choose with the candidate's number."]
+            } catch let problem as VoiceChoice.Problem {
+                throw EditError.invalid("sound_voice_candidates: \(problem.message)")
+            } catch let problem as LocalVoiceError {
+                throw EditError.conflict("sound_voice_candidates: \(problem.errorDescription ?? "the voice could not be made")")
+            }
+
+        case "sound_voice_choose":
+            let wanted = try args.requireString("character")
+            guard let index = SoundDesk.characterIndex(wanted, in: project), let folder = bridge.projectFolder else {
+                throw EditError.notFound("sound_voice_choose: there is no character called “\(wanted)”.")
+            }
+            let person = project.characters[index]
+            let number = args.int("candidate") ?? 1
+            let take = VoiceChoice.candidatePath(number, of: person)
+            // The words are the ones the take was made with: the same line the candidates tool used.
+            let line = VoiceChoice.spoken(in: take, projectFolder: folder) ?? VoiceChoice.line(for: person, in: project)
+            do {
+                try change(bridge) { try VoiceChoice.choose(take, line: line, for: person.characterId, in: &$0, projectFolder: folder) }
+            } catch let problem as VoiceChoice.Problem {
+                throw EditError.invalid("sound_voice_choose: \(problem.message)")
+            }
+            let copies = SoundTools.voiceEngine.copiesVoices
+            return ["ok": true, "character": .string(person.name), "voice": .string(VoiceChoice.chosenPath(of: person)),
+                    "copied": .bool(copies),
+                    "note": .string(copies ? "\(person.name)'s lines now copy this voice. Voice them again (sound_lines_voice with regenerate) to hear it."
+                                    : "Chosen, but the voice-copying model is not downloaded, so lines are still made from the description: call sound_voice_model_download with model copy.")]
+
+        case "sound_voice_release":
+            let wanted = try args.requireString("character")
+            guard let index = SoundDesk.characterIndex(wanted, in: project) else {
+                throw EditError.notFound("sound_voice_release: there is no character called “\(wanted)”.")
+            }
+            let id = project.characters[index].characterId
+            try change(bridge) { try VoiceChoice.letGo(of: id, in: &$0) }
+            return ["ok": true, "character": .string(project.characters[index].name), "note": "The voice is made from the description on every line again."]
 
         case "sound_voices_cast":
             var given: [String: String] = [:]

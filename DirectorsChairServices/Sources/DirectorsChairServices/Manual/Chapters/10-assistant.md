@@ -9,7 +9,7 @@ order: 100
 
 The Assistant is a chat panel inside DirectorsChair. You ask in plain words, and it reads the open project, answers, moves you around the app, and proposes changes: new scenes and lines, characters, shots, schedule and budget entries, pictures, voices and video. It never changes the project or spends money by itself: every change is shown on a card first and is applied only when you agree. Use it at any stage, from setting up a project from a screenplay to filling in the shooting schedule.
 
-The Assistant's tools belong to this chat alone. An outside agent connected to the app cannot call them; it has its own, different tools, described in [Agents and MCP](11-agents-and-mcp.md).
+The Assistant's tools belong to this chat. An outside agent connected to the app has its own, different tools, described in [Agents and MCP](11-agents-and-mcp.md). Two of those, `assistant_tools` and `assistant_run`, let an outside agent list the Assistant's tools and run one. A tool run that way acts at once: no card is shown, no plan is checked, and there is no **Undo assistant changes** button for it. The person takes such a change back with **Edit › Undo Agent Change**.
 
 ## At a glance
 
@@ -83,7 +83,7 @@ Each reply carries a small badge: the name of the service that answered (for exa
 
 **Cost and plan:** every message to an online service uses your plan's allowance for text. The app counts it at $0.30 per million tokens in and $2.50 per million tokens out (read on 2026-12-27). With the Assistant set to the model on this Mac, messages are free. Reading tools and moving around the app have no price of their own, but everything the Assistant reads is sent to the service and adds to the tokens counted.
 
-> **For agents:** if you are the in-app Assistant: read before you answer (`list_scenes`, `get_scene`, `get_schedule`, `get_gantt`, `get_budget_summary`, `get_people`, `get_equipment`), never invent project data, call a tool instead of asking permission in words, and after proposing changes summarise them and stop. If you are an outside agent: none of these tools is reachable. Read the project with `project_overview`, `project_list` and `project_get` (MCP) instead; see [Agents and MCP](11-agents-and-mcp.md#tools-the-project).
+> **For agents:** if you are the in-app Assistant: read before you answer (`list_scenes`, `get_scene`, `get_schedule`, `get_gantt`, `get_budget_summary`, `get_people`, `get_equipment`), never invent project data, call a tool instead of asking permission in words, and after proposing changes summarise them and stop. If you are an outside agent: these tools are reachable through `assistant_run` (MCP), but the project tools read more. Read the project with `project_overview`, `project_list` and `project_get` (MCP) instead; see [Agents and MCP](11-agents-and-mcp.md#tools-the-project).
 
 ## Approve a proposed change
 
@@ -285,9 +285,12 @@ Many of the things in the right column can be done by an outside agent over the 
 - `project_move` moves a scene or a sequence, and `project_delete` deletes a sequence, a scene, a line, a shot, a location, a prop, a cast or crew member or an equipment item. The order of lines, actions and narration inside a scene is their `chronology_number`, set with `project_put`.
 - `project_get` returns an item with every stored field, a cast or crew member's contact and pay details included.
 
-The project tools take effect at once, with no approval card and no plan check, and spend nothing.
+- `project_reference_pictures` makes the reference pictures that are missing: characters' base pictures, locations' primary and time-of-day pictures, costumes' front pictures, props' concept pictures and named angles' pictures. `project_shot_pictures` makes the shot previews that are missing. Both use the image service chosen in Settings and spend about $0.04 a picture when that service is online.
+- `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` give a character a chosen voice for dialogue voiced on this Mac.
 
-Others have no tool anywhere and need a person: creating, opening, closing or syncing a project; exporting its documents (script, shot list, schedule, accounts); generating a shot preview, a keyframe, a costume picture, a prop picture or a poster; the Studio; a start or end frame for a video clip; reading a receipt; and the AI settings other than the dialogue voice service and its models on this Mac. See [Agents and MCP](11-agents-and-mcp.md#tools-the-project).
+The project tools take effect at once, with no approval card and no plan check. They spend nothing, except `project_reference_pictures` and `project_shot_pictures` with an online image service.
+
+Others have no tool anywhere and need a person: creating, opening, closing or syncing a project; exporting its documents (script, shot list, schedule, accounts); generating a keyframe, a poster or a floor plan; the Studio; a start or end frame for a video clip; reading a receipt; and the AI settings other than the dialogue voice service and its models on this Mac. See [Agents and MCP](11-agents-and-mcp.md#tools-the-project).
 
 > **For agents:** if you are the in-app Assistant and are asked for something in the right column, say that you cannot do it and name the screen where the person can. Do not approximate it with a different tool without saying so.
 
@@ -295,7 +298,7 @@ Others have no tool anywhere and need a person: creating, opening, closing or sy
 
 The Assistant has 54 tools: 12 that run at once, and 42 that only propose and wait for approval, of which 12 are marked as spending. The tables group them by purpose.
 
-> **For agents:** every tool in this section is an **Assistant tool**. Only the model inside the in-app chat can call it. An outside agent connected over MCP cannot call any of them, and the Assistant cannot call any MCP tool: the two sets have no tool in common. If you are an outside agent, do not look for these tools: what the story, character, shot and production tools here change, `project_put`, `project_move` and `project_delete` (MCP) change with the project file's keys, and `project_list` and `project_get` read it. For what has no MCP tool (generating a picture onto a character, a location, a scene or the vision board, generating video, and the four AI passes), ask the person to do it in the app or to ask the Assistant.
+> **For agents:** every tool in this section is an **Assistant tool**. The model inside the in-app chat calls it directly. The Assistant cannot call any MCP tool, and the two sets have no tool in common. An outside agent reaches these tools through two MCP tools: `assistant_tools` lists every tool here with its arguments, what it does (`reads`, `changes` or `spends`) and its plan, and `assistant_run` runs one (`tool`, `arguments`). Through `assistant_run` the columns "Runs" and "Plan" in the tables do not apply: every tool runs at once, with no approval card and no cost shown, no plan is checked, and there is no **Undo assistant changes** button for the change. What the tool changes in the project is recorded for the person as an undo step named "Agent Change" (**Edit › Undo Agent Change**), also while the Script section is in front. If you are an outside agent, prefer the project tools for data: what the story, character, shot and production tools here change, `project_put`, `project_move` and `project_delete` (MCP) change with the project file's keys, and `project_list` and `project_get` read it. Use `assistant_run` for what has no other MCP tool: generating a picture onto a character, a location, a scene or the vision board, generating video, importing a screenplay, and the AI passes. Ask the person before running a tool that spends or replaces their work.
 
 How to read the tables:
 
@@ -422,7 +425,7 @@ All of these appear on a card with a cost and run after approval. Each uses one 
 
 Reach:
 
-- **The Assistant's tools cannot be called from outside the app**, and the Assistant cannot call the tools an outside agent has. An outside agent creates and changes scenes, shots, characters and the rest of the project with its own tool, `project_put` (MCP), but it cannot generate a picture onto a character, a location or a scene, make a video clip, import a screenplay or run the biography, trait and timeline passes, which the Assistant can. The Assistant cannot touch the Editor's timeline, music or voice casting.
+- **An outside agent runs the Assistant's tools without the Assistant's safeguards**, and the Assistant cannot call the tools an outside agent has. `assistant_run` (MCP) runs any tool in this chapter at once: no approval card, no cost estimate, no plan check, and no **Undo assistant changes** button. The person can still undo the change, with **Edit › Undo Agent Change**. An outside agent creates and changes scenes, shots, characters and the rest of the project with its own tool, `project_put` (MCP). The Assistant cannot touch the Editor's timeline, music or voice casting, cannot make a shot preview, and cannot choose a character's voice.
 - **The model on this Mac has no tools at all.** As the Assistant it can only talk, and it reads only the last 12,000 characters of the conversation.
 - **Things are found by name, not by an id.** A name must match exactly, and the tools that add something do not return an id for it.
 

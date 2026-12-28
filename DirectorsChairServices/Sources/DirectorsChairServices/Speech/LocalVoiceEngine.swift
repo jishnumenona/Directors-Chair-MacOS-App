@@ -237,19 +237,24 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
     public func speak(_ request: SpeechGenerationRequest) async throws -> Data {
         #if arch(arm64)
         let model: LocalVoiceModel
-        switch LocalVoiceCatalog.model(for: request.text,
-                                       preferred: LocalVoiceCatalog.selected(in: defaults),
-                                       downloaded: downloadedModels.filter { id in
-                                           LocalVoiceCatalog.option(id: id).map(Self.canRun) ?? false
-                                       }) {
-        case .success(let chosen):
-            // DC-0165: a character with a chosen voice is spoken in it.
-            if chosen.kind == .qwenVoiceDesign, request.voiceReference != nil, copiesVoices {
-                model = LocalVoiceCatalog.qwenCopy
-            } else {
-                model = chosen
+        let usable = downloadedModels.filter { id in LocalVoiceCatalog.download(id: id).map(Self.canRun) ?? false }
+        if let wanted = request.localVoiceModel, let asked = LocalVoiceCatalog.download(id: wanted) {
+            // The caller named the model: choosing a voice is done with the describing one.
+            guard usable.contains(asked.id) else {
+                throw LocalVoiceError.failed("\(asked.displayName) is not downloaded. Download it in Settings › AI Services, under On this Mac.")
             }
-        case .failure(let refusal): throw refusal
+            model = asked
+        } else if request.voiceReference != nil, copiesVoices, LocalVoiceScript.indianLanguage(of: request.text) == nil {
+            // DC-0165: a character with a chosen voice is spoken in it,
+            // whichever model is set for everyone else. (A line in an
+            // Indian script still goes to the model that speaks it.)
+            model = LocalVoiceCatalog.qwenCopy
+        } else {
+            switch LocalVoiceCatalog.model(for: request.text, preferred: LocalVoiceCatalog.selected(in: defaults),
+                                           downloaded: usable.filter { LocalVoiceCatalog.option(id: $0) != nil }) {
+            case .success(let chosen): model = chosen
+            case .failure(let refusal): throw refusal
+            }
         }
         // One line at a time: two models in memory at once, or two jobs on
         // one, is how a Mac runs out of memory.

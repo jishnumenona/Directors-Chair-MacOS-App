@@ -157,7 +157,13 @@ public struct VoiceTab: View {
         let engine = LocalVoiceEngine.shared
         return CharacterVoicePlan.of(
             character, service: AIProviderSelection.shared.wireId(for: .speech), preferred: LocalVoiceCatalog.selected(),
-            downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false })
+            downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false },
+            projectFolder: projectFolder, copies: engine.copiesVoices)
+    }
+
+    /// Where the project's files are.
+    private var projectFolder: URL? {
+        project.basePath.isEmpty ? VoiceChoice.openProjectFolder() : URL(fileURLWithPath: project.basePath, isDirectory: true)
     }
 
     private var voicedOnThisMac: Bool { AIProviderSelection.shared.provider(for: .speech) == .onDevice }
@@ -211,6 +217,12 @@ public struct VoiceTab: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+
+            if voicedOnThisMac, let projectFolder {
+                Divider().opacity(0.4)
+                ChosenVoiceBlock(character: $character, project: project, projectFolder: projectFolder)
+                    .id(character.characterId)
             }
 
             Divider().opacity(0.4)

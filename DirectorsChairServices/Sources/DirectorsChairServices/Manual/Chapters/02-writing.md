@@ -71,7 +71,7 @@ The Script section is a screenplay page (cream paper, Courier 12 pt) on which th
 
 The menu **View › Go to View** lists several sections but has no Script entry.
 
-> **For agents:** `navigate` (Assistant tool) with `view: "script"` opens it and changes nothing in the project. No MCP tool opens a section of the app.
+> **For agents:** `navigate` (Assistant tool) with `view: "script"` opens it and changes nothing in the project. An outside agent runs it with `assistant_run` (MCP): `tool: "navigate"`, `arguments: {"view": "script"}`.
 
 ## Read the script page
 
@@ -233,7 +233,7 @@ The time you choose lives only inside the location text; the scene's separate ti
 
 Deleting a scene removes its dialogue, actions, narration, notes, sound notes and shots.
 
-> **For agents:** `project_delete` (MCP) with `kind: "scene"` and the scene's `id` removes the scene and everything in it, at once and without a question; it spends nothing and leaves files on disk alone. No tool undoes it (the person can, with **Edit › Undo**), so read the scene first with `project_get` (`full: true`). The Assistant cannot delete a scene.
+> **For agents:** `project_delete` (MCP) with `kind: "scene"` and the scene's `id` removes the scene and everything in it, at once and without a question; it spends nothing and leaves files on disk alone. No tool undoes it (the person can, with **Edit › Undo Agent Change**, also while the Script section is in front), so read the scene first with `project_get` (`full: true`). The Assistant cannot delete a scene.
 
 ## Move around the script
 
@@ -398,7 +398,7 @@ Things to know before importing:
 - The import sets no durations. Every length in an imported project is the Timeline's estimate: see [Timing](03-timing.md).
 - The director field is filled with whatever name the title page gives, which is often the writer.
 
-> **For agents:** `import_screenplay` (Assistant tool) takes `path`, the PDF's file path on this Mac. Unlike the button, it **replaces the open project's** sequences, scenes, characters, locations and props instead of making a new project. It needs approval, spends about $0.05, and takes one to two minutes. No MCP tool imports a screenplay.
+> **For agents:** `import_screenplay` (Assistant tool) takes `path`, the PDF's file path on this Mac. Unlike the button, it **replaces the open project's** sequences, scenes, characters, locations and props instead of making a new project. It needs approval, spends about $0.05, and takes one to two minutes. Over MCP, `assistant_run` with `tool: "import_screenplay"` runs it at once, with no approval card: ask the person before you replace their project.
 
 ## Ask the Assistant to change the script
 
@@ -468,7 +468,7 @@ From a bubble you can also reach other sections: double-click the character's pi
 
 **What it saves:** looking changes nothing. Every edit described below goes straight into the scene and is saved by autosave. The filter buttons are not remembered. Scene fields (name, location, time of day) cannot be edited here.
 
-> **For agents:** `navigate` (Assistant tool) with `view: "bubble"` and `scene` (exact name) opens it. `get_scene` (Assistant tool) reads the scene's lines, actions and shots as data. Over MCP, `project_get` with `kind: "scene"`, the scene's `id` and `full: true` reads everything in the scene, read-only; no MCP tool opens the view.
+> **For agents:** `navigate` (Assistant tool) with `view: "bubble"` and `scene` (exact name) opens it. `get_scene` (Assistant tool) reads the scene's lines, actions and shots as data. Over MCP, `project_get` with `kind: "scene"`, the scene's `id` and `full: true` reads everything in the scene, read-only; `assistant_run` (MCP) with `navigate` opens the view.
 
 ## Add a dialogue line
 
@@ -734,7 +734,7 @@ There is no confirmation. **Edit › Undo** (⌘Z) puts the item back.
 
 Deleting a dialogue line does not delete its sound file. It also does not detach or delete the items attached to it: they stay in the project but are no longer shown anywhere in the Bubble view. Detach them first if you want to keep them.
 
-> **For agents:** `project_delete` (MCP) with `kind` `dialogue`, `action`, `narration` or `scene_note` and the item's `id` removes it at once, with no approval; it spends nothing. As in the app, the items attached to a deleted line stay in the project and the sound file stays on disk. No tool undoes it; the person can, with **Edit › Undo**. The Assistant cannot delete any of these. `sound_note_remove` (MCP) deletes a sound note; `sound_line_clear_take` (MCP) forgets a line's take and keeps the line.
+> **For agents:** `project_delete` (MCP) with `kind` `dialogue`, `action`, `narration` or `scene_note` and the item's `id` removes it at once, with no approval; it spends nothing. As in the app, the items attached to a deleted line stay in the project and the sound file stays on disk. No tool undoes it; the person can, with **Edit › Undo Agent Change**. The Assistant cannot delete any of these. `sound_note_remove` (MCP) deletes a sound note; `sound_line_clear_take` (MCP) forgets a line's take and keeps the line.
 
 ## Build sequences and scenes
 
@@ -886,7 +886,7 @@ What makes it fiddly:
 - The folder is named after the scene. After a rename, new pictures go to a new folder and the earlier versions drop out of the history pill, though the current picture still shows.
 - Stepping back through the history changes only what you see. It does not make the older picture the scene's picture.
 
-> **For agents:** `generate_scene_image` (Assistant tool) makes the picture; give `scene` and optionally `custom_prompt`. Creator; needs approval; spends about $0.04; replaces the scene's current picture. Over MCP, no tool makes a scene preview: `picture_generate` makes a loose picture for the Editor and does not attach it to a scene. `project_put` (MCP; `kind: "scene"`) can store the path of a picture file that is already inside the project folder in `scene_overview_image`; it makes no picture.
+> **For agents:** `generate_scene_image` (Assistant tool) makes the picture; give `scene` and optionally `custom_prompt`. Creator; needs approval; spends about $0.04; replaces the scene's current picture. Over MCP, `assistant_run` with `tool: "generate_scene_image"` makes the same picture at once, with no approval card and no plan check; it spends the same. `picture_generate` (MCP) makes a loose picture for the Editor and does not attach it to a scene. `project_put` (MCP; `kind: "scene"`) can store the path of a picture file that is already inside the project folder in `scene_overview_image`; it makes no picture.
 
 ## Draw a storyboard sketch of a scene
 
@@ -977,7 +977,7 @@ The 25 traits are five groups of five: Openness (Creativity, Curiosity, Imaginat
 - Hair and eye colour are written as words ("Dark brown"). A screenplay import stores colour codes in the same fields, so check the swatches of an imported character afterwards.
 - A character that came from a screenplay import starts with every trait at 50 until you run this.
 
-> **For agents:** `calibrate_character_traits` (Assistant tool) runs the same analysis; give `character`. Creator; needs approval; spends about $0.02; replaces the trait scores. It writes fewer of the extra fields than the button (build and hair colour only). `update_character_trait` (Assistant tool, free) sets one trait by hand. No MCP tool runs the analysis. To set scores by hand over MCP, use `project_put` with `kind: "character"`, the character's `id` or name, and `value: {"traits": {"Curiosity": 80}}`: each named trait is set (0 to 100, the name spelled as in the list above) and the others are left as they are; it changes the project at once and spends nothing.
+> **For agents:** `calibrate_character_traits` (Assistant tool) runs the same analysis; give `character`. Creator; needs approval; spends about $0.02; replaces the trait scores. It writes fewer of the extra fields than the button (build and hair colour only). `update_character_trait` (Assistant tool, free) sets one trait by hand. Over MCP, `assistant_run` with `tool: "calibrate_character_traits"` runs the analysis at once, with no approval card and no plan check; it spends the same. To set scores by hand over MCP, use `project_put` with `kind: "character"`, the character's `id` or name, and `value: {"traits": {"Curiosity": 80}}`: each named trait is set (0 to 100, the name spelled as in the list above) and the others are left as they are; it changes the project at once and spends nothing.
 
 ## Get AI Insights on the project
 

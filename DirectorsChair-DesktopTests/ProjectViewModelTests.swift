@@ -651,6 +651,34 @@ final class AppWideUndoTests: XCTestCase {
         endEvent(manager)
         XCTAssertEqual(manager.undoMenuItemTitle, "Undo Shot List Edit")
     }
+
+    /// DC-0172: a change an agent makes is its own named undo step even
+    /// while the script editor (which keeps project snapshots out of its
+    /// way) is in front.
+    func testAnAgentsChangeCanBeUndoneWhateverIsInFront() {
+        let manager = UndoManager()
+        let viewModel = makeViewModel(manager)
+        viewModel.shouldRecordUndo = { false }      // the script editor is frontmost
+
+        viewModel.project.name = "typed in the script"
+        endEvent(manager)
+        XCTAssertFalse(manager.canUndo, "the script editor's own edits stay out of this history")
+
+        var changed = viewModel.project
+        changed.name = "changed by an agent"
+        viewModel.commit(changed, undoName: "Agent Change")
+        endEvent(manager)
+        XCTAssertEqual(manager.undoMenuItemTitle, "Undo Agent Change")
+        manager.undo()
+        XCTAssertEqual(viewModel.project.name, "typed in the script")
+
+        // The name is for that one commit only.
+        viewModel.shouldRecordUndo = { true }
+        viewModel.undoActionNameProvider = { "Shot List Edit" }
+        viewModel.project.name = "edited by hand"
+        endEvent(manager)
+        XCTAssertEqual(manager.undoMenuItemTitle, "Undo Shot List Edit")
+    }
 }
 
 // MARK: - Project snapshots (P1 §2.17)

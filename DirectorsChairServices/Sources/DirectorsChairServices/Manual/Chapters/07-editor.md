@@ -66,7 +66,7 @@ Two more things to know before you start:
 - **There is no automatic animatic.** No button and no single tool lays every shot's picture on the timeline for the shot's length with its dialogue takes. An agent builds it step by step; the recipe is in the next section. The **Playback** screen does play the shots in story order with their voiced lines, with nothing to set up, but it makes no timeline and no movie file.
 - **There is one edit per project**, with one timeline. Playback and the Editor do not share anything: a cut made here is seen only in the Editor's **Live** tab or as an exported file.
 
-> **For agents:** every edit in this chapter is an MCP tool on the server named `directorschair` (118 tools: 76 for the edit, 30 `sound_*` tools for the project's sound, covered in `06-sound.md`, 9 `project_*` tools that read and change the project itself, and 3 `manual_*` tools that read this manual). In Claude Code the tools appear as `mcp__directorschair__<name>`. Start with `editing_guide` (the working method, read once), `timeline_get_state` (ids and times) and `sources_list` (material); `project_overview` returns the project's scenes with their ids. Calls run at once: there is no approval step and no plan check. The in-app Assistant has none of these tools; it cannot edit the timeline or export. Full parameters are in `11-agents-and-mcp.md`.
+> **For agents:** every edit in this chapter is an MCP tool on the server named `directorschair` (125 tools: 76 for the edit, 33 `sound_*` tools for the project's sound, covered in `06-sound.md`, 11 `project_*` tools that read and change the project itself and make its reference pictures and shot pictures, 2 `assistant_*` tools that list and run the in-app Assistant's tools, and 3 `manual_*` tools that read this manual). In Claude Code the tools appear as `mcp__directorschair__<name>`. Start with `editing_guide` (the working method, read once), `timeline_get_state` (ids and times) and `sources_list` (material); `project_overview` returns the project's scenes with their ids. Calls run at once: there is no approval step and no plan check. The in-app Assistant has none of these tools; it cannot edit the timeline or export. Full parameters are in `11-agents-and-mcp.md`.
 
 ## Build an animatic from the storyboard
 
@@ -118,7 +118,7 @@ The right end of the tab bar shows the edit's name and its length. The **Sources
 
 **Cost and plan:** the Editor is in every plan, including Free.
 
-> **For agents:** no MCP tool opens a screen. The Editor's tools work whichever screen the person is looking at, as long as a saved project is open. The in-app Assistant's `navigate` tool can show the Editor (`view: "editor"`), and that is all it can do here.
+> **For agents:** the Editor's tools work whichever screen the person is looking at, as long as a saved project is open. The in-app Assistant's `navigate` tool can show the Editor (`view: "editor"`), and that is all it can do here; an outside agent runs it with `assistant_run` (MCP).
 
 ## Connect to Claude
 
@@ -181,7 +181,7 @@ A Terminal session is not limited the way the Editor's own Claude is: it can rea
 
 **Cost and plan:** as for [Connect to Claude](#connect-to-claude).
 
-> **For agents:** connect to the address above with the bearer token. The transport is JSON-RPC over HTTP POST with plain JSON answers. `tools/list` returns all 118 tools; ten are marked to load at once (`timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`) and the rest are found by tool search. The server does not start until a saved project is open, and no tool creates or opens a project; `project_save` saves the open one. Details are in `11-agents-and-mcp.md`.
+> **For agents:** connect to the address above with the bearer token. The transport is JSON-RPC over HTTP POST with plain JSON answers. `tools/list` returns all 125 tools; ten are marked to load at once (`timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`) and the rest are found by tool search. The server does not start until a saved project is open, and no tool creates or opens a project; `project_save` saves the open one. Details are in `11-agents-and-mcp.md`.
 
 ## Pause or stop the agent
 
@@ -783,7 +783,7 @@ The layout of the project folder and the edit file is described in `12-project-f
 - If port 47823 is taken when the project opens, the Editor listens on another port (up to 47832), and a Terminal registration made for 47823 no longer reaches it. Settings shows the address in use.
 - In an HDR edit, ordinary pictures, titles and colours are meant to sit at HDR reference white; no lift is applied to them. Exporting an HDR edit with `h264` is described as giving a standard-range version; that, and the bit depth of ProRes HDR exports, are not confirmed.
 - How the pitch of sped-up sound behaves is not confirmed.
-- Calls from an outside agent run at once, including `picture_generate` and the `sound_*` tools that spend. There is no approval step and no plan check over MCP. The `project_*` tools change the open project at once in the same way, on any plan; you can take such a change back with **Edit › Undo** in the app, and no tool does.
+- Calls from an outside agent run at once, including `picture_generate`, `project_reference_pictures`, `project_shot_pictures`, `assistant_run` and the `sound_*` tools that spend. There is no approval step and no plan check over MCP. The `project_*` tools change the open project at once in the same way, on any plan; you can take such a change back with **Edit › Undo Agent Change** in the app, and no tool does.
 
 ## See also
 

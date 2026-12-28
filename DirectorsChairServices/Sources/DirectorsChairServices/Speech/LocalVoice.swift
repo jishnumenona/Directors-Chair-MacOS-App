@@ -126,10 +126,15 @@ public struct LocalVoiceSource: Equatable, Sendable {
     public var problem: String?
 
     /// The model behind a dialogue-voice choice for one line.
+    /// `copying`: the line's character has a chosen voice and the model
+    /// that copies it is downloaded (DC-0165).
     public static func of(text: String, service wireId: String, price: String,
-                          preferred: LocalVoiceModel, downloaded: Set<String>) -> LocalVoiceSource {
+                          preferred: LocalVoiceModel, downloaded: Set<String>, copying: Bool = false) -> LocalVoiceSource {
         switch wireId {
         case "device":
+            if copying, LocalVoiceScript.indianLanguage(of: text) == nil {
+                return LocalVoiceSource(model: LocalVoiceCatalog.qwenCopy.displayName, detail: "on this Mac · free", problem: nil)
+            }
             switch LocalVoiceCatalog.model(for: text, preferred: preferred, downloaded: downloaded) {
             case .success(let model):
                 return LocalVoiceSource(model: model.displayName, detail: "on this Mac · free", problem: nil)
@@ -156,9 +161,9 @@ public enum LocalVoiceError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noModel:
-            return "No voice model is downloaded yet. Download one in Settings › AI, under On this Mac."
+            return "No voice model is downloaded yet. Download one in Settings › AI Services, under On this Mac."
         case .needsModel(let model, let language):
-            return "This line is in \(language). Download \(model.displayName) in Settings › AI to voice it on this Mac."
+            return "This line is in \(language). Download \(model.displayName) in Settings › AI Services to voice it on this Mac."
         case .notOnThisMac:
             return "Voices on this Mac need Apple silicon."
         case .failed(let reason):
@@ -278,6 +283,15 @@ public enum LocalVoicePrompt {
         guard var emotion = clean(request.lineEmotion) ?? clean(request.emotion) else { return nil }
         for lead in ["Say ", "Speak "] where emotion.hasPrefix(lead) { emotion = String(emotion.dropFirst(lead.count)) }
         emotion = emotion.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        // A line with no emotion of its own carries only the character's
+        // standing style in `emotion` (it is written for the online
+        // service). That is who is speaking, already said once, not how
+        // this line is spoken: saying it again as the line's emotion told
+        // the model "calm and low. This line is spoken: calm and low."
+        if clean(request.lineEmotion) == nil, let style = clean(request.voiceStyle),
+           emotion.caseInsensitiveCompare(style.trimmingCharacters(in: CharacterSet(charactersIn: ". "))) == .orderedSame {
+            return nil
+        }
         return emotion.isEmpty ? nil : emotion
     }
 
@@ -313,6 +327,7 @@ public enum LocalVoicePrompt {
     /// The same number for the same character every time, so the model
     /// starts each of their lines from the same place.
     public static func seed(for request: SpeechGenerationRequest) -> UInt64 {
+        if let chosen = request.voiceSeed { return chosen }
         let key = (clean(request.characterName) ?? clean(request.voiceName) ?? "voice").lowercased()
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }

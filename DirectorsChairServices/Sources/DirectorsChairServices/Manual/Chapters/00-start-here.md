@@ -15,10 +15,33 @@ This chapter says how the manual is organised and where to begin. Read it once.
 
 | You want to | Section |
 |---|---|
+| Open this manual inside the app | [Open the manual in the app](#open-the-manual-in-the-app) |
 | Find the chapter for a part of the app | [How the manual is organised](#how-the-manual-is-organised) |
 | Begin as a filmmaker | [Read the manual as a filmmaker](#read-the-manual-as-a-filmmaker) |
 | Begin as an AI agent | [Read the manual as an AI agent](#read-the-manual-as-an-ai-agent) |
 | Know why every chapter lists what does not work | [What the Known limits sections are for](#what-the-known-limits-sections-are-for) |
+
+## Open the manual in the app
+
+The manual is part of the app. It opens in a window of its own, so you can read it beside the project. The window shows the same chapters that the website shows and that an agent reads with the `manual_*` tools.
+
+**Where:** the **Help** menu in the menu bar. It works with or without a project open.
+
+| Menu item | Opens |
+|---|---|
+| **DirectorsChair Manual** (⌘?) | The manual's contents: the list of chapters |
+| **Making a Film: the Order of Work** | The chapter [Making a film](13-making-a-film.md) |
+| **For AI Agents** | The chapter [Agents and MCP](11-agents-and-mcp.md) |
+
+1. Choose an item. The window **DirectorsChair Manual** opens. If it is already open, it goes to the page you chose.
+2. Click a link to go to another chapter or section.
+3. Use the three toolbar buttons: **Back**, **Forward** and **Contents**. Contents returns to the list of chapters. A two-finger swipe left or right also goes back and forward.
+
+A link to a web address opens in your web browser, not in this window.
+
+**What it saves:** nothing in the project. Reading changes nothing.
+
+> **For agents:** no tool opens the Help window; a person opens it from the Help menu. An outside agent reads the same text with `manual_index`, `manual_read` and `manual_search` (MCP).
 
 ## How the manual is organised
 
@@ -61,7 +84,9 @@ An agent connected to the app's MCP server reads this manual with three tools. T
 | `manual_read` | One chapter, or one section given as `chapter-id#section-slug`, for example `sound#voice-lines`. A long chapter comes back as its opening and its list of sections: ask for the section you need |
 | `manual_search` | The sections that best match a few words |
 
-The same server gives an outside agent the project itself. Nine `project_*` tools read and change everything the open project holds as data: its settings, sequences, scenes, dialogue, actions, shots, characters, locations, props, wardrobe, vision cards and production items. `project_put` creates or changes any of them, with the keys listed in [The project file](12-project-file.md); `project_check` says what is missing; `project_timing` says how long everything lasts. They take effect at once, with no approval, and spend nothing. Other tools on the server work on the project's sound and on the Editor's cut. No MCP tool generates the picture of a character, a location or a shot, makes video, imports a screenplay, or creates or opens a project: [Agents and MCP](11-agents-and-mcp.md#what-you-cannot-do-today) has the full list.
+The same server gives an outside agent the project itself. Eleven `project_*` tools work on the open project. Nine of them read and change everything it holds as data: its settings, sequences, scenes, dialogue, actions, shots, characters, locations, props, wardrobe, vision cards and production items. `project_put` creates or changes any of them, with the keys listed in [The project file](12-project-file.md); `project_check` says what is missing; `project_timing` says how long everything lasts. These take effect at once, with no approval, and spend nothing. `project_reference_pictures` makes the reference pictures that are missing (characters, locations, costumes, props, location angles) and `project_shot_pictures` makes the shot previews that are missing; both spend money when pictures are drawn online. Other tools on the server work on the project's sound and on the Editor's cut.
+
+Two more tools reach the in-app Assistant's own tools: `assistant_tools` lists them, and `assistant_run` runs one at once, with no approval card. Through them an outside agent can have the app make the pictures of a character, a location or a scene, make a video of a shot and import a screenplay. A tool that spends, spends. No MCP tool creates or opens a project: [Agents and MCP](11-agents-and-mcp.md#what-you-cannot-do-today) has the full list of what no tool does.
 
 Begin in this order:
 
@@ -72,7 +97,7 @@ Begin in this order:
 
 How to read the **For agents:** blocks:
 
-- A block names the tool for the task and says whether it is an **MCP tool** (an outside agent can call it) or an **Assistant tool** (only the chat inside the app can call it). The two sets have no tool in common.
+- A block names the tool for the task and says whether it is an **MCP tool** (an outside agent calls it directly) or an **Assistant tool** (one of the tools of the chat inside the app). The two sets have no tool in common. An outside agent can still run an Assistant tool: it calls `assistant_run` (MCP) with the tool's name and its arguments. Run that way, the tool acts at once: nobody is shown an approval card, and the plan is not checked. Wherever a chapter says an Assistant tool "needs approval", that is true in the chat and not true through `assistant_run`.
 - It says whether the tool changes the project and whether it spends money.
 - When no tool exists, the block says so and says that a person must do the task in the app. Treat that as final: ask the person, and do not approximate the task with a different tool.
 - A block that names `project_put` gives the `kind` and the keys that matter for that task. The full list of kinds is in "Tools: the project" in [Agents and MCP](11-agents-and-mcp.md#tools-the-project), and every key is in [The project file](12-project-file.md).
@@ -92,7 +117,7 @@ Read a chapter's **Known limits** before you rely on that part of the app for a 
 
 These are limits of the manual itself.
 
-- **It describes one version of the app.** The chapters were written from the app's code as it stood on 2026-12-27, and brought up to date for the agent's project tools on 2026-12-28. In an earlier or later version a label, a limit or a tool can differ.
+- **It describes one version of the app.** The chapters were written from the app's code as it stood on 2026-12-27, and brought up to date on 2026-12-28 for the agent's project tools, the Help window, a chosen voice for a character, and the tools that make shot pictures. In an earlier or later version a label, a limit or a tool can differ.
 - **Most of it was read from the code, not observed in a running app.** Where a chapter says "read from the code, not tested", treat the statement as likely, not proven.
 - **Prices carry the date they were read.** Every price is the app's own figure on that date. The server keeps the real count, and some of the app's figures disagree with each other: see [AI services](09-ai-services.md#known-limits).
 - **"Not confirmed" means what it says.** A statement marked that way could not be settled. Do not build a plan on it without checking in the app.

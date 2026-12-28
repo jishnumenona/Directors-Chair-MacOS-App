@@ -421,4 +421,10 @@ extension AIProviderSelection {
             defaults.set(newValue.rawValue, forKey: Self.visualStyleKey)
         }
     }
+
+    /// The look a drawing made now is given: the open project's own
+    /// (DC-0173), else the app's setting.
+    public var lookForDrawing: VisualStyle {
+        VisualStyle(rawValue: ProjectImageDefaults.shared.look ?? "") ?? visualStyle
+    }
 }

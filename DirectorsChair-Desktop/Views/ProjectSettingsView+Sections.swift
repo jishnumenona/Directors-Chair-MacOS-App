@@ -477,6 +477,50 @@ extension ProjectSettingsView {
                         .font(.system(size: 10))
                         .foregroundColor(.orange)
                 }
+
+                // DC-0173: the look of pictures drawn on this Mac, for this project.
+                Divider().opacity(0.4)
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10))
+                        .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                    Text("The look of pictures drawn on this Mac for this project. Pictures already made keep the look they were made in.")
+                        .font(.system(size: 10))
+                        .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                }
+                HStack(spacing: 8) {
+                    ForEach([("", "Same as the app", "Settings › AI Services: \(AIProviderSelection.shared.visualStyle.displayName)")]
+                            + VisualStyle.allCases.map { ($0.rawValue, $0.displayName, $0.detail) }, id: \.0) { value, name, detail in
+                        Button {
+                            pictureLook = value
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(name)
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(detail)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(pictureLook == value
+                                          ? Color.accentColor.opacity(0.18)
+                                          : Color(nsColor: .quaternarySystemFill))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(pictureLook == value ? Color.accentColor : Color.clear, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("picture-look-\(value.isEmpty ? "app" : value)")
+                    }
+                }
             }
         }
     }

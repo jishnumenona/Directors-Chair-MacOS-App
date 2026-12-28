@@ -32,6 +32,7 @@ Read "The two generated pictures of a shot" and "Getting consistent pictures" be
 | Make a shot match finished shots | Keep continuity with other shots |
 | Bring your own picture, browse versions, choose one | Start from, upload, download and choose a version |
 | Read the film as a wall of pictures | Read the film in the Storyboard grid |
+| Make the picture of every shot that has none, in one run | Make every missing shot picture |
 | Sketch, tag, annotate and repair a picture | Compose or change a picture in the Studio |
 | Know what the Studio sends to each service | What the Studio sends to each image service |
 | Name the ways the camera sees a place | Name camera angles for a location |
@@ -173,7 +174,7 @@ The camera settings show in lists and summaries and go into the picture and vide
 | **Aperture** | f/1.2, f/1.4, f/1.8, f/2, f/2.8, f/4, f/5.6, f/8, f/11, f/16 |
 | **Duration** | − / + in steps of 0.5 s, minimum 0.5 s |
 
-A new shot starts with camera angle "Medium" and shot type "Standard". Neither is one of the chips, so both rows show nothing selected, and those two words go into the picture prompt as they are. Choose a chip in both rows on every shot. Shots made by screenplay import carry words such as "Low Angle" or "Extreme Close-up" that are not chips either.
+A new shot starts with camera angle "Medium" and shot type "Standard". Neither is one of the chips, so both rows show nothing selected. They are placeholders, not framings: neither word goes into a picture prompt, so the prompt of such a shot says nothing about shot type or camera angle. Choose a chip in both rows on every shot. Shots made by screenplay import carry words such as "Low Angle" or "Extreme Close-up" that are not chips either.
 
 **Camera presets.** Toolbar mode **Camera Settings** › **Camera Presets**: click a preset (for example **Close-Up**, **Over The Shoulder**, **Dolly In**, **Low Angle Hero**). The next shot you create with **+** starts with that preset's angle, lens, aperture, shot type and movement. A preset cannot be applied to an existing shot, and the selection is forgotten when the app quits.
 
@@ -278,7 +279,7 @@ A shot can also hold a third picture, your own **hand sketch** from the Studio. 
 
 **What it saves:** the shot preview is the file `latest.png` in the shot's folder (`assets/shots/shot_<number>/`), with a dated copy of every version beside it. The storyboard sketch is `storyboard_latest.png` in the same folder.
 
-> **For agents:** no tool makes either picture the way the app does (for the two-step MCP route that puts a loose picture on a shot, see the block under "Generate a shot preview"). To see them, call `sources_rescan` then `sources_list` (MCP, `role: "still"`): a shot's preview and its storyboard sketch are separate sources, the sketch named "… storyboard".
+> **For agents:** `project_shot_pictures` (MCP) makes shot previews the way **Generate** does (see "Make every missing shot picture"). No tool draws a storyboard sketch. To see the pictures, call `sources_rescan` then `sources_list` (MCP, `role: "still"`): a shot's preview and its storyboard sketch are separate sources, the sketch named "… storyboard".
 
 ## Generate a shot preview
 
@@ -291,7 +292,7 @@ A shot can also hold a third picture, your own **hand sketch** from the Studio. 
 3. The app gathers the reference pictures (next section), builds the words (see "Read or change the prompt") and asks the image service for one 16:9 picture at the project's preview size.
 4. The new picture becomes the shot's picture. Earlier versions stay in the history under the picture.
 
-- One press makes one picture. There is no "generate all shots" anywhere in the app.
+- One press makes one picture. To make the picture of every shot that has none in one run, use the bar above the Storyboard grid: see "Make every missing shot picture".
 - There is no seed control. Every press is a new drawing; keep a good one with **Use as shot picture** (see "Start from, upload, download and choose a version").
 - **Regenerate** always rebuilds the standard prompt from the shot's current fields. It does not reuse a prompt you edited by hand.
 - An online service that cannot be reached gives "Could not connect to AI server. Please ensure the AI Proxy server is running." A refused request shows as "HTTP <code>: <text>"; code 429 means a daily, monthly or per-minute limit was reached.
@@ -300,7 +301,9 @@ A shot can also hold a third picture, your own **hand sketch** from the Studio. 
 
 **Cost and plan:** online pictures are counted at $0.04 each in the app's usage record (read 2026-12-27). Pictures made on this Mac (**On-device** or **ComfyUI**) are free and not counted. **Generate** and **Edit Prompt** on a shot with no picture need the **Creator** plan, even when the service runs on this Mac; **Regenerate**, **Studio** and **Upload** have no lock. The online server also limits each account per day and month: Free 25 pictures a day, Creator 200, Studio 500 (read 2026-12-27).
 
-> **For agents:** no tool generates a shot preview; a person must press **Generate** in the app. `picture_generate` (MCP) makes a loose picture from a `prompt` and `references` (source ids) and saves it under the Editor's generated pictures; by itself it is not the shot's picture and does not appear on the shot page. It spends about $0.04 online and nothing with `service: "device"` or `"comfyui"`. `project_put` (MCP) with `kind: "shot"`, the shot's `id` and `value: {"preview_image": "<path>"}` points the shot at a picture file that is already inside the project folder (the path is relative to that folder); it changes the project at once and makes no picture. The two together put a picture on a shot: call `picture_generate`, take the `path` in its result (`assets/editor/generated/picture-<number>.png`) and write it to `preview_image`. This route is read from the code, not tested. It is not the same as pressing **Generate**: you write the `prompt` yourself (the app does not build the words from the shot's fields), only the `references` you list are sent, the picture is not made at the project's preview size, it is not copied into the shot's folder as `latest.png`, it has no entry in the shot's version history, and no prompt text is saved beside it.
+> **For agents:** `project_shot_pictures` (MCP) generates shot previews exactly as **Generate** does: the same reference pictures, the app's own words, the image service chosen in Settings, the same files in the shot's folder. Give `shots` (ids or shot numbers) for particular shots and `regenerate: true` for shots that already have a picture; it makes at most `limit` pictures a call (default 4, at most 12). It spends about $0.04 a picture online and nothing on this Mac, with no approval and no plan check. The full account is under "Make every missing shot picture". No tool generates from a prompt edited by hand.
+>
+> There is also a loose-picture route. `picture_generate` (MCP) makes a picture from a `prompt` and `references` (source ids) and saves it under the Editor's generated pictures; by itself it is not the shot's picture and does not appear on the shot page. It spends about $0.04 online and nothing with `service: "device"` or `"comfyui"`. `project_put` (MCP) with `kind: "shot"`, the shot's `id` and `value: {"preview_image": "<path>"}` points the shot at a picture file that is already inside the project folder (the path is relative to that folder); it changes the project at once and makes no picture. The two together put a picture on a shot: call `picture_generate`, take the `path` in its result (`assets/editor/generated/picture-<number>.png`) and write it to `preview_image`. This route is read from the code, not tested. It is not the same as pressing **Generate**: you write the `prompt` yourself (the app does not build the words from the shot's fields), only the `references` you list are sent, the picture is not made at the project's preview size, it is not copied into the shot's folder as `latest.png`, it has no entry in the shot's version history, and no prompt text is saved beside it.
 
 ## Which reference pictures are sent
 
@@ -323,31 +326,47 @@ An element without a picture is skipped without any warning. A character with no
 |---|---|
 | Online, **Google Imagen** | Sends all of them, in order. The words begin with one line per picture ("Image 1 is the LOCATION … Image 2 is character … Image 3 is the costume … worn by …") so the model knows which is which. |
 | Online, **Stability AI** | Sends **none**. Only the words are sent. |
-| **On-device** (built-in model) | Takes the 8 that survived the cut, then: removes every costume picture; if the description names at least one character, removes the pictures of characters it does not name; re-orders to the place (the location picture, or the chosen angle's picture), then people, then props, then continuity shots; uses the first **4**. |
+| **On-device** (built-in model) | Takes the 8 that survived the cut, then: removes every costume picture; if the description names at least one character, removes the pictures of characters it does not name; removes every prop picture when three or more other pictures are left; re-orders to the plain picture of the place, then people, then props, then continuity shots, then a location angle's picture; uses the first **4**. |
 | **ComfyUI** | The same 4 as On-device, cut again to the number of picture inputs your editing workflow has. Used only when **Send reference pictures (characters, places) through the editing workflow** is on and an editing workflow is set up; otherwise the picture is drawn from words alone. |
 
-On this Mac the cut to 4 happens **after** costume pictures are removed, so a costume picture does not use up one of the four places. Continuity shots are ranked last, so they drop out first, then props, then the last people. What reaches the built-in model, when the description names every person in the cast (costume pictures are never sent and are not listed as lost):
+On this Mac the cut to 4 happens **after** costume pictures are removed, so a costume picture does not use up one of the four places. The order decides what is lost on a crowded shot: a location angle's picture is ranked last, so it drops out first, then continuity shots, then the last people. Props are not ranked out: they are removed beforehand whenever three or more other pictures are going. What reaches the built-in model, when the description names every person in the cast (costume pictures are never sent and are not listed as lost):
 
 | The shot has | Sent to the built-in model | Lost |
 |---|---|---|
-| place, A with a costume picture, B, 2 props | place, A, B, prop 1 | prop 2 |
+| place, A with a costume picture, B, 2 props | place, A, B | both props |
 | place, A, B, C, 2 props, nobody has a costume picture | place, A, B, C | both props |
 | place, A, B, C, everyone has a costume picture | place, A, B, C | nothing |
 | place, A, B, C, D | place, A, B, C | **D entirely** |
 | 1 continuity shot, place, A with a costume picture, B | place, A, B, the continuity shot | nothing |
 | 2 continuity shots, place, A, B | place, A, B, continuity shot 1 | continuity shot 2 |
-| 1 continuity shot, place, A, B, 1 prop | place, A, B, the prop | the continuity shot |
+| 1 continuity shot, place, A, B, 1 prop | place, A, B, the continuity shot | the prop |
 | place, A without a costume picture, 2 props | place, A, prop 1, prop 2 | nothing |
 | place, A and B in **CHARACTERS**, 2 props, the description names only A | place, A, prop 1, prop 2 | **B entirely** |
 | 3 continuity shots, place, A, B, C, everyone has a costume picture | place, A, B, continuity shot 1 | **C entirely** (cut at 8 in step 2), continuity shots 2 and 3 |
+| a location angle with a picture, A, B | A, B, the angle | nothing |
+| a location angle with a picture, A, B, C | A, B, C, the angle | nothing |
+| a location angle with a picture, A, B, 1 prop | A, B, the angle | the prop |
+| a location angle with a picture, A, 1 prop | A, the prop, the angle | nothing |
+| 2 continuity shots, a location angle with a picture, A, B | A, B, continuity shot 1, continuity shot 2 | **the angle: no picture of the place is sent** |
 
-Three more rules matter on this Mac:
+Other rules that matter on this Mac:
 
 - A person who is in the **CHARACTERS** list but not named in the description loses their picture as soon as the description names somebody else. Name every person in the description.
-- A location **angle** picture is treated as the place. It goes first, and the built-in model is told "The first picture is the location <Place> seen from its <Angle> angle: keep its architecture, layout and details, and this point of view." ComfyUI gets the picture first too, but the list of pictures added to its prompt calls it only "The first picture shows angle:<Place> / <Angle>.", without the instruction to keep the place.
-- The cut to 8 in step 2 still comes before costume pictures are removed. It matters only on a crowded shot: with three continuity shots and three people who all have costume pictures, the third person is cut at 8 and never reaches the choice of 4 (last row of the table).
+- A prop whose picture is not sent is drawn from the words of the description. Name the prop there and say what it looks like.
+- Each picture is named to the model in one sentence, in the order sent: "The first picture is the location <Place>: keep its architecture, layout and details."; "The second picture is <Name>: keep this person's face, hair, skin and build exactly."; "… is the prop <Name>: keep its exact design."; for a continuity shot, "… is Shot #N of the same scene: keep the same place, light, cast and wardrobe — a new angle of the same moment, not a copy."
+- A location **angle** picture replaces the plain picture of the place, and it is sent after the people, the props and the continuity shots. It has no sentence of its own: the model is told only "The third picture shows angle:<Place> / <Angle>." (with the number of its position). So on this Mac an angle guides the room loosely; it does not fix the point of view. ComfyUI is given the same pictures in the same order.
+- The cut to 8 in step 2 still comes before costume pictures are removed. It matters only on a crowded shot: with three continuity shots and three people who all have costume pictures, the third person is cut at 8 and never reaches the choice of 4.
 
-> **For agents:** `picture_generate` (MCP) takes `references` as source ids, most important first; character and prop pictures have role `reference`, place pictures and shot stills role `still`. The result says how many were used: up to 3 or 4 on this Mac.
+**What was measured on this Mac.** The rules above were settled by side-by-side tests with the real built-in model on 28 December 2026. They are measured behaviour of that model, not theory:
+
+| Tried | Result | Rule that follows |
+|---|---|---|
+| The place, two people and a prop's picture as the fourth picture | The model drew a person twice in 3 of 3 pictures. Without the prop's picture, 3 of 3 pictures had the two people and the prop, drawn from its words | A prop's picture is sent only when two or fewer other pictures are going |
+| A location angle's picture sent first, as the place, with its own sentence | The people lost their likeness (in the tests, a cap was lost in 8 of 9 pictures and a person was drawn twice). Sent after the people with no sentence of its own, likeness was kept in 7 of 7 | The angle is sent after the people and only guides the room loosely |
+| Three people in one shot, each with a picture | All three pictures are sent, and the model still mixes features and clothes between the three people. None of the tested ways fixed it | Where likeness matters, plan shots with at most two people |
+| Full-body costume sheets sent for a shot | The model reproduces a sheet of panels | Costume sheets are never sent for a shot; the clothes reach the model through the words and the character's picture |
+
+> **For agents:** `picture_generate` (MCP) takes `references` as source ids, most important first; character and prop pictures have role `reference`, place pictures and shot stills role `still`. The result says how many were used: at most 4 on this Mac, and a prop's picture is left out when three or more other pictures are given.
 
 ## How the image services differ
 
@@ -358,10 +377,11 @@ You choose who draws every generated picture in **Settings › AI Services › I
 | What draws | Gemini image models (despite the name) | Stable Diffusion XL | Built-in FLUX.2 klein 4B | Your own workflows |
 | Reference pictures for a shot | Up to 8 | None | Up to 4, after filtering | Up to 4, or fewer if the workflow has fewer inputs |
 | Costume pictures | Sent | Not sent | **Never sent for a shot**; clothes go as words | Not sent |
-| Continuity shots | Sent first | Not sent | Ranked last: sent only when the place, the people and the props leave one of the 4 places free | As On-device |
-| Location angle picture | Sent as the place, "from this same vantage" | Not sent | Sent first, as the place "seen from its <Angle> angle" | Sent first; its list of pictures names it only "angle:<Place> / <Angle>" |
+| Prop pictures | Up to 2 | Not sent | Up to 2, and only when two or fewer other pictures are going; otherwise the prop is drawn from the words | As On-device |
+| Continuity shots | Sent first | Not sent | Ranked after the place, the people and the props: sent only when they leave one of the 4 places free | As On-device |
+| Location angle picture | Sent as the place, "from this same vantage" | Not sent | Sent in place of the plain picture of the place, after the people, props and continuity shots, and named only "angle:<Place> / <Angle>" | As On-device |
 | Words it draws from | The standard prompt (see "Read or change the prompt") | The standard prompt | A plain description built from the shot, scene, location and character records | The standard prompt, plus a second list naming the pictures |
-| Look | Photoreal: "Cinematic film still … photorealistic" | Photoreal | **Sketch** (black ink, no colour) or **Comic** (colour), chosen in Settings | Whatever your workflow makes of the photoreal words |
+| Look | Photoreal: "Cinematic film still … photorealistic" | Photoreal | **Sketch** (black ink, no colour) or **Comic** (colour): the project's own look, or the app's when the project has none | Whatever your workflow makes of the photoreal words |
 | Scene's time of day and weather | In the words (the **Atmosphere** part), and through the choice of location picture | In the words (**Atmosphere**) | In the words ("Setting: …") | In the words (**Atmosphere**) |
 | Shot's **Key Mood** (key light) | In the words (**Atmosphere**) | In the words (**Atmosphere**) | Not in the words | In the words (**Atmosphere**) |
 | Costume in words | The costume worn in this scene, by name | Same | The costume worn in this scene: name, top, bottom, outerwear | The costume worn in this scene, by name |
@@ -387,9 +407,14 @@ On every service these are **ignored for a shot preview**: the project's film lo
 
 Choosing 4K UHD never makes the built-in model or the default online model draw more detail; it only enlarges more.
 
-**Looks.** The look applies to the built-in model only and is set in Settings › AI Services (**Look**: **Sketch** | **Comic**). **Sketch** is pencil and ink on white paper with no colour, so costume colours, skin tones and time-of-day light cannot show. **Comic** is bold ink with flat printed colour. A shot always gets the look set in Settings at the moment you generate; the look is not stored in the project, so changing it mid-project gives a project with mixed looks.
+**Looks.** The look applies to the built-in model only. **Sketch** is pencil and ink on white paper with no colour, so costume colours, skin tones and time-of-day light cannot show. **Comic** is bold ink with flat printed colour. The look is set in two places:
 
-> **For agents:** no tool changes the image service, the model or the look. The preview size is the project's `preview_resolution` (`720p`, `1080p` or `4k`), which `project_put` (MCP) with `kind: "project"` sets at once. `picture_generate` (MCP) accepts `service`: `default`, `comfyui`, `device` or `online`, for that one picture.
+- For the app, in Settings › AI Services (**Look**: **Sketch** | **Comic**).
+- For one project, in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Same as the app**, **Sketch** or **Comic**, then **Save Changes** (see `01-getting-started.md`, "Set the look of pictures drawn on this Mac").
+
+A shot gets the project's own look when it has one, otherwise the app's look at the moment you generate. A project left on **Same as the app** gets mixed looks if the app's look is changed mid-project; give the project its own look to prevent that. A picture already made keeps the look it was made in.
+
+> **For agents:** no tool changes the image service, the model or the app's look. The project's own look is its `picture_look` key: `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`; `null` follows the app again) sets it at once and spends nothing. The preview size is the project's `preview_resolution` (`720p`, `1080p` or `4k`), which `project_put` (MCP) with `kind: "project"` sets at once. `picture_generate` (MCP) accepts `service`: `default`, `comfyui`, `device` or `online`, for that one picture.
 
 ## Read or change the prompt
 
@@ -406,7 +431,7 @@ The parts of the standard prompt, in order:
 | Part | Comes from | Text |
 |---|---|---|
 | Style | fixed | "Cinematic film still, professional cinematography" |
-| Framing | camera chips | "<shot type> shot", "<camera angle> angle"; a lens of 24 mm or less adds wide-angle words, 85 mm or more telephoto words; a wide aperture adds shallow focus, f/8 and smaller deep focus; any movement but Static adds "sense of … movement" |
+| Framing | camera chips | "<shot type> shot", "<camera angle> angle" (a new shot's placeholders, shot type "Standard" and camera angle "Medium", are left out); a lens of 24 mm or less adds wide-angle words, 85 mm or more telephoto words; a wide aperture adds shallow focus, f/8 and smaller deep focus; any movement but Static adds "sense of … movement" |
 | Camera in your own words | CAMERA card | "camera: …" |
 | Description | the shot | the description |
 | Location | the location in Story Design | name, type, the first 200 characters of its description, and the angle's name and description if the shot has one. "set in <scene location>" when no location in Story Design has that name |
@@ -422,7 +447,7 @@ The parts of the standard prompt, in order:
 2. "Setting:" with the scene name, location, time of day and weather; "The place:" with the first 200 characters of the location description.
 3. A counted cast line, "One person in the frame: …" (or Two, Three), each person described from their record: age, gender, build, hair, eyes, skin, distinguishing features, the scene's costume with its top, bottom and outerwear, and occupation.
 4. If that text is 60 characters or longer, the **Text Generation** service rewrites the description into what the camera sees, in at most 70 words, keeping only the named people. If that service fails, the original text is used without notice.
-5. One sentence per reference picture ("The first picture is the location …: keep its architecture, layout and details."; for a chosen angle, "… is the location <Place> seen from its <Angle> angle: keep its architecture, layout and details, and this point of view."), a framing line from the shot type, angle, lens and movement, and the opening and closing lines of the Sketch or Comic look.
+5. One sentence per reference picture ("The first picture is the location …: keep its architecture, layout and details."; a chosen angle's picture is named only "… shows angle:<Place> / <Angle>."), a framing line from the shot type, angle, lens and movement (the placeholders "Standard" and "Medium" are left out), and the opening and closing lines of the Sketch or Comic look.
 
 The shot's **Key Mood** and the project's film look are not in this text. The built-in model reads at most 512 tokens of text, and the description part is cut at 1,200 characters. The framing line and the look's closing line come last, so a very long description can push them past the cut.
 
@@ -442,7 +467,7 @@ The **Continuity** row attaches finished shots' previews to this shot, so the ne
 2. In **Keep continuity with**, click a shot. This scene's shots are listed first; others are marked "· other scene".
 3. The shot appears as a chip **Shot #N**. Its × stops using it. Its small picture button copies that shot's preview in as this shot's picture, to change in the Studio.
 
-At generation these previews are gathered first. Online they are sent first and come out of a budget of 8 pictures. On this Mac they are ranked last among the 4 pictures the model takes: a continuity shot is sent only when the place, the people and the props leave a place free, and it never pushes out a person (see the table in "Which reference pictures are sent").
+At generation these previews are gathered first. Online they are sent first and come out of a budget of 8 pictures. On this Mac they are ranked after the place, the people and the props among the 4 pictures the model takes: a continuity shot is sent only when those leave a place free, and it never pushes out a person. It does push out a location angle's picture, which is ranked after it (see the table in "Which reference pictures are sent").
 
 **What it saves:** the list of reference shots on the shot. A reference shot whose preview file is missing is skipped without notice.
 
@@ -486,6 +511,32 @@ The sketch is drawn from words only, with **no reference pictures**, always by t
 **Cost and plan:** free, on this Mac, no plan lock. It needs the built-in picture model (Settings › AI Services); without it the button is grey.
 
 > **For agents:** no tool draws a storyboard sketch. The sketch's path is the shot's `storyboard_image` key (see `12-project-file.md`): `project_put` (MCP) with `kind: "shot"`, the shot's `id` and `value: {"storyboard_image": null}` clears it at once and leaves the file on disk. Clearing it is not needed to see a shot preview in the grid: a shot that has a preview shows the preview.
+
+## Make every missing shot picture
+
+A bar above the Storyboard grid says how many shots have a shot preview and makes the missing ones in one run, one after another. Each is made exactly as **Generate** on the shot's own page makes it.
+
+**Where:** Shot List toolbar › **Storyboard**, the bar above the cards.
+
+1. Read the count: "N of M shots have a picture". It counts the shots the grid is showing, so the shot list's search and status filter change it. When nothing is missing it reads "Every shot here has a picture" and there is no button.
+2. Press **Make the N missing pictures**. Nothing asks you to confirm, and the first picture starts at once.
+3. The bar shows a progress bar, "Making picture X of Y" and **Stop**. Each card changes to its new picture as it is made.
+4. To end the run early, press **Stop**. It stops after the picture being made now. Pictures already made are kept.
+
+How the run works:
+
+- A shot counts as missing when it has no shot preview, or when its preview's file is gone from the project folder. A storyboard sketch does not count as a picture.
+- The shots are done in the order of the grid, one at a time. A picture made earlier in the run is already there when a later shot uses it in its **Continuity** row.
+- Each picture uses the image service chosen in **Settings › AI Services**, the project's pictures of the place, the people and the props (see "Which reference pictures are sent"), and the app's own words for the shot. A prompt you edited by hand is not used.
+- The question **No location set** is not asked. A shot whose scene has no location is drawn without a picture of the place.
+- A picture that fails is counted and the run goes on. At the end the bar says, for example, "2 of 9 could not be made." followed by the last failure's message.
+- Shots that already have a picture are never made again here. To redo one, use **Regenerate** on its page.
+
+**What it saves:** for each shot, the same as **Generate**: the picture as the shot's picture (`latest.png` in the shot's folder), a dated history copy and the prompt as text beside it.
+
+**Cost and plan:** the button needs the **Creator** plan ("AI shot images"), even when the pictures are drawn free on this Mac. Online, each picture is counted at $0.04 (read 2026-12-27), so a run of 40 pictures is counted at $1.60, and the app does not show the total before it starts. On this Mac the pictures are free and take about a minute each.
+
+> **For agents:** `project_shot_pictures` (MCP) does the same and more. With no parameter it takes every shot of the project that has no picture; `scene` (id or name) keeps it to one scene; `shots` (a list of ids or shot numbers) names the shots and overrides `scene`; `regenerate: true` also makes the picture again for shots that have one; `limit` is how many pictures this call makes at most (default 4, from 1 to 12). It answers with `made` (each with `shot`, `id` and `picture`, the path in the project folder), `failed` (each with `problem`), `remaining` (how many are still to make: call again until it is 0), `service`, `onThisMac` and `estimatedCost`. It spends about $0.04 a picture online and nothing on this Mac, where a picture takes about a minute, so a call of 12 can take many minutes. Nothing asks the person first and the plan is not checked. Each picture stored on a shot is one "Agent Change" undo step; undoing it clears the shot's picture and leaves the files on disk. Make the character and location pictures first and run `project_check`, or the shots have nothing to match.
 
 ## Compose or change a picture in the Studio
 
@@ -556,7 +607,7 @@ The Studio's method (a sketch as a map, numbered tags, notes, "change only what 
 |---|---|---|
 | Online, **Google Imagen** | The full text and every picture, in order: the clean sketch (or the untouched picture, for an edit), a copy with your marks and red numbered tags, each placed element, then each plain reference. The first tag is number 3, because pictures 1 and 2 are the sketch and its tagged copy. No limit on the number of pictures. | The model is told that the sketch is only a map, that a tag's number is the number of the picture showing the real thing, that an untagged line leaves no object behind, that one light and one colour grade bind the whole frame, and that the result must contain no pencil lines, circles or numbers. For an edit: keep composition, people, place and light, and change only what the marks call for. |
 | Online, **Stability AI** | The text only. | No sketch, no elements. Do not use the Studio with it. |
-| **On-device** (built-in model) | Your direction line only (or "the sketched composition" when it is empty) and at most 4 pictures. Tag numbers, note text and the "no ink" rule never reach the model. | **New picture:** pictures are re-ordered place, people, props, then the rest, so the two sketch pictures come last and drop out once four story pictures are attached; costume pictures are removed; if your line names a character, only the named characters' pictures stay. **Edit:** the whole picture is made again from your one line plus "Keep everything not mentioned exactly as it is in the picture."; nothing limits the change to the spots you marked, and the model is shown the copy with your pencil marks and badges on it. |
+| **On-device** (built-in model) | Your direction line only (or "the sketched composition" when it is empty) and at most 4 pictures. Tag numbers, note text and the "no ink" rule never reach the model. | **New picture:** pictures are re-ordered place, people, props, then the rest, so the two sketch pictures come last and drop out once four story pictures are attached; costume pictures are removed; a prop's picture is removed when three or more other pictures are attached, the two sketch pictures counted (read from the code, not tested); if your line names a character, only the named characters' pictures stay. **Edit:** the whole picture is made again from your one line plus "Keep everything not mentioned exactly as it is in the picture."; nothing limits the change to the spots you marked, and the model is shown the copy with your pencil marks and badges on it. |
 | **ComfyUI** | The full text, but at most 4 pictures, and no more than your workflow has picture inputs. | The text may speak of "Image 3" or "Image 4" that were not sent. An edit needs an editing workflow: "No ComfyUI workflow that edits a picture is set up…". |
 
 Use the Studio with **Google Imagen** when you need a sketch followed or a spot repaired. On this Mac, treat a Studio edit as a new roll of the whole picture, not a repair.
@@ -597,7 +648,7 @@ What the angle does for a shot: its picture takes the place of the location pict
 
 **Cost and plan:** **Compose** / **Studio** on an angle needs the **Creator** plan.
 
-> **For agents:** `project_put` (MCP) with `kind: "location"` and the location's `id` writes its `angles` list: entries with `id`, `name`, `description` and `image` (a path). The list is replaced whole, so read the location with `project_get` and send every angle, old and new. `project_put` with `kind: "shot"` sets the shot's `location_angle_id` to an angle's `id`. Both change the project at once, with no approval and no plan check, and spend nothing. No tool makes an angle's picture: **Compose**, **Studio** and **Camera** need a person.
+> **For agents:** `project_put` (MCP) with `kind: "location"` and the location's `id` writes its `angles` list: entries with `id`, `name`, `description` and `image` (a path). The list is replaced whole, so read the location with `project_get` and send every angle, old and new. `project_put` with `kind: "shot"` sets the shot's `location_angle_id` to an angle's `id`. Both change the project at once, with no approval and no plan check, and spend nothing. `project_reference_pictures` (MCP) with `kinds: ["angle"]` makes a picture for each named angle that has none, from the angle's name and description and the location's primary picture; it spends about $0.04 a picture online. That picture is a new drawing of the place, not a Studio composition: **Compose**, **Studio** and **Camera** need a person, and how well the drawn view follows the description is not yet measured.
 
 ## Place the camera to make an angle picture
 
@@ -654,7 +705,7 @@ Pictures match from shot to shot only when the same reference pictures travel wi
 
 **Order of work, for any service**
 
-1. **Choose the service, the look and the size before the first picture, and keep them for the whole project.** They are settings of this Mac, not of the project, and nothing records which service drew which picture. While tuning, turn on **Review each picture prompt before it is sent**.
+1. **Choose the service, the look and the size before the first picture, and keep them for the whole project.** The service is a setting of this Mac, not of the project, and nothing records which service drew which picture. The size is kept in the project. The look is kept in the project only when you choose one in **Project Settings › Cinematography › GENERATED PREVIEWS**: do that when you draw on this Mac, so a change of the app's look cannot change this project. While tuning, turn on **Review each picture prompt before it is sent**.
 2. **Characters: words first, then one picture each.** Fill age, gender, build, hair colour, hair style, eye colour, skin tone, distinguishing features and occupation. Write hair colour and skin tone as words: a value stored only as a colour swatch is left out of the description on this Mac. Then make or upload each character's main picture, with the same service and look you will use for shots.
 3. **Costumes.** Fill top, bottom and outerwear, and give the costume a front picture. Put the costume a character wears most first in their list.
 4. **Locations.** One location per place, named exactly as the scenes name it. Write the first 200 characters of the description as plain facts about the place; that is all that is used. Give it a primary picture with no people in it. If scenes happen at different times of day, add the matching variation pictures (Day, Night, Golden Hour, Overcast).
@@ -663,7 +714,7 @@ Pictures match from shot to shot only when the same reference pictures travel wi
 7. **Shots.** Write two or three short sentences saying who is where doing what. Use each character's name exactly as in Story Design, and name every person in the frame. No dialogue in quotes, no slug lines, no lens talk: the camera fields carry that. Choose **Camera Angle** and **Shot Type** from the chips on every shot. Add or remove one person in **CHARACTERS** so the cast is exactly what you see. After **Detect from Script**, check that the scene's location still reads exactly like the location's name.
 8. **Generate the widest shot of each scene first.** Regenerate until it is right, then choose it with **Use as shot picture**.
 9. **Attach that shot in the Continuity row of the scene's other shots**, within the limits below.
-10. **Generate the other shots one at a time**, keeping the best version of each with **Use as shot picture**.
+10. **Generate the other shots**, one at a time on their pages, or all the missing ones in one run with **Make the N missing pictures** above the Storyboard grid. Keep the best version of each with **Use as shot picture**.
 11. **Do not choose a video clip with Use This Take** without choosing the still again afterwards: it replaces the shot's picture with a small frame of the clip. The pencil button in the Storyboard grid does not replace a preview (the grid shows the preview when a shot has one), but its sketch uses no reference pictures: do not judge the film by it.
 
 **Settings and limits for an online service**
@@ -681,25 +732,29 @@ Known weaknesses online:
 
 - The words do not carry the project's film look or a shot's own look. Time of day, weather and **Key Mood** are stated only as a few words in the **Atmosphere** part ("night light, rain, low-key lighting"). A continuity shot and a location variation picture for the scene's time of day are still the strongest anchors for the light.
 - More than about three people with costumes do not fit in 8 pictures.
-- Every picture costs $0.04, and every shot is generated by hand.
+- Every picture costs $0.04. **Make the N missing pictures** starts a run of them without showing the total first.
 
 **Settings and limits on this Mac (built-in model)**
 
 | Setting | Use |
 |---|---|
 | Settings › AI Services › **Image Generation** | **On this Mac** › **On-device**, with the model downloaded |
-| **Look** | **Comic** if costume colour, skin tone or light matter. **Sketch** only for black-and-white boards: it has no colour at all. Choose once. |
+| **Look** | **Comic** if costume colour, skin tone or light matter. **Sketch** only for black-and-white boards: it has no colour at all. Choose once, and fix it for the project in **Project Settings › Cinematography › GENERATED PREVIEWS**. |
 | **Text Generation** | Must work (online, or the on-device text model downloaded). The built-in model depends on it to turn your description into what the camera sees. |
 | Project Settings › **GENERATED PREVIEWS** | **HD 720p** on a Mac with less than 30 GB of memory: the least enlargement. |
-| People per shot | Up to three. The four pictures are the place and three people; a fourth person's picture is not sent, and beside three people no prop or continuity shot is sent. The counted cast line covers one to three people, not four. |
+| People per shot | **At most two where likeness matters.** Three people's pictures are all sent (the place and three people make the four), but the model then mixes features and clothes between the three; none of the ways tested on 28 December 2026 fixed it. A fourth person's picture is not sent, and beside three people no prop, continuity shot or angle picture is sent. The counted cast line covers one to three people, not four. |
+| Props | Beside the place and two people, a prop's picture is not sent: the prop is drawn from the words. Name the prop in the description and say what it looks like. With the place and one person, up to two prop pictures are sent. |
+| Location angle | Its picture replaces the plain picture of the place and is sent last, with no instruction to keep the point of view. Expect the room to be about right and the camera position not to repeat exactly. |
 | Costumes | Fill **top, bottom and outerwear**. They are the only wardrobe information the model gets for a shot; a costume named "Look 2" with empty garment fields gives it nothing. |
-| Continuity | A continuity shot is sent only when one of the four places is left after the place, the people and the props: for example one continuity shot beside the place and two people with no props, or two beside the place and one person. It never pushes out a person. |
+| Continuity | A continuity shot is sent only when one of the four places is left after the place, the people and the props: for example one continuity shot beside the place and two people, or two beside the place and one person. It never pushes out a person. On a shot with a location angle, two people and two continuity shots, the angle's picture is the one left out, and the model then has no picture of the place. |
 | Description | Say what to draw, never what not to draw: "no people" is ignored. Avoid the words "storyboard", "camera" and "lens", and quoted speech. |
 | Repairs | Regenerate. A Studio edit on this Mac makes the whole picture again. |
 
 Known weaknesses on this Mac:
 
-- **Four reference pictures at most**: the place, then people, then props, then continuity shots. A fourth person is not sent, and props and continuity shots are sent only in the places the people leave free (see the table in "Which reference pictures are sent").
+- **Four reference pictures at most**: the place, then people, then props, then continuity shots, then a location angle's picture. A fourth person is not sent. A prop's picture is sent only when two or fewer other pictures are going. Continuity shots and the angle's picture are sent only in the places the people leave free (see the table in "Which reference pictures are sent").
+- **Three people in one shot are mixed up.** With three people's pictures the model swaps features and clothes between them. Plan shots with at most two people where likeness matters.
+- **A location angle guides the room only loosely.** Its picture is sent without the instruction to keep the point of view, because that instruction cost the people their likeness in the tests of 28 December 2026.
 - **Costume pictures are never used for a shot.** Clothes come from words only.
 - **The Sketch look has no colour**, so costume colours and light cannot be consistent in it.
 - **The drawing is small**: 848 × 480 on a Mac with under 20 GB of memory, enlarged to the project size. The picture is soft by construction.
@@ -712,15 +767,15 @@ Known weaknesses on this Mac:
 
 **Weaknesses on every service**
 
-- No batch generation and no seed. After you fix the story design, every shot is regenerated by hand, and each press is a new drawing.
+- No seed: each press is a new drawing. **Make the N missing pictures** makes only the pictures that are missing. After you fix the story design, shots that already have a picture are regenerated one at a time on their pages (an outside agent can regenerate a list of shots with `project_shot_pictures`).
 - A scene whose location does not have exactly the name of a location in Story Design gets no location description and usually no location picture. "Harbour Office - Back Room" does not match "Harbour Office".
 - A character whose first name is an ordinary word ("May", "Will") joins the cast of any shot whose description contains that word, unless you set the cast by hand. A prop is matched by the last word of its name: "Storm Lantern" matches any "lantern".
 - The project's film look and a shot's own look never reach a shot preview. **Key Mood** reaches the standard prompt but not the text the built-in model draws from.
-- A new shot's "Medium" angle and "Standard" shot type go into the words as they are.
+- A new shot's "Medium" angle and "Standard" shot type are placeholders and are left out of the words. Until you choose chips, the prompt of such a shot has no shot type and no camera angle.
 
 **If the pictures of an existing project do not match**
 
-1. Open **Storyboard** mode. A card whose shot has no shot preview shows a text-only storyboard sketch, which matches nothing: open that shot's page and generate its preview. See "Read the film in the Storyboard grid".
+1. Open **Storyboard** mode. A card whose shot has no shot preview shows a text-only storyboard sketch, which matches nothing: open that shot's page and generate its preview, or press **Make the N missing pictures** above the grid. See "Read the film in the Storyboard grid" and "Make every missing shot picture".
 2. Check **Settings › AI Services › Image Generation**. With **Stability AI** no reference pictures were sent. With **On-device**, at most four were, and never a costume.
 3. Turn on **Review each picture prompt before it is sent**, regenerate one shot, and count the reference pictures in the review sheet against the shot's cast, place and props.
 4. For each one missing, check in Story Design that the character has a main picture, the costume a front picture, the prop a picture, and the location a primary picture.
@@ -728,7 +783,7 @@ Known weaknesses on this Mac:
 6. Check that each shot has a chip chosen for angle and shot type, and that its **CHARACTERS** list is who you expect.
 7. Regenerate the widest shot of each scene, then the others with it in their **Continuity** row.
 
-> **For agents:** no tool generates or regenerates a shot preview the way **Generate** does, so an agent cannot repair a storyboard the app's way by itself. It can prepare everything the pictures are built from. Over MCP, `project_check` lists what would spoil the pictures: a scene whose `location` matches no location, characters and locations with no picture, shots with no cast, no description or no picture. `project_put` then writes the facts, at once, with no approval, free: a character's appearance keys and wardrobe (`kind: "character"`; the `costumes` list is replaced whole), a scene's `location`, `time_of_day`, `weather`, `props` and `costume_assignments` (`kind: "scene"`), and a shot's `description`, `characters` with `cast_is_explicit`, camera keys and `reference_shot_ids` (`kind: "shot"`). The Assistant makes the reference pictures: `generate_character_images`, `generate_location_images` and `generate_missing_images` (about $0.04 each, approval needed, Creator plan); its `update_scene_fields` sets a scene's `location`, `time_of_day` and `weather`, and its `update_shot` sets description, shot type and camera angle. No MCP tool makes a picture that belongs to a character, a costume, a location, a prop or a shot: `picture_generate` makes a loose picture, and `project_put` can then point a shot at it (see the block under "Generate a shot preview").
+> **For agents:** an outside agent can repair a storyboard in three steps: write the facts, make the reference pictures, make the shot pictures. Over MCP, `project_check` lists what would spoil the pictures: a scene whose `location` matches no location, characters and locations with no picture, shots with no cast, no description or no picture. `project_put` then writes the facts, at once, with no approval, free: a character's appearance keys and wardrobe (`kind: "character"`; the `costumes` list is replaced whole), a scene's `location`, `time_of_day`, `weather`, `props` and `costume_assignments` (`kind: "scene"`), and a shot's `description`, `characters` with `cast_is_explicit`, camera keys and `reference_shot_ids` (`kind: "shot"`). `project_reference_pictures` (MCP) makes the reference pictures that are missing, in the order they depend on each other: characters' base pictures, locations' primary and time-of-day pictures, costumes' front pictures, props' concept pictures and named angles' pictures (about $0.04 a picture online, at once, with no approval and no plan check; `list: true` shows what is wanted first; call again while `remaining` is above 0). The Assistant's `generate_character_images` makes a character's angle views; an outside agent runs it with `assistant_run` (MCP). `project_shot_pictures` (MCP) then makes the shot previews: the missing ones by default, or the `shots` you name with `regenerate: true` (see "Make every missing shot picture"). Plan shots with at most two people when the pictures are drawn on this Mac and likeness matters.
 
 ## Make a video of a shot
 
@@ -754,7 +809,7 @@ The auto prompt contains: shot type and angle; lens and aperture; the descriptio
 
 **Cost and plan:** video is Google Veo only, online only; nothing runs on this Mac. $0.40 per second: 4 s is $1.60, 6 s $2.40, 8 s $3.20; a start-to-end clip is always costed as 8 s (read 2026-12-27). **Generate Video** and **Edit Prompt** need the **Creator** plan. The online server also limits videos per day: Free 2, Creator 10, Studio 30. The project must be saved on disk.
 
-> **For agents:** `generate_shot_video` (Assistant) renders a clip: `shot` (number), `duration` 4, 6 or 8 (default 4), optional `camera_motion` and `custom_prompt`. It spends $0.40 per second, needs approval and the Creator plan. It is always words to video: no start frame, no reference pictures, no look, 16:9, so the clip will not match the shot's picture or character designs the way a clip made from the card does. No MCP tool makes video.
+> **For agents:** `generate_shot_video` (Assistant) renders a clip: `shot` (number), `duration` 4, 6 or 8 (default 4), optional `camera_motion` and `custom_prompt`. It spends $0.40 per second, needs approval and the Creator plan. It is always words to video: no start frame, no reference pictures, no look, 16:9, so the clip will not match the shot's picture or character designs the way a clip made from the card does. An outside agent runs it with `assistant_run` (MCP): the clip is then ordered at once, with no approval card and no plan check, and the money is spent. No other MCP tool makes video.
 
 ## Set video keyframes
 
@@ -972,7 +1027,7 @@ Each shot becomes one event in story order, named with its scene, shot number an
 - **+** and **Duplicate** put the new shot at the end of the first scene of the first sequence, not in the scene you are looking at. A duplicate shares the original's picture files until it gets its own picture.
 - Rows in the Shot List sidebar can be dragged, but the dragged order is not kept. Reorder with **Move Up** / **Move Down** in the Outline.
 - The edit sheet is titled **Edit Shot #N** even for a new shot. Its placeholder offers `#` and `$` mentions, but the sheet lists only characters, and mentions typed there are not added to the cast or the scene.
-- A new shot's camera angle "Medium" and shot type "Standard", and the words written by screenplay import, are not chip values; the chips show nothing selected.
+- A new shot's camera angle "Medium" and shot type "Standard", and the words written by screenplay import, are not chip values; the chips show nothing selected. "Medium" and "Standard" are left out of picture prompts; the words written by screenplay import go in as they are.
 - **Detect from Script** replaces the scene's location with a slug line and can unlink the scene from its location in Story Design.
 - Reference media point at files outside the project and do not travel with it.
 - Deleting a shot leaves its folder on disk. A deleted angle or floor plan leaves its files too.
@@ -985,21 +1040,23 @@ Each shot becomes one event in story order, named with its scene, shot number an
 
 - The storyboard sketch uses no reference pictures, and no control removes it. The Storyboard grid shows it only while the shot has no shot preview.
 - The **Sketch** chip's × reads "Stop using the sketch as this shot's composition guide", but **Generate** and **Regenerate** never send the sketch.
-- On this Mac a shot gets four reference pictures at most, ranked place, people, props, continuity shots: a fourth person is never sent, and continuity shots are the first to drop out.
+- On this Mac a shot gets four reference pictures at most, ranked place, people, props, continuity shots, location angle: a fourth person is never sent, and the angle's picture is the first to drop out, then continuity shots.
+- On this Mac a prop's picture is not sent when three or more other pictures are going (the place and two people, for example). The prop is then drawn from the words.
+- On this Mac, three people in one shot have their features and clothes mixed between them. None of the ways tested on 28 December 2026 fixed it.
 - The cut to 8 pictures comes before costume pictures are discarded on this Mac, so on a crowded shot (three continuity shots and three people with costume pictures) a person can be cut for a costume picture that is then thrown away.
-- In ComfyUI a location angle picture is sent first, but the list of pictures added to the prompt names it only "angle:<Place> / <Angle>", without the instruction to keep the place.
+- On this Mac and in ComfyUI a location angle's picture is named to the model only as "angle:<Place> / <Angle>", without an instruction to keep the place or the point of view. With two people and two continuity shots it is not sent at all, and nothing says so.
 - A ComfyUI prompt carries two lists of the reference pictures: the online list in the original order with costumes ("Image 3 is the costume …") and a second list in the filtered order. They can disagree.
 - The project's film look and the shot's look are not in the shot preview's words. **Key Mood** is in the standard prompt but not in the text the built-in model draws from. The controls for all three sit in the video card.
 - **View Prompt** shows the standard prompt even for a picture drawn on this Mac from different text.
 - **Regenerate** discards a prompt you edited.
-- The plan lock is uneven: **Generate** and **Edit Prompt** on an empty shot need Creator, even for a free service on this Mac, while **Regenerate**, **Studio** and the Storyboard sketch do not.
-- There is no batch generation of shot previews and no seed control.
+- The plan lock is uneven: **Generate** and **Edit Prompt** on an empty shot and **Make the N missing pictures** need Creator, even for a free service on this Mac, while **Regenerate**, **Studio** and the Storyboard sketch do not. `project_shot_pictures` (MCP) checks no plan.
+- **Make the N missing pictures** makes only missing shot previews. No control regenerates every shot, and there is no seed control. Online, the run starts without showing what it will cost.
 - The service called **Google Imagen** uses Gemini image models.
 - **Stability AI** receives the words only, with no reference pictures and no 16:9 shape, and is offered beside Google with no warning.
 - A refused online picture shows a raw message such as "HTTP 429: …".
 - **4K UHD** adds no detail on this Mac or with the default online model.
 - No control deletes a version from a shot's history; the folder only grows.
-- The image service and the look are settings of this Mac. Nothing records which service drew which picture, and a project opened on another Mac uses that Mac's settings.
+- The image service is a setting of this Mac. So is the look, unless the project has been given its own in Project Settings. Nothing records which service or look drew which picture, and a project opened on another Mac uses that Mac's service.
 - The older editor that repainted only inside numbered circles, including masked repainting on this Mac, is still in the app's code but cannot be opened from any screen.
 
 ### Limits of the Studio and location tools

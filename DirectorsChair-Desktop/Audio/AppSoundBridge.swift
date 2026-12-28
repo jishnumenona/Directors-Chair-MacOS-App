@@ -79,7 +79,8 @@ final class AppSoundBridge: SoundProjectBridge {
         try change(&copy)
         guard copy != projectViewModel.project else { return }
         let musicChanged = copy.soundtracks != projectViewModel.project.soundtracks
-        projectViewModel.project = copy
+        // One undo step of its own, named, whatever screen is in front.
+        projectViewModel.commit(copy, undoName: "Agent Change")
         projectViewModel.isDirty = true
         if musicChanged { timelineViewModel?.soundtrackTracks = copy.soundtracks }
         coordinator?.notifyProjectChanged(.general)
@@ -91,6 +92,107 @@ final class AppSoundBridge: SoundProjectBridge {
         await projectViewModel.saveSilently()
         if projectViewModel.isDirty {
             throw SoundDesk.Problem("The project could not be saved: its file is missing or cannot be written.")
+        }
+    }
+
+    // MARK: - Pictures and the Assistant's tools for agents (DC-0173)
+
+    func makeShotPicture(_ shot: String) async throws -> String {
+        guard let projectViewModel, projectViewModel.hasProject, let file = projectFile else {
+            throw SoundDesk.Problem("No project is open.")
+        }
+        let project = projectViewModel.project
+        let scenes = project.sequences.flatMap(\.scenes)
+        guard let scene = scenes.first(where: { $0.shots.contains { $0.uuid == shot } }),
+              let found = scene.shots.first(where: { $0.uuid == shot }) else {
+            throw SoundDesk.Problem("There is no shot with the id “\(shot)”.")
+        }
+        let made = try await ShotPictureMaker.make(
+            found, in: scene, characters: project.characters, locations: project.locations, props: project.props,
+            allShots: scenes.flatMap(\.shots), projectFile: file)
+        try edit { project in
+            for s in project.sequences.indices {
+                for c in project.sequences[s].scenes.indices {
+                    for i in project.sequences[s].scenes[c].shots.indices where project.sequences[s].scenes[c].shots[i].uuid == shot {
+                        project.sequences[s].scenes[c].shots[i].previewImage = made.path
+                    }
+                }
+            }
+        }
+        return made.path
+    }
+
+    // MARK: - Reference pictures for agents (DC-0174)
+
+    func referencePictures(all: Bool) -> [ReferencePictureJob] {
+        guard let project else { return [] }
+        return ReferencePictureMaker.jobs(in: project, folder: projectFolder, all: all)
+    }
+
+    func makeReferencePicture(_ job: ReferencePictureJob) async throws -> String {
+        guard let projectViewModel, projectViewModel.hasProject, let file = projectFile else {
+            throw SoundDesk.Problem("No project is open.")
+        }
+        let project = projectViewModel.project
+        switch job.kind {
+        case "character":
+            // The Assistant's tool is the app's one way to draw a base picture.
+            guard let character = project.characters.first(where: { $0.id == job.owner }) else {
+                throw SoundDesk.Problem("\(job.name) is no longer in the project.")
+            }
+            let arguments = try JSONSerialization.data(withJSONObject: [
+                "character": character.name, "angles": ["base"], "regenerate": true] as [String: Any])
+            _ = try await runAssistantTool("generate_character_images", arguments: arguments)
+            return projectViewModel.project.characters.first(where: { $0.id == job.owner })?.baseImage ?? ""
+        case "location":
+            guard let location = project.locations.first(where: { $0.id == job.owner }) else {
+                throw SoundDesk.Problem("\(job.name) is no longer in the project.")
+            }
+            if job.item != "primary", (location.primaryImage ?? "").isEmpty {
+                throw SoundDesk.Problem("\(location.name) has no primary picture yet. Make that first: the others are drawn from it.")
+            }
+            let arguments = try JSONSerialization.data(withJSONObject: [
+                "location": location.name, "variations": [job.item]] as [String: Any])
+            _ = try await runAssistantTool("generate_location_images", arguments: arguments)
+            let now = projectViewModel.project.locations.first(where: { $0.id == job.owner })
+            return job.item == "primary" ? (now?.primaryImage ?? "")
+                : (now?.images.last(where: { $0.hasSuffix("/\(job.item).png") }) ?? "")
+        default:
+            do {
+                let made = try await ReferencePictureMaker.make(job, in: project, projectFile: file)
+                try edit { made.store(&$0) }
+                return made.path
+            } catch let problem as ReferencePictureMaker.Problem {
+                throw SoundDesk.Problem(problem.errorDescription ?? "The picture could not be made.")
+            }
+        }
+    }
+
+    func assistantTools() -> [AssistantToolInfo] {
+        let registry = AssistantActionFactory.makeRegistry(projectViewModel: projectViewModel, coordinator: coordinator)
+        return registry.toolDefinitions.compactMap { definition in
+            guard let action = registry.action(named: definition.name) else { return nil }
+            let does: String
+            switch action.risk {
+            case .readOnly: does = "reads"
+            case .mutating: does = "changes"
+            case .spending: does = "spends"
+            }
+            let parameters = (try? JSONEncoder().encode(definition.parameters)).flatMap { try? EditValue.parse($0) } ?? .object([:])
+            return AssistantToolInfo(name: definition.name, summary: definition.description, does: does,
+                                     plan: action.minimumTier.rawValue, parameters: parameters)
+        }
+    }
+
+    func runAssistantTool(_ name: String, arguments: Data) async throws -> String {
+        guard let projectViewModel, projectViewModel.hasProject else { throw SoundDesk.Problem("No project is open.") }
+        let registry = AssistantActionFactory.makeRegistry(projectViewModel: projectViewModel, coordinator: coordinator)
+        guard let action = registry.action(named: name) else { throw SoundDesk.Problem("The Assistant has no tool “\(name)”.") }
+        // The same two steps the app's chat takes, without the approval card between them.
+        _ = try action.validate(argumentsData: arguments)
+        // What it changes is one named undo step, like every other change an agent makes.
+        return try await projectViewModel.namingCommits("Agent Change") {
+            try await action.execute(argumentsData: arguments).resultForModel
         }
     }
 
@@ -190,13 +292,22 @@ extension SoundDesk {
     }
 
     /// The model that will speak a line with the settings as they are.
-    static func voiceSource(of line: Line) -> LocalVoiceSource {
+    static func voiceSource(of line: Line, in project: Project? = nil) -> LocalVoiceSource {
         let engine = LocalVoiceEngine.shared
         return LocalVoiceSource.of(
             text: line.text, service: AIProviderSelection.shared.wireId(for: .speech),
             price: voicingPrice(of: [line], onThisMac: false),
             preferred: LocalVoiceCatalog.selected(),
-            downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false })
+            downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false },
+            copying: project.map { isCopied(line, in: $0) } ?? false)
+    }
+
+    /// DC-0165: whether this line would be spoken by copying its character's chosen voice.
+    static func isCopied(_ line: Line, in project: Project) -> Bool {
+        guard voicedOnThisMac else { return false }
+        let person = characterIndex(line.character, in: project).map { project.characters[$0] }
+        return VoiceChoice.isCopied(person, text: line.text, projectFolder: VoiceChoice.openProjectFolder(),
+                                    copies: LocalVoiceEngine.shared.copiesVoices)
     }
 
     private static var localModels: Set<String> {
@@ -208,6 +319,10 @@ extension SoundDesk {
     /// language voice and emotion tag (svara-TTS). nil when the line is
     /// voiced online or cannot be voiced here yet.
     static func told(for line: Line, in project: Project) -> String? {
+        if isCopied(line, in: project) {
+            let emotion = LocalVoicePrompt.emotion(for: SoundTools.localRequest(for: line, in: project))
+            return "Copies \(line.character)'s chosen voice." + (emotion.map { " This line is spoken: \($0)." } ?? "")
+        }
         guard voicedOnThisMac,
               case .success(let model) = LocalVoiceCatalog.model(for: line.text, preferred: LocalVoiceCatalog.selected(),
                                                                  downloaded: localModels) else { return nil }

@@ -304,18 +304,33 @@ final class LocalImageEngineTests: XCTestCase {
             brief: VisualBrief(purpose: .scene, subject: "Noor trims the lamp"))
         XCTAssertEqual(AIServiceClient.onDeviceReferences(for: scene).labels.filter { $0.hasPrefix("character") }.count, 3)
 
-        // DC-0173: handed the whole labelled set, the engine keeps the place (a
-        // named angle counts as the place), then the people, then props; costume
-        // sheets are set aside first and continuity shots are the first to go.
+        // DC-0173: handed the whole labelled set, the engine keeps the place,
+        // then the people, then props; costume sheets are set aside first, and a
+        // named angle rides after them with no sentence of its own (the
+        // side-by-side check on the real model: said first, as the place, it
+        // cost the people their likeness).
         func reference(_ label: String) -> ReferenceImage { ReferenceImage(base64: Data(label.utf8).base64EncodedString(), mimeType: "image/png", label: label) }
         var crowded = ImageGenerationRequest(prompt: "The table.", provider: .onDevice)
         crowded.brief = VisualBrief(purpose: .shot, subject: "A wide view of the table.")
         crowded.referenceImages = ["shot:Shot #1", "shot:Shot #2", "angle:Houseboat / From the door", "character:Iris Rao",
                                    "costume:Iris Rao:Audit whites", "character:Varun Pillai", "costume:Varun Pillai:Lungi", "prop:Lamp"].map(reference)
+        // A prop's picture goes only while three or fewer pictures go in all:
+        // as the fourth it made the model draw a person twice.
         XCTAssertEqual(AIServiceClient.onDeviceReferences(for: crowded).labels,
-                       ["angle:Houseboat / From the door", "character:Iris Rao", "character:Varun Pillai", "prop:Lamp"])
-        XCTAssertEqual(StoryboardPromptStyler.labelledReferenceClause(["angle:Houseboat / From the door"])?
-            .contains("The first picture is the location Houseboat seen from its From the door angle: keep its architecture, layout and details, and this point of view."), true)
+                       ["character:Iris Rao", "character:Varun Pillai", "shot:Shot #1", "shot:Shot #2"])
+        crowded.referenceImages = ["location:Houseboat", "character:Iris Rao", "character:Varun Pillai", "prop:Lamp"].map(reference)
+        XCTAssertEqual(AIServiceClient.onDeviceReferences(for: crowded).labels,
+                       ["location:Houseboat", "character:Iris Rao", "character:Varun Pillai"])
+        crowded.referenceImages = ["location:Houseboat", "character:Iris Rao", "prop:Lamp", "prop:Ledger"].map(reference)
+        XCTAssertEqual(AIServiceClient.onDeviceReferences(for: crowded).labels,
+                       ["location:Houseboat", "character:Iris Rao", "prop:Lamp", "prop:Ledger"],
+                       "one person and a place leave room for the props")
+        crowded.referenceImages = ["angle:Houseboat / From the door", "character:Iris Rao", "costume:Iris Rao:Audit whites",
+                                   "character:Varun Pillai", "costume:Varun Pillai:Lungi"].map(reference)
+        XCTAssertEqual(AIServiceClient.onDeviceReferences(for: crowded).labels,
+                       ["character:Iris Rao", "character:Varun Pillai", "angle:Houseboat / From the door"])
+        XCTAssertEqual(StoryboardPromptStyler.labelledReferenceClause(["character:Iris Rao", "angle:Houseboat / From the door"])?
+            .contains("The second picture shows angle:Houseboat / From the door."), true)
         // Whole words only: "Teo" must not match "meteor".
         XCTAssertEqual(AIServiceClient.charactersNamed(in: "a meteor over the sea", among: ["character:Teo"]), [])
         // The subject's own cast list must not count as naming.
@@ -902,9 +917,11 @@ final class VisualBriefAndCleaningTests: XCTestCase {
             prompt: "shot", provider: .onDevice, aspectRatio: "16:9", referenceImages: refs,
             brief: VisualBrief(purpose: .shot, subject: "Mara hands Rez the camera")))
         let spec = try XCTUnwrap(scripted.requests.first)
-        XCTAssertEqual(spec.referenceLabels, ["location:Voss House", "character:Mara Voss", "character:Rez", "prop:Okafor Rangefinder"],
-                       "people and the prop; costume sheets never join a shot composition")
-        XCTAssertEqual(spec.references.map { $0.first! }, [1, 2, 4, 6])
+        // DC-0173: the prop's picture stays out when three other pictures go
+        // (as the fourth it drew a person twice in 3 of 3 real pictures).
+        XCTAssertEqual(spec.referenceLabels, ["location:Voss House", "character:Mara Voss", "character:Rez"],
+                       "the place and the people; costume sheets never join a shot composition")
+        XCTAssertEqual(spec.references.map { $0.first! }, [1, 2, 4])
 
         // A costume sheet IS the reference when the purpose is the costume itself.
         scripted.clearRequests()

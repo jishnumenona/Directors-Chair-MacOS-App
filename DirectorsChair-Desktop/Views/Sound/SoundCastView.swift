@@ -24,6 +24,28 @@ struct SoundCastView: View {
     static let ages = VoiceAttributes.ages
 
     private var folder: URL? { desk.bridge.projectFolder }
+
+    /// One line saying where the character's voice stands (DC-0165).
+    @ViewBuilder
+    private func chosenVoiceLine(_ person: Character) -> some View {
+        let state = VoiceChoice.state(of: person, projectFolder: folder, copies: LocalVoiceEngine.shared.copiesVoices)
+        let (symbol, words, colour): (String, String, Color) = {
+            switch state {
+            case .described:
+                return ("waveform.badge.plus", "No voice chosen: made from the description on every line. Choose one in Character design.", SoundLook.soft)
+            case .chosen:
+                return ("checkmark.seal.fill", "A voice is chosen: every line copies it.", SoundLook.soft)
+            case .chosenWithoutModel:
+                return ("exclamationmark.triangle.fill", "A voice is chosen, but \(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description.", SoundLook.amber)
+            case .fileMissing:
+                return ("exclamationmark.triangle.fill", "The chosen voice is missing from the project's files. Choose again in Character design.", SoundLook.amber)
+            }
+        }()
+        Label(words, systemImage: symbol)
+            .font(.system(size: 11)).foregroundColor(colour)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("sound-cast-chosen-voice")
+    }
     private var selected: Character? {
         project.characters.first { $0.characterId == desk.castID } ?? project.characters.first
     }
@@ -204,6 +226,8 @@ struct SoundCastView: View {
             if SoundDesk.voicedOnThisMac {
                 VStack(alignment: .leading, spacing: 8) {
                     SoundLook.label("On this Mac")
+                    // DC-0165: whether every line copies a chosen voice. Chosen on the character's Voice page.
+                    chosenVoiceLine(person)
                     Text(SoundDesk.voiceDescription(of: person, in: project))
                         .font(.system(size: 12).italic())
                         .lineSpacing(3)

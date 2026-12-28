@@ -24,6 +24,7 @@ order: 40
 | Decide what a character wears in each scene | [Plan what a character wears in each scene](#plan-what-a-character-wears-in-each-scene) |
 | Score personality, write a biography, record relationships | [Score a character's personality](#score-a-characters-personality), [Write a character's biography](#write-a-characters-biography), [Record a character's relationships](#record-a-characters-relationships) |
 | Give a character a voice | [Give a character a voice](#give-a-character-a-voice) |
+| Make a character sound like one person on every line voiced on this Mac | [Choose a voice for a character](#choose-a-voice-for-a-character) |
 | See where a character speaks | [See a character's scenes](#see-a-characters-scenes) |
 | Add a place and describe it | [Add and describe a location](#add-and-describe-a-location) |
 | Make pictures of a place | [Make a location's pictures](#make-a-locations-pictures) |
@@ -66,7 +67,7 @@ Story Design has four modes. Each is a list on the left and the selected item's 
 
 **What it saves:** nothing by opening it. Edits to a character are written into the project half a second after you stop typing, and at once when you switch character or leave the section.
 
-> **For agents:** `navigate` (Assistant) with `view` = `storyDesign` and optionally `character` or `location` (names) opens this section on that item. It changes only what is on screen. No MCP tool opens a section.
+> **For agents:** `navigate` (Assistant) with `view` = `storyDesign` and optionally `character` or `location` (names) opens this section on that item. It changes only what is on screen. An outside agent can run it with `assistant_run` (MCP); no other MCP tool opens a section.
 
 ## Build the cast list
 
@@ -126,7 +127,7 @@ It writes the 25 trait scores with a confidence score and the model's reasoning;
 
 **Cost and plan:** **Export** needs the Creator plan. **Auto-Generate All** has no plan lock. It always runs online: the trait analysis uses Google Gemini and the background story uses DeepSeek, whatever you chose for Text Generation, so neither can run on this Mac. Both are counted as text requests.
 
-> **For agents:** `calibrate_character_traits` (Assistant; `character`) runs the same trait analysis and `write_character_biography` (Assistant; `character`) writes the same background story. Both replace existing values, need approval, need the Creator plan and spend (about $0.02 and $0.01). No MCP tool runs either analysis; an outside agent writes the results itself with `project_put` (`traits`, `background_story` and the other keys of the character). `project_put` (MCP) with `kind: "character"`, the character's `id` and `value: {"name": "New name"}` changes the name and nothing else: unlike **Rename Character**, it leaves the old spelling in every line's `character`, each scene's `primary_character` and `costume_assignments`, and each shot's `characters`. Rewrite those in the same call, as further entries of `items`. No tool exports the character sheet; a person must do that in the app.
+> **For agents:** `calibrate_character_traits` (Assistant; `character`) runs the same trait analysis and `write_character_biography` (Assistant; `character`) writes the same background story. Both replace existing values, need approval, need the Creator plan and spend (about $0.02 and $0.01). An outside agent can run either with `assistant_run` (MCP): it then acts at once, with no approval card and no plan check, and spends at once. It can also write the results itself with `project_put` (`traits`, `background_story` and the other keys of the character). `project_put` (MCP) with `kind: "character"`, the character's `id` and `value: {"name": "New name"}` changes the name and nothing else: unlike **Rename Character**, it leaves the old spelling in every line's `character`, each scene's `primary_character` and `costume_assignments`, and each shot's `characters`. Rewrite those in the same call, as further entries of `items`. No tool exports the character sheet; a person must do that in the app.
 
 ## Describe a character's body and face
 
@@ -183,7 +184,7 @@ The full list of which field reaches which service is in [What reaches a generat
 The style applies to the character's base picture and angles, the character's costume pictures, and **Generate Character in This Outfit**.
 
 - It is set per character. There is no project-wide default, so give every character the same style by hand if the film is to look like one film.
-- It has no effect when pictures are drawn by the built-in picture model. That model draws in the app-wide **Look** (Sketch or Comic), and the style words are removed from what it is told.
+- It has no effect when pictures are drawn by the built-in picture model. That model draws in the **Look** (Sketch or Comic) of the project, or of the app when the project has none of its own, and the style words are removed from what it is told.
 - With your ComfyUI the style words are sent, and what they do depends on your workflow's model.
 
 **What it saves:** the style, on the character.
@@ -220,7 +221,7 @@ With a picture in place, hover over it for five round buttons:
 
 **Cost and plan:** **Generate Base Image**, **Regenerate base image** and the Studio button need the Creator plan, even when the picture would be drawn free on this Mac. Viewing, downloading, deleting, uploading and pasting are free. Online, the app counts $0.04 a picture (read 2026-12-27); on this Mac the picture is free.
 
-> **For agents:** `generate_character_images` (Assistant) makes the base picture and angle views; give `character`, optionally `angles` (any of `base`, `three_quarter_left`, `three_quarter_right`, `profile_left`, `profile_right`, `back`; the first three when left out) and `regenerate` (true to redo pictures that exist). It always draws the base first. It needs approval and the Creator plan and is costed at about $0.04 a picture. `generate_missing_images` (Assistant; optional `limit`) does the same for every character and location that has no pictures. No MCP tool makes a character's base picture or angles: `picture_generate` (MCP) makes a loose picture in the Editor's sources only. `project_put` (MCP) can point a character at a picture file that is already inside the project folder, by setting `base_image` to the file's path relative to the project folder (`null` clears it). It makes no picture, copies no file and deletes none; see [Reference pictures that make shots consistent](#reference-pictures-that-make-shots-consistent). No tool uploads or pastes a picture.
+> **For agents:** `generate_character_images` (Assistant) makes the base picture and angle views; give `character`, optionally `angles` (any of `base`, `three_quarter_left`, `three_quarter_right`, `profile_left`, `profile_right`, `back`; the first three when left out) and `regenerate` (true to redo pictures that exist). It always draws the base first. It needs approval and the Creator plan and is costed at about $0.04 a picture. `generate_missing_images` (Assistant; optional `limit`) does the same for every character and location that has no pictures. An outside agent has two ways. `project_reference_pictures` (MCP) with `kinds: ["character"]` makes the base picture of every character that has none (or of the characters in `names`); it does not make the angle views. `assistant_run` (MCP; `tool`, `arguments`) runs either Assistant tool, for the angle views too. Both act at once, with no approval card and no plan check, and spend at once when the pictures are drawn online. `picture_generate` (MCP) makes a loose picture in the Editor's sources only. `project_put` (MCP) can point a character at a picture file that is already inside the project folder, by setting `base_image` to the file's path relative to the project folder (`null` clears it). It makes no picture, copies no file and deletes none; see [Reference pictures that make shots consistent](#reference-pictures-that-make-shots-consistent). No tool uploads or pastes a picture.
 
 ## Start a character from a photo
 
@@ -373,9 +374,72 @@ The **Voice** tab defines how the character sounds when a line is spoken aloud: 
 
 **Where:** **Story Design › Characters**, a character, **Voice**. The **Sound** section's cast page shows the same settings.
 
-Every field, the voices, and what a voice model on this Mac is told are described in [Sound](06-sound.md#define-a-characters-voice).
+Every field, the voices, and what a voice model on this Mac is told are described in [Sound](06-sound.md#define-a-characters-voice). When dialogue is voiced on this Mac, the same tab is where you fix the character's voice so that it is the same on every line: see [Choose a voice for a character](#choose-a-voice-for-a-character).
 
 > **For agents:** `sound_voice_set` (MCP; `character`, then any of `voice`, `tone`, `personality`, `pace`, `accent`, `age`, `gender`, `years`, `style`) writes these fields. It changes the project and spends nothing. See [Sound](06-sound.md#define-a-characters-voice).
+
+## Choose a voice for a character
+
+When dialogue is voiced on this Mac, the model Qwen3-TTS Voice Design builds a character's voice from the description, afresh on every line. So one character can sound like different people from line to line. Here the app makes three voices from the description, you pick one, and from then on every line of that character copies the take you picked.
+
+This is for dialogue voiced on this Mac only. An online voice is a fixed person already: you choose it by name on the same tab.
+
+**Where:** **Story Design › Characters**, a character, **Voice**, the **SPEAKER** card, the block headed "<Name>'s voice". The block is shown only while **Dialogue Voices** is set to **On this Mac** (see [Sound](06-sound.md#choose-the-dialogue-voice-service)) and the project has been saved.
+
+Before you start:
+
+- Download **Qwen3-TTS Voice Design** and **Qwen3-TTS Voice Copy** in **Settings › AI Services**, under **On this Mac** (see [AI services](09-ai-services.md#dialogue-voices-on-this-mac)). Voice Design makes the voices to choose from. Voice Copy speaks the lines afterwards.
+- Fill in the Voice tab first: gender, age in years, tone, personality, pace, accent and style. The voices are made from that description.
+
+1. Press **Make three voices to choose from**. The block reads "Making voices to choose from" and "Making voice 1 of 3…". Each voice takes a few seconds.
+2. When the block reads "Choose one", press the play button on **Voice A**, **Voice B** and **Voice C**. All three speak the same line, shown in quotes under them.
+3. If none fits, press **Make three more**. Three other voices are made from the same description. They replace the three you had.
+4. Press **Use this voice** on the one you want. The block now reads "Fixed: every line copies this take", with the take and its line.
+5. Voice the character's lines again in Sound ([Voice lines](06-sound.md#voice-lines)). Takes made before you chose are not made again by themselves.
+
+Which line the three voices speak: the longest of the character's own lines that has 8 to 26 words and is not written in an Indian script. A character with no such line speaks a standard sentence: "This is my voice. Listen to how I sound, because I will sound like this in every scene of the film."
+
+What the block shows:
+
+| Status | Meaning | Buttons |
+|---|---|---|
+| "Not fixed: re-made from the description on every line" | No voice is chosen | **Make three voices to choose from** |
+| "Making voices to choose from" | The voices are being made | None |
+| "Choose one" | Three takes are ready | Play, **Use this voice**, **Make three more** |
+| "Fixed: every line copies this take" | A voice is chosen | Play, **Choose again**, **Unfix** |
+
+- **Choose again** shows the three takes made last, if they are still in the project, with **Make three more** and **Keep the voice I have**. The chosen voice stays in use until you press **Use this voice** on another take.
+- **Unfix** goes back to a voice made from the description on every line. The chosen take's file stays in the project folder.
+- **Make three voices to choose from** is off when Qwen3-TTS Voice Design is not downloaded. The block then says: "Qwen3-TTS Voice Design makes the voices to choose from. Download it in Settings › AI Services, under On this Mac."
+
+What speaks the character's lines once a voice is chosen:
+
+| The line | Spoken by |
+|---|---|
+| Voiced on this Mac, Qwen3-TTS Voice Copy downloaded | Qwen3-TTS Voice Copy. It copies the chosen take and is told the line's emotion beside it: "This line is spoken: <emotion>." This holds whichever model is preferred for everyone else |
+| Written in an Indian script | svara-TTS, as before. The chosen voice is not used for that line |
+| Voiced on this Mac, Qwen3-TTS Voice Copy not downloaded | Made from the description, as before. The block says "Qwen3-TTS Voice Copy is not downloaded yet, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac.", and the **Voiced by** block and **Sound › Cast** carry the same warning |
+| Voiced by an online service | The named voice chosen in the **VOICE** card. The chosen take is kept on the character and is not used |
+
+While a voice is chosen and Voice Copy is downloaded, the **Voiced by** block on the same card reads "Qwen3-TTS Voice Copy" · "on this Mac · free" and "Every line copies <Name>'s chosen voice; the line's emotion is given with it. A line in an Indian script is spoken by svara-TTS instead."
+
+**If you change the description afterwards.** When gender, age or another part of the description changes after a voice was chosen, the Voiced by block warns: "The description below has changed since this voice was chosen. Choose again to hear the new description." The chosen voice stays as it is until you choose again.
+
+**If the chosen take's file is lost.** The Voiced by block warns "<Name>'s chosen voice is missing from the project's files. Choose again.", and lines are made from the description until you do.
+
+What does not work:
+
+- A take longer than 15 seconds cannot be chosen: "That take is N seconds long; a voice can be copied from at most 15. Use a shorter line."
+- A voice cannot be chosen for an online service. Google's voices are chosen by name, as before.
+- A recording of a real person cannot be brought in as a character's voice. There is no control and no tool for it.
+- Choosing a voice does not re-make takes. Voice the lines again.
+- The line the three voices speak cannot be changed on this page. An agent can give its own line (see below).
+
+**What it saves:** the chosen take, as a sound file in the project folder (`assets/audio/voices/<character id>/voice.wav`), and on the character the path of that file, the words spoken in it and the description it was made from. The takes to choose from are kept beside it until the next three replace them. The keys are in [The project file](12-project-file.md#characters).
+
+**Cost and plan:** free on every plan; everything runs on this Mac. The two models take about 3.08 GB and 3.10 GB of disk space.
+
+> **For agents:** three MCP tools do this; they work whichever service Dialogue Voices is set to, and spend nothing. `sound_voice_candidates` (`character`, by name or id; optional `count` 1 to 6, default 3; `line`, the words to speak; `round` 1, 2, 3 … for other voices from the same description) makes the takes and returns their paths in the project folder (`candidates`, each with `candidate` and `file`), the `line` and the `description`. It writes sound files and does not change the project. `sound_voice_choose` (`character`, `candidate` 1 to 6) makes one take the character's voice; it changes the project, and its answer's `copied` is false when the copying model is not downloaded (download it with `sound_voice_model_download`, `model: "copy"`). `sound_voice_release` (`character`) goes back to the description. `sound_voices_list` returns each character's `chosenVoice`: the take's path, or an empty text. You cannot hear the takes: tell the person where the files are and let them choose, or choose the first and say that you did. Then voice the lines again with `sound_lines_voice` (`character`, `regenerate: true`). Parameters are in [Agents and MCP](11-agents-and-mcp.md#tools-voices-and-voice-engine).
 
 ## See a character's scenes
 
@@ -455,7 +519,7 @@ How a scene picks one of these pictures: a shot or scene set at this location fi
 
 **Cost and plan:** **Generate Primary Image**, **Generate**, **Redo**, **Regenerate image**, **Edit** and the Studio button need the Creator plan. **Upload**, viewing and downloading are free. Online $0.04 a picture; free on this Mac. On this Mac a location picture in which a person is detected is redrawn, up to three attempts, so it can take three times as long.
 
-> **For agents:** `generate_location_images` (Assistant; `location`, and `variations`, a list of short names, `primary` when left out) makes these pictures and saves each as `<variation>.png` in the location's folder. Use `day`, `night`, `golden_hour`, `overcast`, `wide` and `detail` to fill the six slots. It builds its own prompt from the location's name and description only; the atmosphere and cinematography fields are not used. It needs approval and the Creator plan and is costed at about $0.04 a picture. No MCP tool makes a location's primary picture or its variations. `project_put` (MCP) can point a location at a picture file that is already inside the project folder, by setting `primary_image` to the file's path relative to the project folder; it makes no picture and copies no file.
+> **For agents:** `generate_location_images` (Assistant; `location`, and `variations`, a list of short names, `primary` when left out) makes these pictures and saves each as `<variation>.png` in the location's folder. Use `day`, `night`, `golden_hour`, `overcast`, `wide` and `detail` to fill the six slots. It builds its own prompt from the location's name and description only; the atmosphere and cinematography fields are not used. It needs approval and the Creator plan and is costed at about $0.04 a picture. An outside agent runs it with `assistant_run` (MCP), at once, with no approval card and no plan check. `project_reference_pictures` (MCP) with `kinds: ["location"]` makes, for every location, the primary picture it lacks and the Day, Night, Golden Hour and Overcast pictures that its scenes' times of day call for; it makes no `wide` or `detail` picture and none for another time of day. `project_put` (MCP) can point a location at a picture file that is already inside the project folder, by setting `primary_image` to the file's path relative to the project folder; it makes no picture and copies no file.
 
 ## Draw or import a floor plan
 
@@ -500,7 +564,7 @@ How a shot uses an angle:
 
 **Cost and plan:** adding, naming and describing angles is free. **Compose** and **Studio** need the Creator plan.
 
-> **For agents:** `project_put` (MCP) with `kind: "location"` and the location's `id` writes the named angles in `angles`, a list of entries with `id`, `name` and `description`. The list is replaced whole: read the location with `project_get`, add or change an entry, and send the full list back with every key each entry had, or the other angles and their pictures are lost. Write an `id` of your own on a new angle. A shot picks an angle with `project_put`, `kind: "shot"`, the shot's `id` and `value: {"location_angle_id": "<the angle's id>"}`; `null` is **Any angle**. Both change the project at once, with no approval, and spend nothing. No tool makes an angle's picture: **Compose**, **Studio** and **Camera** are for a person in the app, and an angle with no picture adds its words only. The Assistant has no tool for angles.
+> **For agents:** `project_put` (MCP) with `kind: "location"` and the location's `id` writes the named angles in `angles`, a list of entries with `id`, `name` and `description`. The list is replaced whole: read the location with `project_get`, add or change an entry, and send the full list back with every key each entry had, or the other angles and their pictures are lost. Write an `id` of your own on a new angle. A shot picks an angle with `project_put`, `kind: "shot"`, the shot's `id` and `value: {"location_angle_id": "<the angle's id>"}`; `null` is **Any angle**. Both change the project at once, with no approval, and spend nothing. `project_reference_pictures` (MCP) with `kinds: ["angle"]` makes a picture for every named angle that has none: a new drawing of the place from the angle's name and description and the location's primary picture, which must exist first. It runs at once, with no approval and no plan check, and spends about $0.04 a picture online. It is not **Compose**, **Studio** or **Camera**, which are for a person in the app: there is no sketch and no camera placement, and how well the view follows the description is not yet measured. An angle with no picture adds its words only. The Assistant has no tool for angles.
 
 ## Place the camera on a location picture
 
@@ -585,7 +649,7 @@ The outfit photos in **OUTFIT REFERENCES** are not sent with these buttons. Only
 
 **Cost and plan:** **Generate Costume Image** and the angle **Generate** and **Redo** buttons have no plan lock. Online $0.04 a picture; free on this Mac.
 
-> **For agents:** no tool makes a costume picture; a person must do it in the app.
+> **For agents:** `project_reference_pictures` (MCP) with `kinds: ["costume"]` makes the **Front** picture of every costume that has none, drawn on the wearer's base picture, and stores it on the costume; `names` with a character's name limits it to that character's wardrobe. A costume whose wearer has no base picture fails with a message that says so: make the character's picture first. It runs at once, with no approval and no plan check, and spends about $0.04 a picture online, nothing on this Mac. No tool makes a costume's other five pictures; a person must do that in the app.
 
 ## Dress a character from photos of real clothes
 
@@ -664,7 +728,7 @@ Messages appear in orange under the reference row: "Generation failed: …", "Th
 
 **Cost and plan:** **Generate with AI** on an empty frame needs the Creator plan. **Regenerate**, **Edit the prompt, then generate** and the Studio button on an existing picture have no plan lock. Uploading and reference images are free. Online $0.04 a picture; free on this Mac. On this Mac a prop picture in which a person is detected is redrawn, up to three attempts.
 
-> **For agents:** no tool makes a prop's concept picture or adds a reference image; a person must do it in the app. `project_put` (MCP) with `kind: "prop"` can point a prop at a picture file that is already inside the project folder, by setting `thumbnail` to the file's path relative to the project folder; it makes no picture and copies no file.
+> **For agents:** `project_reference_pictures` (MCP) with `kinds: ["prop"]` makes a concept picture for every prop that has none, from the prop's name, description, category and specifications, with the prop's reference images, and stores it as the prop's picture; `names` limits it to the props named. It runs at once, with no approval and no plan check, and spends about $0.04 a picture online, nothing on this Mac. No tool adds a reference image; a person must do it in the app. `project_put` (MCP) with `kind: "prop"` can point a prop at a picture file that is already inside the project folder, by setting `thumbnail` to the file's path relative to the project folder; it makes no picture and copies no file.
 
 ## Place a prop in scenes
 
@@ -792,7 +856,7 @@ One app-wide setting decides who draws every generated picture. Each button in S
 | | Online (**Google Imagen**, **Stability AI**) | Built-in picture model (**On-device**) | **ComfyUI** |
 |---|---|---|---|
 | Words it is given | The full prompt built from the fields | A shorter plain description: what the picture is for, what is in it, how it is framed | The full online prompt |
-| The look | A character's **IMAGE STYLE**; photographic for locations and props | The app-wide **Look**, **Sketch** or **Comic**, for pictures drawn from words alone. A picture drawn with a reference follows the reference's own style instead | Whatever your workflow's model makes of the words |
+| The look | A character's **IMAGE STYLE**; photographic for locations and props | The **Look**, **Sketch** or **Comic**, for pictures drawn from words alone: the project's own when it has one (**Project Settings › Cinematography › GENERATED PREVIEWS**), otherwise the app's (**Settings › AI Services**). A picture drawn with a reference follows the reference's own style instead | Whatever your workflow's model makes of the words |
 | Reference pictures | All of them, each named in the prompt | At most four | At most four, then only as many as your editing workflow has inputs for. With no editing workflow, none |
 | Size of a square picture (characters, costumes, props) | The service's own size | 640×640 | The size set for your ComfyUI |
 | Size of a location picture | Exactly the project's preview resolution | Drawn smaller, at a size this Mac's memory allows, then enlarged to the preview resolution: the size is right and the detail is soft | Resampled to the preview resolution |
@@ -804,12 +868,12 @@ What this means in practice:
 - **On this Mac the Look sets the style of only three kinds of picture:** a character's base picture, a location's primary picture and a prop's concept picture. Angles, costume pictures and location variations are drawn with a reference and take its style. If the reference is black and white, the result is kept in black ink; otherwise it is kept in the reference's own medium.
 - **A character's IMAGE STYLE does nothing on this Mac.** There are exactly two looks there, Sketch and Comic.
 - **Mixing services mixes looks.** A character base drawn online as a photo and its angles drawn on this Mac will follow the photo. A location drawn on this Mac in Sketch beside a photo character will not match it. Choose one service and one Look for a project and keep them.
-- **The choice belongs to this Mac, not to the project.** The same project opened on another Mac draws with that Mac's service, model and Look.
+- **The service and the model belong to this Mac, not to the project.** The same project opened on another Mac draws with that Mac's service and model. The Look travels with the project only when the project has been given its own in Project Settings (see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)); otherwise it is that Mac's.
 - **With ComfyUI and no editing workflow, references are not used at all,** and nothing tells you. Angles, costume pictures and variations are then drawn from words alone and will not match the base picture.
 - **If On-device is chosen and the model is not downloaded,** generation fails with a message; the app does not fall back to an online service.
 - **An online service is tested first.** If the server cannot be reached the alert is "AI Service Unavailable". With On-device or ComfyUI the test is skipped, so generation works with no network.
 
-> **For agents:** no tool reads or changes the image service or the Look; a person must do it in the app. The Assistant's picture tools use the service chosen in Settings and show an online price on their approval card even when the picture will be drawn free on this Mac.
+> **For agents:** no tool reads or changes the image service or the app-wide Look; a person must do it in the app. `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "sketch"}` or `"comic"` gives the project its own Look at once; `null` removes it. The Assistant's picture tools use the service chosen in Settings and show an online price on their approval card even when the picture will be drawn free on this Mac.
 
 ## Reference pictures that make shots consistent
 
@@ -839,16 +903,20 @@ A scene preview is given the place, the people and the props in the same way, fo
 | Costume | The **Wardrobe** tab filled in for every scene | The scene's assignment decides which costume a shot uses, in its words and as its picture. With no assignment the character's first costume is used in every scene |
 | Location | A name that matches the scenes' location text exactly, then a **primary picture** | The location's pictures are found through the scene's location name |
 | Location | The variations whose names match your scenes' times of day: **Day**, **Night**, **Golden Hour**, **Overcast** | A scene at "Night" is given the Night variation in place of the primary, so the light already matches |
-| Location | A **named angle with a kept picture** for each camera position you return to | A shot that picks the angle is given that picture as its place, so the framing repeats |
+| Location | A **named angle with a kept picture** for each camera position you return to | A shot that picks the angle is given that picture as its place. Online the framing then repeats; on this Mac the angle guides the room only loosely (see the limits below) |
 | Prop | A **concept picture** (or at least one reference image) for each prop that matters, and the prop placed in its scenes | Only props with a picture are attached, and only two per shot |
 
 Work in this order: character base, then angles, then costumes; location primary, then variations, then angles. Each later picture uses an earlier one as its reference.
 
 **Limits of the built-in picture model.** State these to yourself before you plan shots on this Mac:
 
-- **It uses at most four reference pictures.** The rest are dropped without a message. Four is the place and three people, or the place, two people and one prop.
-- **The four are chosen from the shot's first eight pictures in a fixed order:** the place, then people, then props, then continuity shots. So on this Mac continuity shots are left out first, then props, then the last people. Your ComfyUI is given the same four, and then only as many as its editing workflow has inputs for.
-- **A location angle's picture counts as the place and is kept first.** It stands in the location picture's stead, and the model is told that the picture is "the location <Place> seen from its <Angle> angle: keep its architecture, layout and details, and this point of view". Online the angle is likewise named as the location seen from that camera angle.
+These were settled by side-by-side tests with the real model on 28 December 2026. The full rule and the measurements are in [Shots and storyboard](05-shots-and-storyboard.md#which-reference-pictures-are-sent).
+
+- **It uses at most four reference pictures.** The rest are dropped without a message. Four is the place and three people.
+- **The four are chosen from the shot's first eight pictures in a fixed order:** the plain picture of the place, then the people, then props, then continuity shots, then a location angle's picture. Your ComfyUI is given the same four, and then only as many as its editing workflow has inputs for.
+- **A prop's picture is sent only when two or fewer other pictures are going.** With the place and two people, the prop is left out and drawn from its words. As the fourth picture beside them it made the model draw a person twice in 3 of 3 test pictures.
+- **Three people in one shot get mixed.** All three pictures are sent, and the model still swaps features and clothes between the three. None of the tested ways fixed it. Where likeness matters, plan shots with at most two people.
+- **A location angle's picture replaces the plain picture of the place and is sent after the people,** with no instruction of its own, so it guides the room only loosely. Sent first, with its own sentence, it cost the people their likeness in the tests. Online the angle is named as the location seen from that camera angle.
 - **Costume pictures are never sent with a shot or a scene.** They are taken out before the four are counted, so a costume picture does not use up one of the four places. The clothes reach the picture through the character's base picture and through the words for the costume worn in this scene: its name, Top, Bottom and Outerwear. So on this Mac, make the base picture show the character in the costume they wear most: create that costume before you generate the base (the base is then drawn wearing the character's first costume), or use **Set as Character Base Image** on the costume.
 - **For a shot whose description names at least one character,** only the named characters' pictures are sent.
 - **Hair and skin colour set with the pickers are not in the words.** They reach a shot only through the base picture.
@@ -862,9 +930,9 @@ Work in this order: character base, then angles, then costumes; location primary
 - Renaming a character, location, costume or prop after its pictures and links exist: several links are kept by name and do not follow. See [Known limits](#known-limits).
 - A scene whose location text is not exactly the location's name: no place picture is found.
 
-> **For agents:** no MCP tool presses a Generate button in Story Design, so an outside agent cannot have the app make any of these pictures. What it can do with `project_put` (MCP) is write everything the pictures are drawn from and found through: a character's appearance and wardrobe (`kind: "character"`, with the `costumes` list), the wardrobe plot (`costume_assignments` on each scene), locations and their `angles` (`kind: "location"`), props (`kind: "prop"`), and each scene's `location` and `props` (`kind: "scene"`). It changes the project at once, with no approval, and spends nothing. `project_check` (MCP, reads only) then lists the characters with no reference picture, the locations with no picture and the scenes whose `location` matches no location. The in-app Assistant can make character pictures (`generate_character_images`, `generate_missing_images`) and location pictures (`generate_location_images`), on the Creator plan, after approval. No tool makes costume pictures, prop concept pictures, floor plans or location-angle pictures: a person must make those in the app before shot pictures are made. Before generating shots, ask the person to confirm that every character has a base picture and every location a primary picture.
+> **For agents:** an outside agent first writes, with `project_put` (MCP), everything the pictures are drawn from and found through: a character's appearance and wardrobe (`kind: "character"`, with the `costumes` list), the wardrobe plot (`costume_assignments` on each scene), locations and their `angles` (`kind: "location"`), props (`kind: "prop"`), and each scene's `location` and `props` (`kind: "scene"`). It changes the project at once, with no approval, and spends nothing. `project_check` (MCP, reads only) then lists the characters with no reference picture, the locations with no picture and the scenes whose `location` matches no location. Then `project_reference_pictures` (MCP) makes the reference pictures the project still lacks, in the order they depend on each other: each character's base picture, each location's primary picture and the Day, Night, Golden Hour and Overcast pictures its scenes use, each costume's front picture, each prop's concept picture, each named angle's picture. Call it with `list: true` first to see what is wanted and what it costs, then without, and again while `remaining` is above 0. It acts at once, with no approval and no plan check, spending about $0.04 a picture online and nothing on this Mac. The in-app Assistant makes character pictures (`generate_character_images`, `generate_missing_images`) and location pictures (`generate_location_images`), on the Creator plan, after approval; an outside agent runs those with `assistant_run` (MCP) for a character's six angle views. No tool makes a floor plan, a costume's other five pictures, or an angle's picture composed in the Studio: a person makes those in the app. Make the reference pictures before the shot pictures (`project_shot_pictures`, MCP; see [Shots and storyboard](05-shots-and-storyboard.md#make-every-missing-shot-picture)), and run `project_check` between the two.
 >
-> There is one two-step route to a picture over MCP (read from the code, not tested). `picture_generate` (MCP) saves a PNG inside the project folder, in `assets/editor/generated/`, and its result's `source` carries the file's `path`. `project_put` can then store that path on its owner: a character's `base_image`, a location's `primary_image` or a prop's `thumbnail`. `project_check` then counts the character as having a reference picture. This is not the app's own generation: you write the `prompt` yourself (the app does not build it from the character's or location's fields), you choose the shape with `aspect` (the app's own character and prop pictures are square and its location pictures 16:9), it spends about $0.04 online, and the file is not put in the owner's folder. So a location's variations (found by file name in the location's folder), a character's angles and costume pictures cannot be made this way.
+> There is also a two-step route to a loose picture over MCP (read from the code, not tested). `picture_generate` (MCP) saves a PNG inside the project folder, in `assets/editor/generated/`, and its result's `source` carries the file's `path`. `project_put` can then store that path on its owner: a character's `base_image`, a location's `primary_image` or a prop's `thumbnail`. `project_check` then counts the character as having a reference picture. This is not the app's own generation: you write the `prompt` yourself (the app does not build it from the character's or location's fields), you choose the shape with `aspect` (the app's own character and prop pictures are square and its location pictures 16:9), it spends about $0.04 online, and the file is not put in the owner's folder. So a location's variations (found by file name in the location's folder), a character's angles and costume pictures cannot be made this way. Use `project_reference_pictures` for the app's own pictures.
 
 ## What your plan locks and what pictures cost
 
@@ -974,7 +1042,7 @@ In this chapter a thing on the wall is called an element; the app's editor and a
 
 **Cost and plan:** the section is free. The tools that need the Creator plan are marked in their sections.
 
-> **For agents:** `navigate` (Assistant) with `view` = `visionBoard` opens it. `generate_vision_board_image` (Assistant; `prompt`) adds one generated 16:9 picture as a new card on the first board ("master"); it needs approval, is available on the Free plan and is costed at about $0.04. The Assistant has no tool that arranges, edits, connects or deletes elements. Over MCP, `project_put` with `kind: "vision_card"` creates and changes elements and with `kind: "vision_connector"` creates and changes cords; `project_list` and `project_get` read them and `project_delete` removes one. They change the project at once, with no approval, and spend nothing; the sections below name the keys, and all of them are in [Project file](12-project-file.md#the-vision-board). No MCP tool opens the Vision Board, generates a picture onto it, creates a board or exports one.
+> **For agents:** `navigate` (Assistant) with `view` = `visionBoard` opens it. `generate_vision_board_image` (Assistant; `prompt`) adds one generated 16:9 picture as a new card on the first board ("master"); it needs approval, is available on the Free plan and is costed at about $0.04. The Assistant has no tool that arranges, edits, connects or deletes elements. Over MCP, `project_put` with `kind: "vision_card"` creates and changes elements and with `kind: "vision_connector"` creates and changes cords; `project_list` and `project_get` read them and `project_delete` removes one. They change the project at once, with no approval, and spend nothing; the sections below name the keys, and all of them are in [Project file](12-project-file.md#the-vision-board). An outside agent can run the two Assistant tools above with `assistant_run` (MCP), at once and with no approval card. No tool creates a board or exports one.
 
 ## Keep several boards and choose a wall texture
 
@@ -1153,7 +1221,7 @@ If it fails, the alert is "Image Generation Failed" and the blank sheet disappea
 
 **Cost and plan:** no plan lock. It uses the Image Generation service: $0.04 a picture online, free on this Mac.
 
-> **For agents:** `generate_vision_board_image` (Assistant; `prompt`) makes one 16:9 picture with no references and adds it to the "master" board. It needs approval and is available on the Free plan.
+> **For agents:** `generate_vision_board_image` (Assistant; `prompt`) makes one 16:9 picture with no references and adds it to the "master" board. It needs approval and is available on the Free plan. An outside agent runs it with `assistant_run` (MCP), with no approval card.
 
 ## Work on one element
 
@@ -1548,7 +1616,7 @@ Pictures:
 - **Before that, a shot's pictures are cut to the first eight,** for every service, with props last in the list. Online a crowded shot loses its props first.
 - **The film's look does not reach a shot preview's words.** The look part of those words is fixed by the app; the chosen look is used by video requests.
 - **With ComfyUI and no editing workflow, reference pictures are not used,** without a message.
-- **The image service, model and Look belong to this Mac,** not to the project.
+- **The image service and the model belong to this Mac,** not to the project. So does the Look, unless the project has been given its own in Project Settings.
 - **Square pictures have no fixed size.** The same slot can hold a 640×640 picture from this Mac and a much larger one from an online service.
 - **Mentions typed in Story Design text boxes are text only,** and the symbol is sent to an online service as typed.
 - **Names tie almost everything together:** mentions, wardrobe assignments, prop placement, relationships and picture folders. No rename updates all of them.
@@ -1584,7 +1652,7 @@ Assets:
 
 Agents:
 
-- **An outside agent writes the data of this chapter, not its pictures.** `project_put`, `project_move` and `project_delete` (MCP) create, change and remove characters, their wardrobes, locations and their angles, props, Vision Board elements and cords, and `project_list` and `project_get` read them. No MCP tool presses a Generate button, uploads or pastes a picture, reads a photo, opens the Studio, runs Detect Characters or an AI analysis, exports a character sheet or a board, or creates a board.
+- **An outside agent writes the data of this chapter and makes its reference pictures, but not everything.** `project_put`, `project_move` and `project_delete` (MCP) create, change and remove characters, their wardrobes, locations and their angles, props, Vision Board elements and cords, and `project_list` and `project_get` read them. `project_reference_pictures` (MCP) makes the reference pictures: a character's base picture, a location's primary picture and the time-of-day pictures its scenes use, a costume's front picture, a prop's concept picture and a named angle's picture. A character's angle views, a picture on the Vision Board, the trait analysis and the background story are made by Assistant tools, which an outside agent runs with `assistant_run` (MCP), at once and with no approval card. No tool makes a floor plan, a costume's other five pictures or an angle's picture composed in the Studio, uploads or pastes a picture, reads a photo, opens the Studio, runs Detect Characters, exports a character sheet or a board, or creates a board.
 - **`project_put` renames nothing else.** Changing a character's, location's, prop's or costume's `name` leaves every reference to the old name as it was. The app's own **Rename Character** and **Rename Location** rewrite more.
 - **`project_put` does not check names or ids.** A scene's `location`, a `costume_assignments` entry, a prop name or a shot's `location_angle_id` that matches nothing is accepted. `project_check` (MCP) reports a scene whose `location` matches no location, a speaker who is not a character and a shot whose `characters` lists someone who is not a character; it does not check costumes, props or angles.
 - **A list is replaced whole.** A character's `costumes`, a location's `angles` and a scene's `props` must be sent in full each time, or the entries left out are removed.

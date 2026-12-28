@@ -449,7 +449,7 @@ struct SoundVoiceSource: View {
     var body: some View {
         // Read through the stored values so a change redraws this.
         let _ = (service, preferred)
-        let source = SoundDesk.voiceSource(of: line)
+        let source = SoundDesk.voiceSource(of: line, in: project)
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 SoundLook.label(line.hasTake ? "A new take is voiced by" : "Voiced by")

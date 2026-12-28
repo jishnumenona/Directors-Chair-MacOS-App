@@ -159,6 +159,32 @@ public enum ProjectTools {
                          summary: "The film's length on the app's one clock, and for each scene (or the lines and shots of one scene) when everything plays and why: a line lasts its hand-set length, else its voice take plus a breath, else an estimate from its words; a shot is on screen with the lines and actions it is linked to.",
                          params: [EditParamSpec("scene", .string, "A scene, by id or name: its lines, actions and shots with their times.")],
                          symbol: "timer", readOnly: true),
+            EditToolSpec(id: "project_shot_pictures", category: category, title: "Make shot pictures",
+                         summary: "Makes the picture (the shot preview) of each shot that has none, one after another, exactly as the app's own Generate does: with the project's pictures of the place, the people and the props as references, by the image service chosen in Settings › AI Services, saved in the shot's folder and stored on the shot. Give a scene or shots; with neither, the whole project. Online it SPENDS about $0.04 a picture; on this Mac it is free and takes about a minute a picture. At most limit pictures per call: the answer says how many remain, so call again. Make the character and location pictures first, and run project_check, or the shots have nothing to match.",
+                         params: [
+                            EditParamSpec("scene", .string, "Only this scene's shots, by id or name."),
+                            EditParamSpec("shots", .list, "Only these shots, by id or shot number."),
+                            EditParamSpec("regenerate", .boolean, "Make the picture again for shots that already have one.", default: false),
+                            EditParamSpec("limit", .integer, "How many pictures at most in this call.", default: 4, min: 1, max: 12)
+                         ], symbol: "photo.stack"),
+            EditToolSpec(id: "project_reference_pictures", category: category, title: "Make reference pictures",
+                         summary: "Makes the reference pictures the project still lacks, one after another, as the app's own buttons do: each character's base picture, each location's primary picture and one for every time of day its scenes use (Day, Night, Golden Hour, Overcast), each costume's front picture (from its wearer's base picture), each prop's concept picture and each named location angle's picture (from the location's primary picture). They are made in that order, because the later ones are drawn from the earlier ones, and each is stored on its owner. Shots are matched to these pictures, so make them before project_shot_pictures. By the image service chosen in Settings › AI Services: online it SPENDS about $0.04 a picture; on this Mac it is free and takes about a minute a picture. At most limit pictures per call: the answer says how many remain, so call again. With list true it makes nothing and only lists what is missing.",
+                         params: [
+                            EditParamSpec("kinds", .list, "Only these kinds: character, location, costume, prop, angle. Default: all."),
+                            EditParamSpec("names", .list, "Only pictures of these: character, location or prop names (a character's name covers their costumes, a location's name its angles)."),
+                            EditParamSpec("regenerate", .boolean, "Make them again where a picture already exists. Give kinds or names with it.", default: false),
+                            EditParamSpec("list", .boolean, "Make nothing: list the pictures that would be made.", default: false),
+                            EditParamSpec("limit", .integer, "How many pictures at most in this call.", default: 4, min: 1, max: 12)
+                         ], symbol: "person.crop.rectangle.stack"),
+            EditToolSpec(id: "assistant_tools", category: category, title: "The in-app Assistant's tools",
+                         summary: "The tools the app's own Assistant has, each with what it does, whether it reads, changes or spends, and its arguments. They cover things the other tools here do not: pictures made and attached to a character, a location, a scene or the Vision Board, the pictures a project is missing, video for a shot, importing a screenplay, the schedule, plan, budget and people. Run one with assistant_run.",
+                         symbol: "sparkles", readOnly: true),
+            EditToolSpec(id: "assistant_run", category: category, title: "Run one of the Assistant's tools",
+                         summary: "Runs one tool from assistant_tools with the arguments it lists, at once: there is no approval card as there is in the app's chat, so a tool that spends, spends. These tools name things by their name (scene, character, location), not by id. The answer is what the tool reports.",
+                         params: [
+                            EditParamSpec("tool", .string, "The tool's name from assistant_tools.", required: true),
+                            EditParamSpec("arguments", .object, "Its arguments, as its entry in assistant_tools describes them.")
+                         ], symbol: "play.circle"),
             EditToolSpec(id: "project_save", category: category, title: "Save the project",
                          summary: "Saves the open project to its file now, and says so only when the file was written.", symbol: "square.and.arrow.down")
         ]
@@ -673,8 +699,14 @@ public enum ProjectTools {
             }
         }
 
+        // Where each scene starts in the film: a shot dragged on the Timeline
+        // is kept in seconds of the whole film, so shots are placed on the
+        // film's clock, not from zero in each scene.
+        var filmAt = 0.0
         for sequence in project.sequences {
             for scene in sequence.scenes {
+                let sceneStart = filmAt
+                filmAt += FilmClock.seconds(of: scene, wpm: FilmClock.wpm(of: project), folder: folder)
                 if let only, scene.uuid != only, scene.name.caseInsensitiveCompare(only) != .orderedSame { continue }
                 let place = scene.name
                 let sceneLocation = scene.location ?? ""
@@ -722,12 +754,13 @@ public enum ProjectTools {
                 for narration in scene.narrations where narration.parentDialogueId == nil {
                     items.append((narration.chronologyNumber, narration.id, FilmClock.seconds(of: narration, wpm: wpm)))
                 }
-                var t = 0.0
+                var t = sceneStart
                 for item in items.enumerated().sorted(by: { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }).map(\.element) {
                     spans[item.id] = FilmClock.Span(start: t, duration: item.seconds)
                     t += item.seconds
                 }
-                let shown = FilmClock.shotSpans(for: scene.shots, sceneStart: 0, sceneLength: max(t, FilmClock.minSceneSeconds), items: spans)
+                let shown = FilmClock.shotSpans(for: scene.shots, sceneStart: sceneStart,
+                                                sceneLength: max(t - sceneStart, FilmClock.minSceneSeconds), items: spans)
                 let known = Set(spans.keys)
                 for (index, shot) in scene.shots.enumerated() {
                     let name = "\(place): shot \(shot.shotId)"
@@ -919,6 +952,122 @@ extension EditorToolHost {
 
         case "project_timing":
             return try ProjectTools.timing(of: project, folder: folder, scene: args.string("scene"), tool: name)
+
+        case "project_shot_pictures":
+            let tree = try ProjectTools.tree(of: project)
+            let shotKind = try ProjectTools.kind("shot", tool: name)
+            var rows = ProjectTools.all(shotKind, in: tree)
+            if let scene = args.string("scene") {
+                let at = try ProjectTools.findScene(scene, in: tree, tool: name)
+                rows = rows.filter { $0.place.sequence == at.sequence && $0.place.scene == at.scene }
+            }
+            let wanted = args.strings("shots") + (args.value("shots")?.arrayValue?.compactMap { $0.stringValue == nil ? $0.intValue.map(String.init) : nil } ?? [])
+            if !wanted.isEmpty {
+                var chosen: [(place: ProjectTools.Place, item: ProjectTools.Tree)] = []
+                for one in wanted { chosen.append(try ProjectTools.find(shotKind, one, in: tree, tool: name)) }
+                rows = chosen
+            }
+            let again = args.bool("regenerate") ?? false
+            let files = FileManager.default
+            let todo = rows.filter { row in
+                if again { return true }
+                guard let path = row.item["preview_image"] as? String, !path.isEmpty else { return true }
+                guard let folder else { return false }
+                return !files.fileExists(atPath: folder.appendingPathComponent(path).path)
+            }
+            let limit = min(12, max(1, args.int("limit") ?? 4))
+            let provider = AIProviderSelection.shared.provider(for: .image)
+            var made: [EditValue] = [], failed: [EditValue] = []
+            for row in todo.prefix(limit) {
+                let id = row.item["uuid"] as? String ?? ""
+                let number = EditValue.number(Double(row.item["shot_id"] as? Int ?? 0))
+                do {
+                    let path = try await bridge.makeShotPicture(id)
+                    made.append(["shot": number, "id": .string(id), "picture": .string(path)])
+                } catch {
+                    let message = (error as? SoundDesk.Problem)?.message ?? error.localizedDescription
+                    failed.append(["shot": number, "id": .string(id), "problem": .string(message)])
+                }
+            }
+            let remaining = max(0, todo.count - limit)
+            return ["made": .array(made), "failed": .array(failed), "remaining": .number(Double(remaining)),
+                    "service": .string(provider.rawValue), "onThisMac": .bool(provider.runsLocally),
+                    "estimatedCost": .number(provider.runsLocally ? 0 : Double(made.count) * 0.04),
+                    "note": .string(todo.isEmpty ? "Every shot asked for already has a picture. Give regenerate to make them again."
+                                    : "\(made.count) made" + (failed.isEmpty ? "" : ", \(failed.count) failed")
+                                      + (remaining > 0 ? "; \(remaining) remain: call again." : "."))]
+
+        case "project_reference_pictures":
+            let kinds = Set(args.strings("kinds").map { $0.lowercased() })
+            let known: Set<String> = ["character", "location", "costume", "prop", "angle"]
+            if let odd = kinds.subtracting(known).sorted().first {
+                throw EditError.invalid("\(name): there is no kind “\(odd)”. Use character, location, costume, prop or angle.")
+            }
+            let names = args.strings("names").map { $0.lowercased() }
+            let again = args.bool("regenerate") ?? false
+            if again, kinds.isEmpty, names.isEmpty {
+                throw EditError.invalid("\(name): regenerate makes pictures again that people may have chosen. Say which with kinds or names.")
+            }
+            let todo = bridge.referencePictures(all: again).filter { job in
+                guard kinds.isEmpty || kinds.contains(job.kind) else { return false }
+                guard !names.isEmpty else { return true }
+                // "Iris Rao: Audit Whites" belongs to "Iris Rao".
+                let owner = job.name.components(separatedBy: ": ").first?.lowercased() ?? ""
+                return names.contains(owner) || names.contains(job.name.lowercased())
+            }
+            func row(_ job: ReferencePictureJob) -> [String: EditValue] { ["kind": .string(job.kind), "of": .string(job.name)] }
+            let provider = AIProviderSelection.shared.provider(for: .image)
+            if args.bool("list") ?? false {
+                return ["wanted": .array(todo.map { .object(row($0)) }), "count": .number(Double(todo.count)),
+                        "service": .string(provider.rawValue), "onThisMac": .bool(provider.runsLocally),
+                        "estimatedCost": .number(provider.runsLocally ? 0 : Double(todo.count) * 0.04),
+                        "note": .string(todo.isEmpty ? "No reference picture is missing." : "Nothing was made. Call again without list to make them.")]
+            }
+            let limit = min(12, max(1, args.int("limit") ?? 4))
+            var made: [EditValue] = [], failed: [EditValue] = []
+            // A picture that cannot be made does not use up the limit, so
+            // one that keeps failing cannot hold back the ones after it.
+            for job in todo {
+                if made.count >= limit || failed.count >= 12 { break }
+                do {
+                    var one = row(job)
+                    one["picture"] = .string(try await bridge.makeReferencePicture(job))
+                    made.append(.object(one))
+                } catch {
+                    var one = row(job)
+                    one["problem"] = .string((error as? SoundDesk.Problem)?.message ?? error.localizedDescription)
+                    failed.append(.object(one))
+                }
+            }
+            let remaining = max(0, todo.count - made.count - failed.count)
+            return ["made": .array(made), "failed": .array(failed), "remaining": .number(Double(remaining)),
+                    "service": .string(provider.rawValue), "onThisMac": .bool(provider.runsLocally),
+                    "estimatedCost": .number(provider.runsLocally ? 0 : Double(made.count) * 0.04),
+                    "note": .string(todo.isEmpty ? "No reference picture asked for is missing. Give regenerate with kinds or names to make some again."
+                                    : "\(made.count) made" + (failed.isEmpty ? "" : ", \(failed.count) failed")
+                                      + (remaining > 0 ? "; \(remaining) remain: call again." : "."))]
+
+        case "assistant_tools":
+            let tools = bridge.assistantTools()
+            return ["tools": .array(tools.map { ["name": .string($0.name), "summary": .string($0.summary), "does": .string($0.does),
+                                                   "plan": .string($0.plan), "arguments": $0.parameters] }),
+                    "note": "Run one with assistant_run (tool, arguments). Nothing asks the person first: a tool that spends, spends."]
+
+        case "assistant_run":
+            let tool = try args.requireString("tool")
+            guard bridge.assistantTools().contains(where: { $0.name == tool }) else {
+                throw EditError.notFound("assistant_run: the Assistant has no tool “\(tool)”. Call assistant_tools for the names.")
+            }
+            let arguments = args.value("arguments") ?? .object([:])
+            do {
+                let answer = try await bridge.runAssistantTool(tool, arguments: arguments.data())
+                if let parsed = try? EditValue.parse(Data(answer.utf8)), parsed.objectValue != nil { return ["tool": .string(tool), "result": parsed] }
+                return ["tool": .string(tool), "result": .string(answer)]
+            } catch let problem as ActionError {
+                throw EditError.invalid("assistant_run \(tool): \(problem.message)")
+            } catch let problem as SoundDesk.Problem {
+                throw EditError.conflict("assistant_run \(tool): \(problem.message)")
+            }
 
         case "project_save":
             do {

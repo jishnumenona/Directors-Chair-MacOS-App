@@ -28,7 +28,12 @@ public enum ShotPromptBuilder {
         add("style", "Style", "App default", ["Cinematic film still, professional cinematography"], fixed: true)
 
         // Framing — the camera chips
-        var framing: [String] = ["\(shot.shotType) shot", "\(shot.cameraAngle) angle"]
+        // DC-0173: the placeholders a new shot starts with are not framings.
+        var framing: [String] = []
+        let shotType = StoryboardSubjects.chosen(shot.shotType, unless: "Standard")
+        if !shotType.isEmpty { framing.append("\(shotType) shot") }
+        let cameraAngle = StoryboardSubjects.chosen(shot.cameraAngle, unless: "Medium")
+        if !cameraAngle.isEmpty { framing.append("\(cameraAngle) angle") }
         if let lens = shot.lensMm {
             if lens <= 24 {
                 framing.append("wide angle lens, expansive view")

@@ -192,7 +192,14 @@ struct DirectorsChair_DesktopApp: App {
                            authManagerRef: authManager,
                            coordinatorRef: coordinator)
             UpdateCommands(updater: updaterViewModel)
+            HelpCommands()
         }
+
+        // DC-0168: the user manual, in its own window (Help › DirectorsChair Manual).
+        Window("DirectorsChair Manual", id: ManualWindowID.manual) {
+            ManualWindowView()
+        }
+        .defaultSize(width: 1180, height: 820)
 
         #if os(macOS)
         Settings {
@@ -436,7 +443,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 onboardingState.showOnboarding = true
             } else {
                 Task { @MainActor in
-                    if ProjectViewModel.getLastProjectPath() != nil {
+                    if let asked = LaunchRequest.projectToOpen() {
+                        // DC-0172: `--open-project <project.json or its folder>` opens that
+                        // project at launch, so an agent (whose tools exist only while a
+                        // project is open) can get to one without a person clicking.
+                        do { try await projectViewModel.load(from: asked) } catch {
+                            debugLog("[App] --open-project could not open \(asked.path): \(error)")
+                            coordinator.navigateTo(.projects)
+                        }
+                    } else if ProjectViewModel.getLastProjectPath() != nil {
                         await projectViewModel.restoreLastProject()
                     } else {
                         coordinator.navigateTo(.projects)

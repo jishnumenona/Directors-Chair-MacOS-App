@@ -84,7 +84,7 @@ These parts of the file have no kind and cannot be written with the project tool
 
 **Cost and plan:** free. No plan is checked: the production kinds can be read and written on any plan.
 
-> **For agents:** `project_put` (MCP) takes one change (`kind`, `id`, `value`) or several in `items`, which are all kept or all refused. It changes the project at once, with no approval, and spends nothing; no tool undoes it. Full parameters and a worked example are in `11-agents-and-mcp.md` (`agents#tools-the-project`, and the recipe "Build a scene from nothing"). The in-app Assistant has its own, separate tools (`10-assistant.md`).
+> **For agents:** `project_put` (MCP) takes one change (`kind`, `id`, `value`) or several in `items`, which are all kept or all refused. It changes the project at once, with no approval, and spends nothing; no tool undoes it (the person can, with **Edit › Undo Agent Change**). Full parameters and a worked example are in `11-agents-and-mcp.md` (`agents#tools-the-project`, and the recipe "Build a scene from nothing"). The in-app Assistant has its own, separate tools (`10-assistant.md`).
 
 ## The folder layout
 
@@ -108,6 +108,7 @@ A project is a folder at `~/Directors Chair/<user name>/<Project Name>/`. The ap
 │   ├── visionboard/             vision board pictures
 │   ├── audio/
 │   │   ├── dialogues/           one voice file per line, and takes/<line uuid>/
+│   │   ├── voices/<character id>/   a character's chosen voice, and the takes it was chosen from
 │   │   ├── sound/               files attached to sound notes
 │   │   └── soundtracks/         imported music
 │   ├── editor/                  imports/ and generated/ for the Editor
@@ -166,6 +167,8 @@ Every path stored in `project.json` is relative to the project folder and uses f
 | `assets/visionboard/<file>` | Vision board pictures | `beats[].image_path`, `image_paths` |
 | `assets/audio/dialogues/<line uuid>.wav` | The voice take in use for a line | `dialogues[].audio_file_path` |
 | `assets/audio/dialogues/takes/<line uuid>/takes.json`, `take-<n>.wav` | The kept takes of a line and their index | none: not in `project.json` |
+| `assets/audio/voices/<character id>/voice.wav` | A character's chosen voice: the take that every later line voiced on this Mac copies | `characters[].voice_reference` |
+| `assets/audio/voices/<character id>/candidate-<n>.wav`, `candidates.txt` | The takes to choose a voice from (1 to 6), and the words spoken in them | none: not in `project.json` |
 | `assets/audio/sound/<file>` | Sound files attached to sound notes | `sound_notes[].audio_file_path` |
 | `assets/audio/soundtracks/<file>` | Imported music | `soundtracks[].audio_file_path` |
 | `assets/editor/imports/`, `assets/editor/generated/` | Files brought into the Editor, and pictures generated for it | sources in `editor/edit.json` |
@@ -238,6 +241,7 @@ Every save writes `schema_version` 2 and stamps `saved_by_app_version`, `saved_b
 | `project_icon` | path | optional | (empty) | The icon picture |
 | `languages` | [string] | optional | (`["English"]`) | Languages used in dialogue. No screen edits it |
 | `preview_resolution` | string | optional | `720p` (1280 × 720), `1080p` (1920 × 1080), `4k` (3840 × 2160) (`1080p`) | The size every generated shot, scene and location preview is delivered at. Always 16:9. An unknown value is read as `1080p` |
+| `picture_look` | string | optional | `sketch`, `comic` (none) | The look of pictures drawn on this Mac for this project, set in Project Settings under **GENERATED PREVIEWS**. With the key absent, the project follows the app's **Look** in **Settings › AI Services**. Any other text is kept and read as absent. It has no effect on pictures made by an online service |
 | `reading_speed_wpm` | int | optional | 80 to 260 (none) | The reading speed, in words a minute, that times lines with no voice take and no length set by hand. Saved when you change **WPM:** on the Timeline. With the key absent, the app uses the **Words Per Minute** setting of the Mac it runs on (150 unless changed), and the app leaves the key out while **WPM:** equals that setting. A value outside the range is pulled into it |
 | `default_film_style` | string | optional | (none) | The `id` of a look: one of `film_styles` or a built-in look |
 | `film_styles` | list | optional | (empty) | The project's own looks: see below |
@@ -254,7 +258,7 @@ Every save writes `schema_version` 2 and stamps `saved_by_app_version`, `saved_b
 | `sequences`, `characters`, `locations`, `props`, `costumes`, `lighting`, `effects`, `beats`, `vision_boards`, `vision_connectors`, `schedule_items`, `gantt_tasks`, `cast_members`, `crew_members`, `teams`, `equipment_library`, `equipment_allocations`, `soundtracks`, `light_cues`, `sfx_cues`, `support_cues` | lists | optional | (empty) | The project's content: see "At a glance" for the section of each |
 | `project_budget` | object | optional | (none) | The budget: see [Production](#production) |
 
-These are not in the file because they belong to the app on this Mac, not to the project: which AI service does which job, the look of pictures drawn on this Mac, and keyboard shortcuts. Comments are not in the file either.
+These are not in the file because they belong to the app on this Mac, not to the project: which AI service does which job, the app's own look for pictures drawn on this Mac (a project can carry its own in `picture_look`), and keyboard shortcuts. Comments are not in the file either.
 
 ```json
 {
@@ -630,6 +634,9 @@ Each entry of `characters` is one character. The rest of the project points at a
 | `voice_tone` | string | optional | tones separated by commas: Warm, Cold, Authoritative, Gentle, Intense, Playful, Serious, Mysterious, Defiant, Weary, Bright (none) | Tone |
 | `voice_age` | string | optional | Young, Middle-aged, Elderly (none) | The voice's age |
 | `voice_personality` | string | optional | Confident, Nervous, Sarcastic, Cheerful, Melancholic, Aggressive, Calm, Dramatic (none) | Personality of the voice |
+| `voice_reference` | path | optional | (none) | The character's chosen voice: a sound file, `assets/audio/voices/<character id>/voice.wav`. Every later line of the character that is voiced on this Mac copies it. Written by the app when a voice is chosen (see `04-story-design.md`, "Choose a voice for a character"); absent when none is chosen |
+| `voice_reference_text` | string | optional | (none) | The words spoken in that take. The voice-copying model needs them with the take |
+| `voice_reference_description` | string | optional | (none) | The voice description the take was made from. The app compares it with the present description, to say when the description has changed since the voice was chosen |
 | `traits` | {string: number} | optional | 0 to 100 for each facet (all 25 facets at 50) | Personality. Forgiving: a list of facet names is also read (each named facet becomes 75), and anything else becomes all 50 |
 | `legacy_traits` | {string: number} | optional | (none) | Trait names that are not facets, moved here when the file is read |
 | `traits_last_calibrated` | date | optional | (none) | When the traits were last analysed |
@@ -1589,6 +1596,7 @@ Some links are by name and some by id. A link by name works only while the two s
 | File or folder | Belongs to | Through |
 |---|---|---|
 | `assets/audio/dialogues/<uuid>.wav` and `takes/<uuid>/` | a dialogue line | the line's `uuid` |
+| `assets/audio/voices/<character id>/` | a character | the character's `character_id` |
 | `assets/shots/shot_<N>/` | a shot | the shot's `shot_id` |
 | `assets/locations/<Name>/<variation>.png` | a scene at that place | the scene's `time_of_day` appearing in the file name |
 | `assets/locations/<Name>/angles/<angle id>/` | a named angle | the angle's `id` |
@@ -1765,7 +1773,7 @@ Pictures and voices are made from what the file says. When a key is empty or doe
 | For video: the project has a `default_film_style`, and any `style_override` is an id that exists | The look goes into the words of a shot's video and video keyframe requests. It does not go into the words of a shot preview, which always end with the same fixed description of a film still. The look is found by id, among the project's looks and then the built-in ones. An id that matches neither is passed over: a shot's falls back to the scene's, the scene's to the project's, and with none left there is no look |
 | `preview_resolution` is set on purpose | Every generated preview is delivered at that size. Pictures you place in the folder yourself should have the same 16:9 shape |
 
-Which service makes the pictures, and the look of pictures drawn on this Mac, are settings of the app on this Mac (see `09-ai-services.md`). They are not in the project file, so a file cannot choose them, and mixing services or looks inside one project shows.
+Which service makes the pictures is a setting of the app on this Mac (see `09-ai-services.md`). It is not in the project file, so a file cannot choose it, and mixing services inside one project shows. The look of pictures drawn on this Mac is the app's setting unless the file has `picture_look`: set it, so that the project's pictures stay in one look whatever the app's setting is.
 
 ### For voices
 
@@ -1773,6 +1781,7 @@ Which service makes the pictures, and the look of pictures drawn on this Mac, ar
 |---|---|
 | Every line's `character` is exactly a character's `name` | The voice is the speaker's |
 | Every speaking character has `gender`, `age` and the voice keys the chosen voice service uses | They decide which voice speaks and how |
+| For dialogue voiced on this Mac, each speaking character has a chosen voice (`voice_reference`, with its file in the folder) | Without one the voice is built afresh from the description for every line, and one character can sound like different people. Do not write these three keys by hand: choose the voice in the app, or with `sound_voice_candidates` and `sound_voice_choose` (MCP) |
 | A line that needs a particular reading has `delivery` | It is the direction given to the voice. Without it the line is voiced from its `tags` |
 | The voice file is at the path in the line's `audio_file_path`, and a voiced line has no `manual_duration` (or one at least as long as its take) | The line then lasts as long as its take. A shorter `manual_duration` cuts the take off: see [How timing is stored](#how-timing-is-stored) |
 
@@ -1803,7 +1812,7 @@ Which service makes the pictures, and the look of pictures drawn on this Mac, ar
 - **A soundtrack's `duration` and waveform are not measured when the file is read.** A hand-written soundtrack must carry its real length in `duration`.
 - **An `editor/edit.json` that cannot be read is replaced by an empty edit** without a message.
 - **Older files are not upgraded step by step.** A version 1 file is read as it is and saved as version 2. A file from a newer version of the app than yours is refused.
-- **A few parts have no tool.** Over MCP an agent can read and write nearly every key in this chapter with the project tools, and voice, score and edit the project with the others. It cannot write vision boards (`vision_boards`), the cue lists (`light_cues`, `sfx_cues`, `support_cues`), Timeline flags or kept takes, and no tool makes the pictures and video that the path keys point at: those need a person, the in-app Assistant, or files written while the project is closed.
+- **A few parts have no tool.** Over MCP an agent can read and write nearly every key in this chapter with the project tools, and voice, score and edit the project with the others. It cannot write vision boards (`vision_boards`), the cue lists (`light_cues`, `sfx_cues`, `support_cues`), Timeline flags or kept takes. Of the pictures and video that the path keys point at, `project_reference_pictures` (MCP) makes a character's base picture, a location's primary and time-of-day pictures, a costume's front picture, a prop's concept picture and a named angle's picture; `project_shot_pictures` (MCP) makes shot previews; and `assistant_run` (MCP) runs the in-app Assistant's tools for a character's angle views, scene and vision-board pictures and a video of a shot. A costume's other pictures, floor plans, keyframes and posters need a person, or files written while the project is closed.
 - **`project_put` is stricter than the file reader.** A key the app does not know is ignored in a file and refused by `project_put`. An older spelling that a file may use (`lens`, a `duration` written as text, a `gender` with a capital letter) is read from a file and refused by `project_put`.
 
 ## See also
