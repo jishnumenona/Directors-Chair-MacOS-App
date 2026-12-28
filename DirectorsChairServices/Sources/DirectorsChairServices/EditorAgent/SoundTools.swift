@@ -315,12 +315,9 @@ public enum SoundTools {
     /// describes them, with the line's own emotion.
     public static func localRequest(for line: SoundDesk.Line, in project: Project) -> SpeechGenerationRequest {
         let person = SoundDesk.characterIndex(line.character, in: project).map { project.characters[$0] }
-        let voice = person.flatMap { VoiceCasting.isCast($0) ? $0.voice : VoiceCasting.assignments(for: project.characters)[$0.characterId] }
-            ?? (person?.gender.lowercased() == "female" ? "Kore" : "Charon")
-        return SpeechGenerationRequest(text: line.text, provider: .onDevice, voiceName: voice, characterName: line.character,
-                                       voiceTone: person?.voiceTone, voicePersonality: person?.voicePersonality,
-                                       voicePace: person?.voicePace, voiceAccent: person?.voiceAccent, voiceAge: person?.voiceAge)
-            .describing(person, delivery: line.delivery, tags: line.tags)
+        return SpeechGenerationRequest.line(
+            text: line.text, characterName: line.character, character: person, tags: line.tags, delivery: line.delivery,
+            provider: .onDevice, suggestedVoice: person.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] })
     }
 }
 

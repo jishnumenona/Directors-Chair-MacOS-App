@@ -513,6 +513,15 @@ public struct SpeechGenerationRequest: Sendable {
                 parts.append(shape(text))
             }
         }
+        // DC-0164: who speaks, stated outright. An online voice is a fixed
+        // person, so this cannot change who is heard; it tells the
+        // performance how old and who the character is.
+        let person = ["male": "man's", "female": "woman's"][voiceGender?.lowercased() ?? ""]
+        if let years = characterAge, years > 0 {
+            parts.append(person.map { "\(years)-year-old \($0)" } ?? "\(years)-year-old's")
+        } else if let person {
+            parts.append(person)
+        }
         add(voiceAge) { $0.lowercased() }
         add(voiceTone) { "\($0.lowercased()) tone" }
         add(voicePersonality) { $0.lowercased() }
@@ -524,6 +533,28 @@ public struct SpeechGenerationRequest: Sendable {
         }
         parts.removeAll(where: \.isEmpty)
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// DC-0164: THE request for one line of dialogue. Every place that
+    /// voices a line builds it here, so every attribute on the
+    /// character's Voice page, and the line's own emotion, is in every
+    /// prompt: gender, age in years, the voice, tone, personality, pace,
+    /// voice age, accent and style, then how this line is spoken.
+    /// `suggestedVoice` is the voice the project's casting rule gives a
+    /// character who has none.
+    public static func line(text: String, characterName: String, character: Character?, tags: [String] = [],
+                            delivery: String? = nil, provider: AIProvider, suggestedVoice: String? = nil) -> SpeechGenerationRequest {
+        let cast = character.flatMap { VoiceCasting.isCast($0) ? $0.voice : nil }
+        let voice = cast ?? suggestedVoice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
+        var said: [String] = []
+        if let style = character?.voiceStyle?.trimmingCharacters(in: .whitespacesAndNewlines), !style.isEmpty { said.append(style) }
+        if let emotion = LocalVoicePrompt.lineEmotion(delivery: delivery, tags: tags) { said.append(emotion) }
+        return SpeechGenerationRequest(text: text, provider: provider, voiceName: voice,
+                                       emotion: said.isEmpty ? nil : "Say \(said.joined(separator: ", "))",
+                                       characterName: characterName, voiceTone: character?.voiceTone,
+                                       voicePersonality: character?.voicePersonality, voicePace: character?.voicePace,
+                                       voiceAccent: character?.voiceAccent, voiceAge: character?.voiceAge)
+            .describing(character, delivery: delivery, tags: tags)
     }
 
     /// What is sent to the server. The character's voice fields travel

@@ -365,11 +365,58 @@ final class LocalVoiceTests: XCTestCase {
         XCTAssertNil(here.warning)
         XCTAssertNotNil(CharacterVoicePlan.of(iris, service: "device", preferred: LocalVoiceCatalog.qwen, downloaded: []).warning)
         let online = CharacterVoicePlan.of(iris, service: "google", preferred: LocalVoiceCatalog.qwen, downloaded: both)
-        XCTAssertEqual(online.told, "Voice Kore, told: warm, weary tone, calm and low")
+        XCTAssertEqual(online.told, "Voice Kore, told: 38-year-old woman's, warm, weary tone, calm and low")
+        XCTAssertNil(online.warning)
+        var wrong = iris
+        wrong.gender = "male"
+        XCTAssertEqual(CharacterVoicePlan.of(wrong, service: "google", preferred: LocalVoiceCatalog.qwen, downloaded: both)
+            .warning?.hasPrefix("Kore is a woman's voice and Iris is set to Male."), true)
         iris.gender = "neutral"
         XCTAssertNotNil(CharacterVoicePlan.of(iris, service: "device", preferred: LocalVoiceCatalog.qwen, downloaded: both).warning)
         XCTAssertEqual(VoiceAttributes.toggled("Weary", in: "Warm, Weary"), "Warm")
         XCTAssertEqual(VoiceAttributes.toggled("Cold", in: nil), "Cold")
         XCTAssertTrue(VoiceAttributes.has("warm", in: "Warm, Weary"))
+    }
+
+    // DC-0164: nothing set on the character's Voice page, and nothing said
+    // about the line, may be missing from a voicing prompt.
+    func testEveryVoiceAttributeAndTheLinesEmotionIsInEveryPrompt() {
+        var kav = Character(name: "Kav", gender: "male", voice: "Algenib", voiceStyle: "never raises it", voicePace: "Slow",
+                            voiceAccent: "Kerala", voiceTone: "Weary", voiceAge: "Elderly", voicePersonality: "Sarcastic", age: 67)
+        let said = ["67-year-old", "man", "elderly", "weary", "sarcastic", "slow", "Kerala", "never raises it", "close to tears"]
+
+        // Online: one instruction, and the named voice.
+        let online = SpeechGenerationRequest.line(text: "Look at us.", characterName: "Kav", character: kav, tags: ["O.S."],
+                                                  delivery: "close to tears", provider: .google)
+        let wire = online.wireFields
+        XCTAssertEqual(wire["voice_name"], "Algenib")
+        for word in said { XCTAssertEqual(wire["emotion"]?.contains(word), true, "online prompt lacks “\(word)”: \(wire["emotion"] ?? "")") }
+        XCTAssertEqual(wire["emotion"], "67-year-old man's, elderly, weary tone, sarcastic, slow pace, Kerala accent, never raises it, close to tears")
+
+        // On this Mac, described voice: the same, and the voice's character word.
+        let here = SpeechGenerationRequest.line(text: "Look at us.", characterName: "Kav", character: kav, tags: ["O.S."],
+                                                delivery: "close to tears", provider: .onDevice)
+        let told = LocalVoicePrompt.qwenInstruct(for: here)
+        for word in said + ["gravelly"] { XCTAssertTrue(told.contains(word), "Qwen prompt lacks “\(word)”: \(told)") }
+
+        // No emotion written: the tags that describe a sound stand in; stage marks do not.
+        let tagged = SpeechGenerationRequest.line(text: "Look at us.", characterName: "Kav", character: kav, tags: ["O.S.", "bitter"],
+                                                  provider: .google)
+        XCTAssertEqual(tagged.wireFields["emotion"]?.hasSuffix("never raises it, bitter"), true)
+        XCTAssertEqual(LocalVoicePrompt.svaraText(for: tagged), "Look at us. <anger>")
+        XCTAssertEqual(LocalVoicePrompt.svaraVoice(for: tagged), "English (Indian) (Male)")
+
+        // Uncast: the project's suggestion, else a voice of the character's gender.
+        kav.voice = nil
+        XCTAssertEqual(SpeechGenerationRequest.line(text: "x", characterName: "Kav", character: kav, provider: .google,
+                                                    suggestedVoice: "Charon").voiceName, "Charon")
+        XCTAssertEqual(SpeechGenerationRequest.line(text: "x", characterName: "Kav", character: kav, provider: .google).voiceName, "Charon")
+
+        // The prompt that writes a line's emotion knows the same person.
+        kav.voice = "Algenib"
+        let brief = DialogueDeliveryDirector.voiceLine(for: kav) ?? ""
+        for word in ["male", "67 years old", "Elderly", "Weary", "Sarcastic", "Slow pace", "Kerala accent", "never raises it", "voice Algenib"] {
+            XCTAssertTrue(brief.contains(word), "the emotion-writing prompt lacks “\(word)”: \(brief)")
+        }
     }
 }

@@ -98,18 +98,8 @@ enum DialogueVoicer {
     /// The request for one line. `text` is already plain.
     static func request(text: String, characterName: String, tags: [String], delivery: String? = nil,
                         character: Character?, provider: AIProvider) -> SpeechGenerationRequest {
-        SpeechGenerationRequest(
-            text: text,
-            provider: provider,
-            voiceName: voiceName(for: character),
-            emotion: emotion(for: character, tags: tags, delivery: delivery),
-            characterName: characterName,
-            voiceTone: character?.voiceTone,
-            voicePersonality: character?.voicePersonality,
-            voicePace: character?.voicePace,
-            voiceAccent: character?.voiceAccent,
-            voiceAge: character?.voiceAge)
-            .describing(character, delivery: delivery, tags: tags)
+        SpeechGenerationRequest.line(text: text, characterName: characterName, character: character, tags: tags,
+                                     delivery: delivery, provider: provider)
     }
 
     /// The take's path as stored on `Dialogue.audioFilePath`.

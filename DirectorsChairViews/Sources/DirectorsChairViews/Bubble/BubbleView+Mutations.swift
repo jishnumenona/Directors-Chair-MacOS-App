@@ -339,7 +339,6 @@ extension BubbleView {
                 ?? character.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] }
                 ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
 
-            let emotion = Self.voiceEmotion(style: character?.voiceStyle, tags: dialogue.tags, delivery: dialogue.delivery)
 
             // Strip HTML from dialogue text
             var text = dialogue.text
@@ -353,18 +352,10 @@ extension BubbleView {
                 }
             }
 
-            let request = SpeechGenerationRequest(
-                text: text,
-                provider: AIProviderSelection.shared.provider(for: .speech),
-                voiceName: voiceName,
-                emotion: emotion,
-                characterName: dialogue.character,
-                voiceTone: character?.voiceTone,
-                voicePersonality: character?.voicePersonality,
-                voicePace: character?.voicePace,
-                voiceAccent: character?.voiceAccent,
-                voiceAge: character?.voiceAge
-            ).describing(character, delivery: dialogue.delivery, tags: dialogue.tags)
+            let request = SpeechGenerationRequest.line(
+                text: text, characterName: dialogue.character, character: character, tags: dialogue.tags,
+                delivery: dialogue.delivery, provider: AIProviderSelection.shared.provider(for: .speech),
+                suggestedVoice: voiceName)
 
             let response = try await AIServiceClient.shared.generateSpeech(request)
 

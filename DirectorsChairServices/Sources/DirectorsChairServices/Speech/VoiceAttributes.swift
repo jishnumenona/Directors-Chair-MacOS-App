@@ -49,10 +49,9 @@ public struct CharacterVoicePlan: Equatable, Sendable {
     /// The request a character's line is voiced with, before any line's
     /// own emotion.
     public static func request(for character: Character, text: String = "", provider: AIProvider = .onDevice) -> SpeechGenerationRequest {
-        SpeechGenerationRequest(text: text, provider: provider, voiceName: character.voice, characterName: character.name,
-                                voiceTone: character.voiceTone, voicePersonality: character.voicePersonality,
-                                voicePace: character.voicePace, voiceAccent: character.voiceAccent, voiceAge: character.voiceAge)
-            .describing(character, delivery: nil, tags: [])
+        var request = SpeechGenerationRequest.line(text: text, characterName: character.name, character: character, provider: provider)
+        if !VoiceCasting.isCast(character) { request.voiceName = nil }
+        return request
     }
 
     public static func of(_ character: Character, service wireId: String, preferred: LocalVoiceModel,
@@ -70,7 +69,7 @@ public struct CharacterVoicePlan: Equatable, Sendable {
             if qwen { told.append("\(LocalVoiceCatalog.qwen.displayName) is told: \(LocalVoicePrompt.qwenInstruct(for: request))") }
             if svara {
                 let person = LocalVoicePrompt.person(for: request) == "man" ? "man's" : "woman's"
-                told.append("\(LocalVoiceCatalog.svara.displayName) speaks lines in an Indian script in the \(person) voice of the line's language.")
+                told.append("\(LocalVoiceCatalog.svara.displayName) speaks lines in an Indian script in the \(person) voice of the line's language, with the line's emotion as happy, sad, anger or fear. It has one voice of each kind, so age, tone, personality, pace, accent and style cannot reach it.")
             }
             return CharacterVoicePlan(model: first.displayName, detail: "on this Mac · free", told: told.joined(separator: "\n"),
                                       warning: LocalVoicePrompt.speakerWarning(for: request))
@@ -78,11 +77,20 @@ public struct CharacterVoicePlan: Equatable, Sendable {
             return CharacterVoicePlan(model: "ElevenLabs", detail: "online", told: nil, warning: nil)
         default:
             let voice = VoiceCasting.isCast(character) ? VoiceCasting.catalogName(character.voice ?? "") : nil
-            var style = request
-            style.emotion = character.voiceStyle
-            let told = [voice.map { "Voice \($0)" }, style.styleInstruction.map { "told: \($0)" }].compactMap { $0 }.joined(separator: ", ")
+            let told = [voice.map { "Voice \($0)" }, request.styleInstruction.map { "told: \($0)" }].compactMap { $0 }.joined(separator: ", ")
+            var warning: String?
+            if let voice {
+                let stated = character.gender.lowercased()
+                if stated == "male", VoiceCasting.femaleVoices.contains(voice) {
+                    warning = "\(voice) is a woman's voice and \(character.name) is set to Male. An online voice is a fixed person: choose a man's voice, because the description cannot change who is heard."
+                } else if stated == "female", VoiceCasting.maleVoices.contains(voice) {
+                    warning = "\(voice) is a man's voice and \(character.name) is set to Female. An online voice is a fixed person: choose a woman's voice, because the description cannot change who is heard."
+                }
+            } else {
+                warning = "No voice is chosen yet. Choose one below."
+            }
             return CharacterVoicePlan(model: "Gemini 2.5 Flash TTS", detail: "Google, online", told: told.isEmpty ? nil : told,
-                                      warning: voice == nil ? "No voice is chosen yet. Choose one below." : nil)
+                                      warning: warning)
         }
     }
 }

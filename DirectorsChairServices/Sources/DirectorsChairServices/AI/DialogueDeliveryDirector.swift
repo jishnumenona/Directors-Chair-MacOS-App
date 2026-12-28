@@ -236,6 +236,10 @@ public enum DialogueDeliveryDirector {
         let about = plain(character.about)
         if !about.isEmpty { who.append(String(about.prefix(300))) }
         guard !traits.isEmpty || !who.isEmpty else { return nil }
+        if VoiceCasting.isCast(character), let voice = character.voice {
+            let name = VoiceCasting.catalogName(voice)
+            traits.append("voice \(name)" + (VoiceCasting.character[name].map { " (\($0.lowercased()))" } ?? ""))
+        }
         var line = "- \(character.name): \(traits.joined(separator: ", "))"
         if !who.isEmpty { line += (traits.isEmpty ? "" : ". ") + who.joined(separator: ". ") }
         return line

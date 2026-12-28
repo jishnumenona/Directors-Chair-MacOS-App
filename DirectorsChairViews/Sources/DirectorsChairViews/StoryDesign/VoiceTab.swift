@@ -646,18 +646,9 @@ public struct VoiceTab: View {
         previewError = nil
 
         do {
-            let request = SpeechGenerationRequest(
-                text: previewText,
-                provider: AIProviderSelection.shared.provider(for: .speech),
-                voiceName: character.voice,
-                emotion: character.voiceStyle,
-                characterName: character.name,
-                voiceTone: character.voiceTone,
-                voicePersonality: character.voicePersonality,
-                voicePace: character.voicePace,
-                voiceAccent: character.voiceAccent,
-                voiceAge: character.voiceAge
-            ).describing(character, delivery: nil, tags: [])
+            let request = SpeechGenerationRequest.line(
+                text: previewText, characterName: character.name, character: character,
+                provider: AIProviderSelection.shared.provider(for: .speech))
 
             let response = try await AIServiceClient.shared.generateSpeech(request)
 
