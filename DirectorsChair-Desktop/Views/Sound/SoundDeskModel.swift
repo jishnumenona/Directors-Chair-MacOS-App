@@ -25,6 +25,14 @@ enum SoundMode: String, CaseIterable, Identifiable {
         case .read: return "Table Read"
         }
     }
+
+    var icon: String {
+        switch self {
+        case .score: return "waveform"
+        case .cast: return "person.2.fill"
+        case .read: return "text.bubble.fill"
+        }
+    }
 }
 
 enum SoundSelection: Equatable {

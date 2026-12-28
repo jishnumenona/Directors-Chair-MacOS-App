@@ -146,33 +146,34 @@ struct SoundView: View {
 
     private func toolbar(_ score: SoundScore) -> some View {
         let voiced = score.clips.filter { $0.line.hasTake }.count
-        return ZStack {
-            HStack(spacing: 2) {
-                ForEach(SoundMode.allCases) { mode in
-                    Button {
-                        desk.mode = mode
-                    } label: {
-                        Text(mode.title)
-                            .font(.system(size: 12, weight: desk.mode == mode ? .semibold : .medium))
-                            .foregroundColor(desk.mode == mode ? SoundLook.text : SoundLook.soft)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(desk.mode == mode ? Color(white: 0.185) : Color.clear))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
+        return HStack(spacing: 14) {
+                // The same tabs as every other section: icon and name, the chosen one underlined.
+                HStack(spacing: 0) {
+                    ForEach(SoundMode.allCases) { mode in
+                        Button {
+                            desk.mode = mode
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: mode.icon)
+                                Text(mode.title)
+                            }
+                            .font(.subheadline)
+                            .fontWeight(desk.mode == mode ? .semibold : .regular)
+                            .padding(.horizontal, 20)
+                            .frame(maxHeight: .infinity)
+                            .background(desk.mode == mode ? Color.accentColor.opacity(0.1) : Color.clear)
+                            .foregroundColor(desk.mode == mode ? .accentColor : .primary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .bottom) {
+                            if desk.mode == mode {
+                                Rectangle().fill(Color.accentColor).frame(height: 2)
+                            }
+                        }
+                        .accessibilityIdentifier("sound-mode-\(mode.rawValue)")
+                        .accessibilityAddTraits(desk.mode == mode ? [.isSelected] : [])
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("sound-mode-\(mode.rawValue)")
-                    .accessibilityAddTraits(desk.mode == mode ? [.isSelected] : [])
-                }
-            }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(white: 0.055)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(SoundLook.hairline, lineWidth: 1))
-
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Sound").font(.system(size: 15, weight: .bold))
-                    Text(project.name).font(.system(size: 11)).foregroundColor(SoundLook.dim).lineLimit(1)
                 }
                 Spacer()
                 HStack(spacing: 8) {
@@ -220,11 +221,10 @@ struct SoundView: View {
                     .soundTip(desk.showInspector ? "Hide the inspector" : "Show the inspector")
                     .accessibilityLabel("Inspector")
                 }
-            }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 54)
-        .background(SoundLook.panel)
+        .padding(.trailing, 20)
+        .frame(height: 38)
+        .background(Color(NSColor.controlBackgroundColor))
     }
 
     // MARK: - Content

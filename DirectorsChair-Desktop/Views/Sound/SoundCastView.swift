@@ -163,6 +163,16 @@ struct SoundCastView: View {
                     Text(person.name).font(.system(size: 18, weight: .bold))
                     Text(person.soundCaption(lines: lines)).font(.system(size: 11)).foregroundColor(SoundLook.soft)
                 }
+                Spacer(minLength: 8)
+                Button {
+                    coordinator.surfaceMemory.designTab = "voice"
+                    coordinator.selectCharacter(person)
+                } label: {
+                    Label("Character design", systemImage: "arrow.up.forward.square").lineLimit(1).fixedSize()
+                }
+                .buttonStyle(SoundButtonStyle())
+                .help("Open \(person.name) in Story Design, on the Voice page, where the voice is defined")
+                .accessibilityIdentifier("sound-cast-open-character")
             }
 
             SoundLook.label("Speaker")
@@ -277,7 +287,7 @@ struct SoundCastView: View {
                     }
                 }
                 .disabled(lines == 0)
-                Button("Character page") {
+                Button("Character design") {
                     coordinator.surfaceMemory.designTab = "voice"
                     coordinator.selectCharacter(person)
                 }
