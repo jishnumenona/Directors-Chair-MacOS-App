@@ -348,10 +348,28 @@ final class LocalVoiceTests: XCTestCase {
     func testAnUnstatedSpeakerIsWarnedAbout() {
         var request = SpeechGenerationRequest(text: "Hello.", provider: .onDevice, characterName: "Sam")
         XCTAssertEqual(LocalVoicePrompt.speakerWarning(for: request)?.hasPrefix("Sam's gender is not set"), true)
-        request.voiceName = "Kore"      // a cast voice still tells man from woman
-        XCTAssertNil(LocalVoicePrompt.speakerWarning(for: request))
-        request.voiceName = nil
+        request.voiceName = "Kore"      // a cast voice gives a guess, which is said
+        XCTAssertEqual(LocalVoicePrompt.speakerWarning(for: request)?.contains("a woman's voice is used, guessed from the online voice Kore"), true)
         request.voiceGender = "male"
         XCTAssertNil(LocalVoicePrompt.speakerWarning(for: request))
+    }
+
+    // DC-0162
+    func testACharactersVoicePlanSaysWhatEachServiceIsTold() {
+        var iris = Character(name: "Iris", gender: "female", voice: "Kore", voiceStyle: "calm and low", voiceTone: "Warm, Weary", age: 38)
+        let both: Set<String> = [LocalVoiceCatalog.qwen.id, LocalVoiceCatalog.svara.id]
+        let here = CharacterVoicePlan.of(iris, service: "device", preferred: LocalVoiceCatalog.qwen, downloaded: both)
+        XCTAssertEqual(here.model, LocalVoiceCatalog.qwen.displayName)
+        XCTAssertEqual(here.told?.contains("A 38-year-old woman, firm voice, warm, weary tone, calm and low."), true, here.told ?? "")
+        XCTAssertEqual(here.told?.contains("woman's voice of the line's language"), true)
+        XCTAssertNil(here.warning)
+        XCTAssertNotNil(CharacterVoicePlan.of(iris, service: "device", preferred: LocalVoiceCatalog.qwen, downloaded: []).warning)
+        let online = CharacterVoicePlan.of(iris, service: "google", preferred: LocalVoiceCatalog.qwen, downloaded: both)
+        XCTAssertEqual(online.told, "Voice Kore, told: warm, weary tone, calm and low")
+        iris.gender = "neutral"
+        XCTAssertNotNil(CharacterVoicePlan.of(iris, service: "device", preferred: LocalVoiceCatalog.qwen, downloaded: both).warning)
+        XCTAssertEqual(VoiceAttributes.toggled("Weary", in: "Warm, Weary"), "Warm")
+        XCTAssertEqual(VoiceAttributes.toggled("Cold", in: nil), "Cold")
+        XCTAssertTrue(VoiceAttributes.has("warm", in: "Warm, Weary"))
     }
 }

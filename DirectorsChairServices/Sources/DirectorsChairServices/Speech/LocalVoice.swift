@@ -227,12 +227,16 @@ public enum LocalVoicePrompt {
         }
     }
 
-    /// What to say when nothing states whether a man or a woman speaks: a
-    /// model on this Mac then chooses for itself. nil when it is stated.
+    /// What to say when the character does not state whether a man or a
+    /// woman speaks: it is then guessed from the online voice's name, or
+    /// left to the model. nil when it is stated.
     public static func speakerWarning(for request: SpeechGenerationRequest) -> String? {
-        guard person(for: request) == nil else { return nil }
+        if let stated = clean(request.voiceGender)?.lowercased(), ["male", "female"].contains(stated) { return nil }
         let who = clean(request.characterName) ?? "This character"
-        return "\(who)'s gender is not set to male or female, so the model chooses the voice itself (svara-TTS uses the woman's). Set it in Cast."
+        if let guessed = gender(ofVoice: request.voiceName), let voice = clean(request.voiceName) {
+            return "\(who)'s gender is not set to male or female, so a \(guessed)'s voice is used, guessed from the online voice \(VoiceCasting.catalogName(voice)). Set it on the character's Voice page."
+        }
+        return "\(who)'s gender is not set to male or female, so the model chooses the voice itself (svara-TTS uses the woman's). Set it on the character's Voice page."
     }
 
     /// How this line is spoken, for a model on this Mac: the line's own

@@ -17,9 +17,11 @@ struct SoundCastView: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @State private var showAllVoices = false
 
-    static let tones = ["Warm", "Cold", "Gentle", "Defiant", "Weary", "Playful", "Authoritative", "Bright"]
-    static let paces = ["Slow", "Normal", "Fast"]
-    static let ages = ["Young", "Middle-aged", "Elderly"]
+    // The same lists as the character's Voice page, where a voice is defined.
+    static let tones = VoiceAttributes.tones
+    static let personalities = VoiceAttributes.personalities
+    static let paces = VoiceAttributes.paces
+    static let ages = VoiceAttributes.ages
 
     private var folder: URL? { desk.bridge.projectFolder }
     private var selected: Character? {
@@ -184,7 +186,7 @@ struct SoundCastView: View {
                 Text("years").font(.system(size: 11)).foregroundColor(SoundLook.soft)
             }
             if SoundDesk.voicedOnThisMac, !["male", "female"].contains(person.gender.lowercased()) {
-                Label("Choose Man or Woman: the voice model on this Mac otherwise picks the voice itself.", systemImage: "exclamationmark.triangle.fill")
+                Label("Choose Man or Woman: the voice on this Mac is otherwise guessed from the online voice below.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11)).foregroundColor(SoundLook.amber)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -233,15 +235,18 @@ struct SoundCastView: View {
                     set(person, .init(tone: toggled(tone, in: person.voiceTone)))
                 }
             }
-            HStack(spacing: 6) {
-                Text("Pace").font(.system(size: 11)).foregroundColor(SoundLook.soft).frame(width: 44, alignment: .leading)
-                ForEach(Self.paces, id: \.self) { pace in
-                    let isOn = (person.voicePace ?? "Normal").caseInsensitiveCompare(pace) == .orderedSame
-                    SoundChip(title: pace, isOn: isOn) { set(person, .init(pace: pace == "Normal" ? "" : pace)) }
-                }
+            SoundLook.label("Personality")
+            flow(Self.personalities) { personality in
+                let isOn = (person.voicePersonality ?? "").caseInsensitiveCompare(personality) == .orderedSame
+                SoundChip(title: personality, isOn: isOn) { set(person, .init(personality: isOn ? "" : personality)) }
+            }
+            SoundLook.label("Pace")
+            flow(Self.paces) { pace in
+                let isOn = (person.voicePace ?? "Normal").caseInsensitiveCompare(pace) == .orderedSame
+                SoundChip(title: pace, isOn: isOn) { set(person, .init(pace: pace == "Normal" ? "" : pace)) }
             }
             HStack(spacing: 6) {
-                Text("Age").font(.system(size: 11)).foregroundColor(SoundLook.soft).frame(width: 44, alignment: .leading)
+                Text("Voice age").font(.system(size: 11)).foregroundColor(SoundLook.soft).frame(width: 60, alignment: .leading)
                 ForEach(Self.ages, id: \.self) { age in
                     let isOn = (person.voiceAge ?? "").caseInsensitiveCompare(age) == .orderedSame
                     SoundChip(title: age, isOn: isOn) { set(person, .init(age: isOn ? "" : age)) }
@@ -278,7 +283,7 @@ struct SoundCastView: View {
                 }
             }
             .buttonStyle(SoundButtonStyle())
-            Text("A change here is heard the next time one of \(person.name)'s lines is voiced.")
+            Text("These are \(person.name)'s settings from the character's Voice page; a change in either place is the same change. It is heard the next time one of \(person.name)'s lines is voiced.")
                 .font(.system(size: 11)).foregroundColor(SoundLook.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
