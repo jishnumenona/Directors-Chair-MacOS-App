@@ -67,6 +67,19 @@ struct SoundScore: Equatable {
     /// How far the Score runs: the film, or a music track that outlasts it.
     var span: Double = 0
 
+    /// The line being spoken at a moment of the film, or nil between lines.
+    /// Clips are in time order.
+    func clip(at time: Double) -> Clip? {
+        var low = 0, high = clips.count - 1
+        while low <= high {
+            let middle = (low + high) / 2, clip = clips[middle]
+            if time < clip.start { high = middle - 1 }
+            else if time >= clip.start + clip.duration { low = middle + 1 }
+            else { return clip }
+        }
+        return nil
+    }
+
     init(project: Project) {
         let wpm = TimelineWPMConstants.defaultWPM
         // One pass over the project: a film of hundreds of scenes must open at once.

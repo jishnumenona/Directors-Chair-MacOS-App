@@ -230,6 +230,19 @@ final class SoundSectionTests: XCTestCase {
         XCTAssertEqual(score.scenes.last?.duration ?? 0, 5, accuracy: 0.001, "an empty scene still takes its moment")
     }
 
+    // DC-0167: the line being spoken at a moment, for the side panel to follow playback.
+    func testTheScoreKnowsWhichLineIsBeingSpoken() {
+        let score = SoundScore(project: projectVM.project)
+        XCTAssertGreaterThan(score.clips.count, 1)
+        for clip in score.clips {
+            XCTAssertEqual(score.clip(at: clip.start)?.id, clip.id, "at its first moment")
+            XCTAssertEqual(score.clip(at: clip.start + clip.duration * 0.5)?.id, clip.id, "half way through")
+            XCTAssertNotEqual(score.clip(at: clip.start + clip.duration)?.id, clip.id, "once it has ended")
+        }
+        XCTAssertNil(score.clip(at: -1))
+        XCTAssertNil(score.clip(at: score.span + 100))
+    }
+
     func testTheScorePlacesWrittenSounds() {
         let score = SoundScore(project: projectVM.project)
         XCTAssertEqual(score.beds.map(\.note.id), ["n1"])

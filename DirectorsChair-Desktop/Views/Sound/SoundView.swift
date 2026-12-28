@@ -106,6 +106,12 @@ struct SoundView: View {
             // An agent editing a sound file over MCP: draw and play the new one.
             desk.bridge.onSoundChanged = { [weak desk] path in desk?.soundChanged(path) }
         }
+        // DC-0167: while the Score plays, the side panel shows the line being spoken.
+        .onChange(of: playback.currentTime) { _, time in
+            guard playback.isPlaying, desk.mode == .score, desk.editor == nil,
+                  let clip = score.clip(at: Double(time)), desk.selection != .line(clip.line.uuid) else { return }
+            desk.select(line: clip.line)
+        }
         .onChange(of: desk.mode) { _, mode in
             storedMode = mode.rawValue
             playback.pause()
