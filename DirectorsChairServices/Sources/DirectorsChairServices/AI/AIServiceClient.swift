@@ -477,6 +477,10 @@ public struct SpeechGenerationRequest: Sendable {
     public var voiceStyle: String?
     /// How THIS line is spoken, without the character's standing style.
     public var lineEmotion: String?
+    /// DC-0165: the character's chosen voice, copied on this Mac when the
+    /// voice-copying model is downloaded. nil: the voice is made from the
+    /// description.
+    public var voiceReference: LocalVoiceReference?
 
     public init(
         text: String,

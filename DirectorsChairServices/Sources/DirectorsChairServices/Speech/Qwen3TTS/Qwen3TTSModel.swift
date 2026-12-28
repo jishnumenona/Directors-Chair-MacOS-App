@@ -1,4 +1,5 @@
-// Qwen3-TTS VoiceDesign: loading, prompt assembly, sampling and the generation loop.
+// Qwen3-TTS (VoiceDesign and Base): loading, prompt assembly, sampling and the generation loop.
+// The voice-copying prompt of the Base model lives in Qwen3TTSVoiceCopy.swift.
 // Portions adapted from mlx-audio-swift, © 2025 Prince Canuma, MIT License.
 
 #if arch(arm64)
@@ -10,12 +11,19 @@ import Tokenizers
 
 final class Qwen3TTSModel {
     let config: Qwen3TTSModelConfig
+    /// Read from `config.json`: a model either designs voices or copies them.
+    let kind: Qwen3TTSModelKind
     let sampling: Qwen3TTSSamplingConfig
     let talker: Qwen3TTSTalker
     let speechDecoder: Qwen3TTSSpeechDecoder
     let decodeUpsampleRate: Int
     let sampleRate: Int
     let tokenizer: any Tokenizer
+    /// Present on the voice-copying model only.
+    let speakerEncoder: Qwen3TTSSpeakerEncoder?
+    let speechEncoder: Qwen3TTSSpeechEncoder?
+    /// The last reference take that was analysed (takes are reused line after line).
+    var referenceCache: (key: Int, reference: Qwen3TTSReference)?
 
     /// Hard ceiling on generated codec frames (12.5 per second → about 2.7 minutes).
     static let maxFrames = 2048
@@ -33,6 +41,7 @@ final class Qwen3TTSModel {
 
         let config = try JSONDecoder().decode(Qwen3TTSModelConfig.self, from: data("config.json"))
         self.config = config
+        kind = config.kind
         if let samplingData = try? data("generation_config.json"),
            let sampling = try? JSONDecoder().decode(Qwen3TTSSamplingConfig.self, from: samplingData) {
             self.sampling = sampling
@@ -42,14 +51,19 @@ final class Qwen3TTSModel {
 
         tokenizer = try Qwen3TTSTextTokenizer.load(from: directory)
 
-        // Talker weights.
+        // Talker weights (and, on the voice-copying model, the speaker encoder beside them).
         var talkerWeights = [String: MLXArray]()
+        var speakerWeights = [String: MLXArray]()
         let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         let weightFiles = files.filter { $0.pathExtension == "safetensors" }
         guard !weightFiles.isEmpty else { throw Qwen3TTSError.missingFile("model.safetensors") }
         for file in weightFiles {
-            for (key, value) in try MLX.loadArrays(url: file) where key.hasPrefix("talker.") {
-                talkerWeights[String(key.dropFirst("talker.".count))] = value
+            for (key, value) in try MLX.loadArrays(url: file) {
+                if key.hasPrefix("talker.") {
+                    talkerWeights[String(key.dropFirst("talker.".count))] = value
+                } else if key.hasPrefix("speaker_encoder.") {
+                    speakerWeights[key] = value
+                }
             }
         }
         guard !talkerWeights.isEmpty else {
@@ -71,7 +85,25 @@ final class Qwen3TTSModel {
         eval(talker.parameters())
         self.talker = talker
 
-        // Speech tokenizer (decoder only).
+        if kind == .voiceCopy {
+            guard let speakerConfig = config.speakerEncoder, !speakerWeights.isEmpty else {
+                throw Qwen3TTSError.unsupportedModel("the voice-copying model has no speaker encoder")
+            }
+            guard speakerConfig.encDim == config.talker.hiddenSize else {
+                throw Qwen3TTSError.unsupportedModel("speaker encoder size does not match the talker")
+            }
+            let speakerEncoder = Qwen3TTSSpeakerEncoder(config: speakerConfig)
+            try speakerEncoder.update(
+                parameters: ModuleParameters.unflattened(Qwen3TTSSpeakerEncoder.sanitize(weights: speakerWeights)),
+                verify: .all
+            )
+            eval(speakerEncoder.parameters())
+            self.speakerEncoder = speakerEncoder
+        } else {
+            speakerEncoder = nil
+        }
+
+        // Speech tokenizer (the decoder always; the encoder on the voice-copying model).
         let speechDirectory = directory.appendingPathComponent("speech_tokenizer")
         var speechConfig = Qwen3TTSSpeechTokenizerConfig()
         if let speechData = try? data("speech_tokenizer/config.json") {
@@ -93,6 +125,27 @@ final class Qwen3TTSModel {
         self.speechDecoder = speechDecoder
         decodeUpsampleRate = speechConfig.decodeUpsampleRate
         sampleRate = speechConfig.outputSampleRate
+
+        if kind == .voiceCopy {
+            guard let encoderConfig = speechConfig.encoder else {
+                throw Qwen3TTSError.unsupportedModel("the voice-copying model has no speech tokenizer encoder")
+            }
+            let codeGroups = min(speechConfig.encoderValidNumQuantizers, config.talker.numCodeGroups)
+            guard codeGroups == config.talker.numCodeGroups else {
+                throw Qwen3TTSError.unsupportedModel("speech tokenizer encoder has too few codebooks")
+            }
+            let speechEncoder = try Qwen3TTSSpeechEncoder(config: encoderConfig, codeGroups: codeGroups)
+            try speechEncoder.update(
+                parameters: ModuleParameters.unflattened(Qwen3TTSSpeechEncoder.sanitize(
+                    weights: speechWeights, stageCount: encoderConfig.upsamplingRatios.count, codeGroups: codeGroups
+                )),
+                verify: .all
+            )
+            eval(speechEncoder.parameters())
+            self.speechEncoder = speechEncoder
+        } else {
+            speechEncoder = nil
+        }
     }
 
     // MARK: - Prompt
@@ -214,15 +267,34 @@ final class Qwen3TTSModel {
 
     /// Generates codec frames for `text`; returns `[frames][numCodeGroups]` code ids.
     func generateCodes(text: String, language: String, instruct: String, seed: UInt64?) throws -> [[Int32]] {
-        let talkerConfig = config.talker
+        guard kind == .voiceDesign else {
+            throw Qwen3TTSError.wrongModel(
+                "this folder holds the voice-copying model; it needs a reference take, not a voice description."
+            )
+        }
         let prompt = try preparePrompt(text: text, language: language, instruct: instruct)
+        // Runaway guard: speech rarely needs more than ~1 s per text token.
+        return try generateCodes(
+            prompt: prompt, seed: seed,
+            maxFrames: min(Self.maxFrames, max(150, prompt.textTokenCount * 12)),
+            repetitionPenalty: sampling.repetitionPenalty, penaltyWindow: nil
+        )
+    }
+
+    /// The generation loop shared by both models: prefill `prompt`, then one codec frame per step
+    /// until end-of-speech or `maxFrames`.
+    ///
+    /// - Parameter penaltyWindow: how many of the latest frames the repetition penalty looks at
+    ///   (`nil` = all of them).
+    func generateCodes(
+        prompt: Prompt, seed: UInt64?, maxFrames: Int, repetitionPenalty: Float, penaltyWindow: Int?
+    ) throws -> [[Int32]] {
+        let talkerConfig = config.talker
 
         if let seed {
             MLXRandom.seed(seed)
         }
 
-        // Runaway guard: speech rarely needs more than ~1 s per text token.
-        let maxFrames = min(Self.maxFrames, max(150, prompt.textTokenCount * 12))
         let eosTokenId = talkerConfig.codecEosTokenId
         let vocabSize = talkerConfig.vocabSize
 
@@ -249,8 +321,8 @@ final class Qwen3TTSModel {
                 temperature: sampling.temperature,
                 topK: sampling.topK,
                 additiveMask: controlMask,
-                repetitionPenalty: sampling.repetitionPenalty,
-                generatedTokens: firstCodes,
+                repetitionPenalty: repetitionPenalty,
+                generatedTokens: penaltyWindow.map { Array(firstCodes.suffix($0)) } ?? firstCodes,
                 eosTokenId: eosTokenId
             )
 

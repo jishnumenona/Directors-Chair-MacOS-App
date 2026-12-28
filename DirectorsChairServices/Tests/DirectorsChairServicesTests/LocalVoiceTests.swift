@@ -419,4 +419,70 @@ final class LocalVoiceTests: XCTestCase {
             XCTAssertTrue(brief.contains(word), "the emotion-writing prompt lacks “\(word)”: \(brief)")
         }
     }
+
+    // DC-0165: a character with a chosen voice is spoken in it.
+    private actor Copy: QwenVoiceCopying {
+        var asked: [(text: String, referenceText: String, instruct: String?, samples: Int, rate: Int, folder: URL)] = []
+        func speak(text: String, language: String, referenceSamples: [Float], referenceSampleRate: Int, referenceText: String,
+                   instruct: String?, seed: UInt64, weightsDirectory: URL) async throws -> LocalVoiceAudio {
+            asked.append((text, referenceText, instruct, referenceSamples.count, referenceSampleRate, weightsDirectory))
+            return LocalVoiceAudio(samples: [0.3, -0.3, 0.2], sampleRate: 24_000)
+        }
+        func unload() async {}
+    }
+
+    func testALineWithAChosenVoiceIsCopiedWhenTheCopyingModelIsHere() async throws {
+        let qwen = Qwen(), copy = Copy()
+        let savedCopy = LocalVoiceEngine.qwenCopyRunner, savedRead = LocalVoiceEngine.readReference
+        defer { LocalVoiceEngine.qwenCopyRunner = savedCopy; LocalVoiceEngine.readReference = savedRead }
+        LocalVoiceEngine.qwenRunner = qwen
+        LocalVoiceEngine.qwenCopyRunner = copy
+        LocalVoiceEngine.readReference = { _ in LocalVoiceAudio(samples: [Float](repeating: 0.1, count: 48_000), sampleRate: 24_000) }
+        let engine = LocalVoiceEngine(storageRoot: root, defaults: defaults)
+        try markReady(LocalVoiceCatalog.qwen)
+        var request = SpeechGenerationRequest(text: "Get out.", provider: .onDevice, characterName: "Iris")
+        request.lineEmotion = "furious"
+        request.voiceReference = LocalVoiceReference(file: URL(fileURLWithPath: "/tmp/iris.wav"), text: "You sleep here again.")
+
+        // The copying model is not downloaded: the voice is made from the description, as before.
+        _ = try await engine.speak(request)
+        var copied = await copy.asked.count, designed = await qwen.asked.count
+        XCTAssertEqual([copied, designed], [0, 1])
+        XCTAssertFalse(engine.copiesVoices)
+
+        try markReady(LocalVoiceCatalog.qwenCopy)
+        XCTAssertTrue(engine.copiesVoices)
+        XCTAssertEqual(engine.downloadedModels, [LocalVoiceCatalog.qwen.id], "the copying model is not a voice of its own")
+        _ = try await engine.speak(request)
+        copied = await copy.asked.count; designed = await qwen.asked.count
+        XCTAssertEqual([copied, designed], [1, 1])
+        let asked = await copy.asked[0]
+        XCTAssertEqual(asked.text, "Get out.")
+        XCTAssertEqual(asked.referenceText, "You sleep here again.")
+        XCTAssertEqual(asked.instruct, "This line is spoken: furious.")
+        XCTAssertEqual(asked.samples, 48_000)
+        XCTAssertEqual(asked.folder.lastPathComponent, "Qwen3-TTS-12Hz-1.7B-Base-8bit")
+
+        // No chosen voice: described. A take too long to copy: refused, plainly.
+        request.voiceReference = nil
+        _ = try await engine.speak(request)
+        designed = await qwen.asked.count
+        XCTAssertEqual(designed, 2)
+        request.voiceReference = LocalVoiceReference(file: URL(fileURLWithPath: "/tmp/iris.wav"), text: "x")
+        LocalVoiceEngine.readReference = { _ in LocalVoiceAudio(samples: [Float](repeating: 0.1, count: 24_000 * 20), sampleRate: 24_000) }
+        do { _ = try await engine.speak(request); XCTFail("a 20 second take was copied") } catch let error as LocalVoiceError {
+            XCTAssertEqual(error.errorDescription?.contains("20 seconds long"), true)
+        }
+        XCTAssertEqual(LocalVoiceCatalog.downloads.map(\.kind), [.qwenVoiceDesign, .qwenVoiceCopy, .svara])
+    }
+
+    func testASoundFileIsReadAsMonoSamples() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("take.wav")
+        try LocalVoiceSound.wav(samples: (0..<2_400).map { sin(Float($0) * 0.1) * 0.5 }, sampleRate: 24_000).write(to: file)
+        let read = try LocalVoiceSound.read(file)
+        XCTAssertEqual(read.sampleRate, 24_000)
+        XCTAssertEqual(read.samples.count, 2_400)
+        XCTAssertEqual(read.samples[10], sin(1.0) * 0.5, accuracy: 0.001)
+    }
 }

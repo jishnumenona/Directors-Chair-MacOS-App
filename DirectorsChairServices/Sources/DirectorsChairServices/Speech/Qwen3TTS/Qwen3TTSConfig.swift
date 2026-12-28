@@ -1,4 +1,4 @@
-// Qwen3-TTS (VoiceDesign) configuration.
+// Qwen3-TTS (VoiceDesign and Base) configuration.
 // Portions adapted from mlx-audio-swift, © 2025 Prince Canuma, MIT License.
 
 import Foundation
@@ -144,9 +144,51 @@ struct Qwen3TTSQuantizationConfig: Decodable {
     }
 }
 
+/// ECAPA-TDNN speaker encoder (Base model only).
+struct Qwen3TTSSpeakerEncoderConfig: Decodable {
+    var melDim = 128
+    var encDim = 1024
+    var encChannels = [512, 512, 512, 512, 1536]
+    var encKernelSizes = [5, 3, 3, 3, 1]
+    var encDilations = [1, 2, 3, 4, 1]
+    var encAttentionChannels = 128
+    var encRes2netScale = 8
+    var encSeChannels = 128
+    var sampleRate = 24_000
+
+    enum CodingKeys: String, CodingKey {
+        case melDim = "mel_dim", encDim = "enc_dim", encChannels = "enc_channels"
+        case encKernelSizes = "enc_kernel_sizes", encDilations = "enc_dilations"
+        case encAttentionChannels = "enc_attention_channels", encRes2netScale = "enc_res2net_scale"
+        case encSeChannels = "enc_se_channels", sampleRate = "sample_rate"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        melDim = qwen3TTSValue(c, .melDim, melDim)
+        encDim = qwen3TTSValue(c, .encDim, encDim)
+        encChannels = qwen3TTSValue(c, .encChannels, encChannels)
+        encKernelSizes = qwen3TTSValue(c, .encKernelSizes, encKernelSizes)
+        encDilations = qwen3TTSValue(c, .encDilations, encDilations)
+        encAttentionChannels = qwen3TTSValue(c, .encAttentionChannels, encAttentionChannels)
+        encRes2netScale = qwen3TTSValue(c, .encRes2netScale, encRes2netScale)
+        encSeChannels = qwen3TTSValue(c, .encSeChannels, encSeChannels)
+        sampleRate = qwen3TTSValue(c, .sampleRate, sampleRate)
+    }
+}
+
+/// What a model folder can do, read from its `config.json`.
+enum Qwen3TTSModelKind: Equatable {
+    /// Designs a voice from a written description.
+    case voiceDesign
+    /// Copies the voice of a reference take ("Base").
+    case voiceCopy
+}
+
 struct Qwen3TTSModelConfig: Decodable {
     var talker = Qwen3TTSTalkerConfig()
     var quantization: Qwen3TTSQuantizationConfig?
+    var speakerEncoder: Qwen3TTSSpeakerEncoderConfig?
     var ttsModelType = "voice_design"
     var ttsBosTokenId = 151_672
     var ttsEosTokenId = 151_673
@@ -155,6 +197,7 @@ struct Qwen3TTSModelConfig: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case talker = "talker_config", quantization
+        case speakerEncoder = "speaker_encoder_config"
         case ttsModelType = "tts_model_type"
         case ttsBosTokenId = "tts_bos_token_id", ttsEosTokenId = "tts_eos_token_id"
         case ttsPadTokenId = "tts_pad_token_id", sampleRate = "sample_rate"
@@ -164,11 +207,17 @@ struct Qwen3TTSModelConfig: Decodable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         talker = qwen3TTSValue(c, .talker, talker)
         quantization = qwen3TTSValue(c, .quantization, Qwen3TTSQuantizationConfig?.none)
+        speakerEncoder = qwen3TTSValue(c, .speakerEncoder, Qwen3TTSSpeakerEncoderConfig?.none)
         ttsModelType = qwen3TTSValue(c, .ttsModelType, ttsModelType)
         ttsBosTokenId = qwen3TTSValue(c, .ttsBosTokenId, ttsBosTokenId)
         ttsEosTokenId = qwen3TTSValue(c, .ttsEosTokenId, ttsEosTokenId)
         ttsPadTokenId = qwen3TTSValue(c, .ttsPadTokenId, ttsPadTokenId)
         sampleRate = qwen3TTSValue(c, .sampleRate, sampleRate)
+    }
+
+    /// "base" is Qwen's name for the voice-copying model; everything else is driven by a description.
+    var kind: Qwen3TTSModelKind {
+        ttsModelType == "base" ? .voiceCopy : .voiceDesign
     }
 }
 
@@ -232,14 +281,78 @@ struct Qwen3TTSSpeechDecoderConfig: Decodable {
     }
 }
 
+/// Encode side of the speech tokenizer (waveform → codec codes), a Mimi-style encoder.
+struct Qwen3TTSSpeechEncoderConfig: Decodable {
+    var audioChannels = 1
+    var hiddenSize = 512
+    var numFilters = 64
+    var numResidualLayers = 1
+    var upsamplingRatios = [8, 6, 5, 4]
+    var kernelSize = 7
+    var residualKernelSize = 3
+    var lastKernelSize = 3
+    var compress = 2
+    var useConvShortcut = false
+    var numHiddenLayers = 8
+    var numAttentionHeads = 8
+    var intermediateSize = 2048
+    var ropeTheta: Float = 10_000
+    var samplingRate = 24_000
+    var frameRate = 12.5
+    var codebookDim = 256
+    var codebookSize = 2048
+    var numQuantizers = 32
+    var numSemanticQuantizers = 1
+
+    enum CodingKeys: String, CodingKey {
+        case audioChannels = "audio_channels", hiddenSize = "hidden_size", numFilters = "num_filters"
+        case numResidualLayers = "num_residual_layers", upsamplingRatios = "upsampling_ratios"
+        case kernelSize = "kernel_size", residualKernelSize = "residual_kernel_size"
+        case lastKernelSize = "last_kernel_size", compress, useConvShortcut = "use_conv_shortcut"
+        case numHiddenLayers = "num_hidden_layers", numAttentionHeads = "num_attention_heads"
+        case intermediateSize = "intermediate_size", ropeTheta = "rope_theta"
+        case samplingRate = "sampling_rate", frameRate = "_frame_rate"
+        case codebookDim = "codebook_dim", codebookSize = "codebook_size"
+        case numQuantizers = "num_quantizers", numSemanticQuantizers = "num_semantic_quantizers"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        audioChannels = qwen3TTSValue(c, .audioChannels, audioChannels)
+        hiddenSize = qwen3TTSValue(c, .hiddenSize, hiddenSize)
+        numFilters = qwen3TTSValue(c, .numFilters, numFilters)
+        numResidualLayers = qwen3TTSValue(c, .numResidualLayers, numResidualLayers)
+        upsamplingRatios = qwen3TTSValue(c, .upsamplingRatios, upsamplingRatios)
+        kernelSize = qwen3TTSValue(c, .kernelSize, kernelSize)
+        residualKernelSize = qwen3TTSValue(c, .residualKernelSize, residualKernelSize)
+        lastKernelSize = qwen3TTSValue(c, .lastKernelSize, lastKernelSize)
+        compress = qwen3TTSValue(c, .compress, compress)
+        useConvShortcut = qwen3TTSValue(c, .useConvShortcut, useConvShortcut)
+        numHiddenLayers = qwen3TTSValue(c, .numHiddenLayers, numHiddenLayers)
+        numAttentionHeads = qwen3TTSValue(c, .numAttentionHeads, numAttentionHeads)
+        intermediateSize = qwen3TTSValue(c, .intermediateSize, intermediateSize)
+        ropeTheta = qwen3TTSValue(c, .ropeTheta, ropeTheta)
+        samplingRate = qwen3TTSValue(c, .samplingRate, samplingRate)
+        frameRate = qwen3TTSValue(c, .frameRate, frameRate)
+        codebookDim = qwen3TTSValue(c, .codebookDim, codebookDim)
+        codebookSize = qwen3TTSValue(c, .codebookSize, codebookSize)
+        numQuantizers = qwen3TTSValue(c, .numQuantizers, numQuantizers)
+        numSemanticQuantizers = qwen3TTSValue(c, .numSemanticQuantizers, numSemanticQuantizers)
+    }
+}
+
 struct Qwen3TTSSpeechTokenizerConfig: Decodable {
     var decoder = Qwen3TTSSpeechDecoderConfig()
+    var encoder: Qwen3TTSSpeechEncoderConfig?
+    /// How many of the encoder's codebooks the talker understands.
+    var encoderValidNumQuantizers = 16
     var decodeUpsampleRate = 1920
     var outputSampleRate = 24_000
 
     enum CodingKeys: String, CodingKey {
         case decoder = "decoder_config", decodeUpsampleRate = "decode_upsample_rate"
         case outputSampleRate = "output_sample_rate"
+        case encoder = "encoder_config", encoderValidNumQuantizers = "encoder_valid_num_quantizers"
     }
 
     init() {}
@@ -247,6 +360,8 @@ struct Qwen3TTSSpeechTokenizerConfig: Decodable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.decoder = qwen3TTSValue(c, .decoder, self.decoder)
+        encoder = qwen3TTSValue(c, .encoder, Qwen3TTSSpeechEncoderConfig?.none)
+        encoderValidNumQuantizers = qwen3TTSValue(c, .encoderValidNumQuantizers, encoderValidNumQuantizers)
         decodeUpsampleRate = qwen3TTSValue(c, .decodeUpsampleRate, decodeUpsampleRate)
         outputSampleRate = qwen3TTSValue(c, .outputSampleRate, outputSampleRate)
     }
@@ -283,6 +398,8 @@ enum Qwen3TTSError: Error, LocalizedError {
     case tokenizer(String)
     case emptyText
     case noAudio
+    case wrongModel(String)
+    case reference(String)
 
     var errorDescription: String? {
         switch self {
@@ -291,6 +408,8 @@ enum Qwen3TTSError: Error, LocalizedError {
         case .tokenizer(let why): return "Qwen3-TTS: the text tokenizer could not be loaded (\(why))."
         case .emptyText: return "Qwen3-TTS: there is no text to speak."
         case .noAudio: return "Qwen3-TTS: the model produced no audio."
+        case .wrongModel(let why): return "Qwen3-TTS: \(why)"
+        case .reference(let why): return "Qwen3-TTS: the reference take cannot be used (\(why))."
         }
     }
 }

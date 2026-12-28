@@ -232,11 +232,11 @@ public enum SoundTools {
                      ], symbol: "switch.2"),
         EditToolSpec(id: "sound_voice_model_download", category: category, title: "Download a voice model",
                      summary: "Download a voice model to this Mac so dialogue can be voiced without a server: qwen (about 3.1 GB) or svara (about 3.6 GB with its decoder). Returns when the download is finished, which takes minutes; a model already here returns at once. Needs the download's size plus 2 GB free.",
-                     params: [EditParamSpec("model", .choice, "Which model.", required: true, options: ["qwen", "svara"])],
+                     params: [EditParamSpec("model", .choice, "Which model. copy is the voice-copying model that keeps a character's chosen voice the same on every line.", required: true, options: ["qwen", "svara", "copy"])],
                      symbol: "arrow.down.circle"),
         EditToolSpec(id: "sound_voice_model_remove", category: category, title: "Remove a voice model",
                      summary: "Delete a downloaded voice model's files from this Mac. It can be downloaded again. Takes already made with it are kept.",
-                     params: [EditParamSpec("model", .choice, "Which model.", required: true, options: ["qwen", "svara"])],
+                     params: [EditParamSpec("model", .choice, "Which model. copy is the voice-copying model that keeps a character's chosen voice the same on every line.", required: true, options: ["qwen", "svara", "copy"])],
                      symbol: "trash"),
         EditToolSpec(id: "sound_line_voice_plan", category: category, title: "See how a line will be voiced",
                      summary: "For one line, with the settings as they are: the service and model that will speak it, whether that is free, and for a model on this Mac exactly what it will be told: the voice description built from the character (gender, age, cast voice, tone, personality, pace, accent, style) and the line's emotion for Qwen3-TTS, or the language voice and emotion tag for svara-TTS. Says what is missing when the line cannot be voiced. Read this before voicing to check a character will sound right; change the character with sound_voice_set and the emotion with sound_line_direct.",
@@ -269,11 +269,18 @@ public enum SoundTools {
         switch name.lowercased() {
         case "qwen": return LocalVoiceCatalog.qwen
         case "svara": return LocalVoiceCatalog.svara
-        default: throw EditError.invalid("\(tool): model is qwen or svara.")
+        case "copy": return LocalVoiceCatalog.qwenCopy
+        default: throw EditError.invalid("\(tool): model is qwen, svara or copy.")
         }
     }
 
-    static func shortName(_ model: LocalVoiceModel) -> String { model.kind == .svara ? "svara" : "qwen" }
+    static func shortName(_ model: LocalVoiceModel) -> String {
+        switch model.kind {
+        case .qwenVoiceDesign: return "qwen"
+        case .svara: return "svara"
+        case .qwenVoiceCopy: return "copy"
+        }
+    }
 
     static func state(_ availability: InsightAvailability) -> String {
         switch availability {
@@ -288,7 +295,7 @@ public enum SoundTools {
     static func voiceEngineState() -> EditValue {
         let service = voiceService
         let preferred = LocalVoiceCatalog.selected(in: voiceDefaults)
-        let models = LocalVoiceCatalog.options.map { model -> EditValue in
+        let models = LocalVoiceCatalog.downloads.map { model -> EditValue in
             ["model": .string(shortName(model)), "name": .string(model.displayName),
              "state": .string(state(voiceEngine.availability(of: model))),
              "downloaded": .bool(voiceEngine.isDownloaded(model)),
@@ -384,6 +391,9 @@ extension EditorToolHost {
             }
             if let preferred = args.string("preferred") {
                 let model = try SoundTools.voiceModel(named: preferred, tool: name)
+                guard LocalVoiceCatalog.options.contains(model) else {
+                    throw EditError.invalid("\(name): preferred is qwen or svara. The copying model is used by itself for characters with a chosen voice.")
+                }
                 SoundTools.voiceDefaults.set(model.id, forKey: LocalVoiceCatalog.preferenceKey)
             }
             return SoundTools.voiceEngineState()
@@ -446,6 +456,8 @@ extension EditorToolHost {
                     answer["told"] = ["voice": .string(LocalVoicePrompt.svaraVoice(for: request)),
                                       "emotionTag": .string(LocalVoicePrompt.svaraTag(for: LocalVoicePrompt.emotion(for: request)) ?? "none"),
                                       "text": .string(LocalVoicePrompt.svaraText(for: request))]
+                case .qwenVoiceCopy:
+                    break   // never chosen by itself: it stands in for the described voice
                 }
             }
             if let problem = source.problem { answer["problem"] = .string(problem) }

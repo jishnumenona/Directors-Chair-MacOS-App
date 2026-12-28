@@ -208,6 +208,7 @@ extension SoundDesk {
         case .svara:
             let tag = LocalVoicePrompt.svaraTag(for: LocalVoicePrompt.emotion(for: request))
             return LocalVoicePrompt.svaraVoice(for: request) + (tag.map { " · emotion \($0)" } ?? " · no emotion tag")
+        case .qwenVoiceCopy: return nil
         }
     }
 

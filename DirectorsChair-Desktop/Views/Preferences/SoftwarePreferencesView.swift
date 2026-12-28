@@ -1071,7 +1071,7 @@ final class ServiceHealthModel: ObservableObject {
 
     func refreshVoiceModels() {
         selectedVoiceModelId = LocalVoiceCatalog.selected().id
-        for model in LocalVoiceCatalog.options {
+        for model in LocalVoiceCatalog.downloads {
             voiceStates[model.id] = LocalVoiceEngine.shared.availability(of: model)
         }
     }

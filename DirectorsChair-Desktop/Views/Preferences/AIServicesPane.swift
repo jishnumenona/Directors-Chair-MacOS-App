@@ -320,7 +320,7 @@ struct AIServicesPane: View {
                 .font(.system(size: 10))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(LocalVoiceCatalog.options) { model in
+            ForEach(LocalVoiceCatalog.downloads) { model in
                 voiceModelRow(model)
             }
         }
@@ -337,11 +337,13 @@ struct AIServicesPane: View {
                     .font(.system(size: 9)).foregroundColor(.secondary)
                 Spacer()
                 if state == .ready {
-                    Button(preferred ? "Preferred" : "Prefer") { health.chooseVoiceModel(model) }
-                        .controlSize(.small).font(.system(size: 10))
-                        .disabled(preferred)
-                        .help("The preferred model speaks lines that either model could.")
-                        .accessibilityIdentifier("local-voice-prefer-\(model.kind.rawValue)")
+                    if LocalVoiceCatalog.options.contains(model) {
+                        Button(preferred ? "Preferred" : "Prefer") { health.chooseVoiceModel(model) }
+                            .controlSize(.small).font(.system(size: 10))
+                            .disabled(preferred)
+                            .help("The preferred model speaks lines that either model could.")
+                            .accessibilityIdentifier("local-voice-prefer-\(model.kind.rawValue)")
+                    }
                     Button("Remove") { Task { await health.removeVoiceModel(model) } }
                         .controlSize(.small).font(.system(size: 10))
                         .help("Delete this model's files from this Mac. It can be downloaded again.")

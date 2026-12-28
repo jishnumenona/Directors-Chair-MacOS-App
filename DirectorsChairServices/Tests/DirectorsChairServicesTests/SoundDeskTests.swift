@@ -328,14 +328,14 @@ final class SoundDeskTests: XCTestCase {
             XCTAssertEqual(state["service"]?.stringValue, "google", "the shipped default")
             XCTAssertEqual(state["onThisMac"]?.boolValue, false)
             let models = try XCTUnwrap(state["models"]?.arrayValue)
-            XCTAssertEqual(models.map { $0["model"]?.stringValue }, ["qwen", "svara"])
-            XCTAssertEqual(models.map { $0["state"]?.stringValue }, ["downloaded", "not downloaded"])
-            XCTAssertEqual(models.map { $0["preferred"]?.boolValue }, [true, false])
+            XCTAssertEqual(models.map { $0["model"]?.stringValue }, ["qwen", "copy", "svara"])
+            XCTAssertEqual(models.map { $0["state"]?.stringValue }, ["downloaded", "not downloaded", "not downloaded"])
+            XCTAssertEqual(models.map { $0["preferred"]?.boolValue }, [true, false, false])
 
             let set = try await call(host, "sound_voice_engine_set", ["service": "device", "preferred": "svara"])
             XCTAssertEqual(set["service"]?.stringValue, "device")
             XCTAssertEqual(set["onThisMac"]?.boolValue, true)
-            XCTAssertEqual(set["models"]?.arrayValue?.map { $0["preferred"]?.boolValue }, [false, true])
+            XCTAssertEqual(set["models"]?.arrayValue?.map { $0["preferred"]?.boolValue }, [false, false, true])
             XCTAssertEqual(SoundTools.voiceDefaults.string(forKey: "pref.ai.speechProvider"), "device",
                            "the same setting the app's settings write")
 

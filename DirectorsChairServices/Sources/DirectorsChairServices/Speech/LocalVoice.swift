@@ -12,10 +12,11 @@
 //     each, emotion as one of a few tags.
 
 import Foundation
+import AVFoundation
 
 /// A voice model that can be downloaded and run on this Mac.
 public struct LocalVoiceModel: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case qwenVoiceDesign, svara }
+    public enum Kind: String, Sendable { case qwenVoiceDesign, svara, qwenVoiceCopy }
 
     /// The model's repository on Hugging Face.
     public let id: String
@@ -57,7 +58,24 @@ public enum LocalVoiceCatalog {
     /// The sound decoder svara-TTS writes its audio through.
     public static let svaraCodec = "mlx-community/snac_24khz"
 
+    /// DC-0165: keeps a character's chosen voice the same on every line by
+    /// copying a reference take. It is not a voice of its own: it speaks
+    /// only lines whose character has a chosen voice.
+    public static let qwenCopy = LocalVoiceModel(
+        id: "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+        kind: .qwenVoiceCopy,
+        displayName: "Qwen3-TTS Voice Copy",
+        detail: "Keeps each character's chosen voice the same on every line, by copying a take you have approved.",
+        languages: "English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian",
+        repositories: [.init(id: "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit", approxBytes: 3_104_000_000)])
+
+    /// The models that speak a line by themselves.
     public static let options: [LocalVoiceModel] = [qwen, svara]
+
+    /// Everything that can be downloaded, in the order the settings list it.
+    public static let downloads: [LocalVoiceModel] = [qwen, qwenCopy, svara]
+
+    public static func download(id: String) -> LocalVoiceModel? { downloads.first { $0.id == id } }
 
     /// The model used for lines either model could speak.
     public static let preferenceKey = "pref.ai.localVoiceModel"
@@ -81,6 +99,21 @@ public enum LocalVoiceCatalog {
         if let other = options.first(where: { downloaded.contains($0.id) }) { return .success(other) }
         return .failure(.noModel)
     }
+}
+
+/// A take whose voice is copied: the character's chosen voice.
+public struct LocalVoiceReference: Equatable, Sendable {
+    /// The take, a sound file on this Mac, at most `longestSeconds` long.
+    public var file: URL
+    /// The words spoken in it.
+    public var text: String
+    public init(file: URL, text: String) {
+        self.file = file
+        self.text = text
+    }
+    /// The copying model reads only this much of a take, and its words
+    /// must be the words inside that much.
+    public static let longestSeconds: Double = 15
 }
 
 /// What will speak a line, for showing beside the button that voices it.
@@ -349,6 +382,24 @@ public enum LocalVoiceSound {
         guard level > 0.0005, level < wanted, peak > 0 else { return samples }
         let gain = min(wanted / level, 0.95 / peak)
         return gain > 1 ? samples.map { $0 * gain } : samples
+    }
+
+    /// A sound file as mono samples between -1 and 1, at its own rate.
+    public static func read(_ url: URL) throws -> LocalVoiceAudio {
+        let file = try AVAudioFile(forReading: url)
+        let format = file.processingFormat
+        guard file.length > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)) else {
+            throw LocalVoiceError.empty
+        }
+        try file.read(into: buffer)
+        guard let channels = buffer.floatChannelData else { throw LocalVoiceError.empty }
+        let frames = Int(buffer.frameLength), count = Int(format.channelCount)
+        var samples = [Float](repeating: 0, count: frames)
+        for channel in 0..<count {
+            let data = channels[channel]
+            for frame in 0..<frames { samples[frame] += data[frame] / Float(count) }
+        }
+        return LocalVoiceAudio(samples: samples, sampleRate: Int(format.sampleRate.rounded()))
     }
 
     /// Samples between -1 and 1 as a 16-bit mono WAV file.

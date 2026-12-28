@@ -33,6 +33,15 @@ public protocol QwenVoiceRunning: Sendable {
     func unload() async
 }
 
+/// Runs Qwen3-TTS voice copying from a folder of weights: the line in the
+/// voice of a reference take.
+public protocol QwenVoiceCopying: Sendable {
+    func speak(text: String, language: String, referenceSamples: [Float], referenceSampleRate: Int,
+               referenceText: String, instruct: String?, seed: UInt64,
+               weightsDirectory: URL) async throws -> LocalVoiceAudio
+    func unload() async
+}
+
 /// Runs svara-TTS from a folder of weights and its sound decoder's folder.
 public protocol SvaraVoiceRunning: Sendable {
     func speak(text: String, voice: String, seed: UInt64?,
@@ -48,6 +57,14 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
     /// the settings say so instead of offering a broken choice.
     nonisolated(unsafe) public static var qwenRunner: (any QwenVoiceRunning)? = LocalVoiceRunners.qwen
     nonisolated(unsafe) public static var svaraRunner: (any SvaraVoiceRunning)? = LocalVoiceRunners.svara
+    nonisolated(unsafe) public static var qwenCopyRunner: (any QwenVoiceCopying)? = LocalVoiceRunners.qwenCopy
+
+    /// Whether a copied voice is also told the line's emotion. The model
+    /// was not trained to take one this way; measured, it keeps the voice.
+    nonisolated(unsafe) public static var copiedVoiceIsToldTheEmotion = true
+
+    /// Reads a reference take: mono samples between -1 and 1, and their rate.
+    nonisolated(unsafe) public static var readReference: @Sendable (URL) throws -> LocalVoiceAudio = LocalVoiceSound.read
 
     /// Free space kept beyond the download itself.
     public static let downloadHeadroomBytes: Int64 = 2_000_000_000
@@ -113,8 +130,13 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
         switch model.kind {
         case .qwenVoiceDesign: return qwenRunner != nil
         case .svara: return svaraRunner != nil
+        case .qwenVoiceCopy: return qwenCopyRunner != nil
         }
     }
+
+    /// Whether a line with a chosen voice would be spoken in it: the
+    /// copying model is here and can run.
+    public var copiesVoices: Bool { Self.canRun(LocalVoiceCatalog.qwenCopy) && isDownloaded(LocalVoiceCatalog.qwenCopy) }
 
     public func availability(of model: LocalVoiceModel) -> InsightAvailability {
         #if arch(arm64)
@@ -220,7 +242,13 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
                                        downloaded: downloadedModels.filter { id in
                                            LocalVoiceCatalog.option(id: id).map(Self.canRun) ?? false
                                        }) {
-        case .success(let chosen): model = chosen
+        case .success(let chosen):
+            // DC-0165: a character with a chosen voice is spoken in it.
+            if chosen.kind == .qwenVoiceDesign, request.voiceReference != nil, copiesVoices {
+                model = LocalVoiceCatalog.qwenCopy
+            } else {
+                model = chosen
+            }
         case .failure(let refusal): throw refusal
         }
         // One line at a time: two models in memory at once, or two jobs on
@@ -240,6 +268,27 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
                             text: request.text.trimmingCharacters(in: .whitespacesAndNewlines),
                             language: LocalVoiceScript.qwenLanguage(of: request.text),
                             instruct: LocalVoicePrompt.qwenInstruct(for: request),
+                            seed: LocalVoicePrompt.seed(for: request),
+                            weightsDirectory: directory(of: model.id))
+                    case .qwenVoiceCopy:
+                        guard let runner = Self.qwenCopyRunner, let reference = request.voiceReference else {
+                            throw LocalVoiceError.notOnThisMac
+                        }
+                        let take: LocalVoiceAudio
+                        do { take = try Self.readReference(reference.file) } catch {
+                            throw LocalVoiceError.failed("the character's chosen voice could not be read (\(reference.file.lastPathComponent))")
+                        }
+                        let seconds = Double(take.samples.count) / Double(max(1, take.sampleRate))
+                        guard seconds <= LocalVoiceReference.longestSeconds + 0.05 else {
+                            throw LocalVoiceError.failed("the character's chosen voice is \(Int(seconds)) seconds long; the most that can be copied is \(Int(LocalVoiceReference.longestSeconds))")
+                        }
+                        let emotion = Self.copiedVoiceIsToldTheEmotion ? LocalVoicePrompt.emotion(for: request) : nil
+                        return try await runner.speak(
+                            text: request.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                            language: LocalVoiceScript.qwenLanguage(of: request.text),
+                            referenceSamples: take.samples, referenceSampleRate: take.sampleRate,
+                            referenceText: reference.text,
+                            instruct: emotion.map { "This line is spoken: \($0)." },
                             seed: LocalVoicePrompt.seed(for: request),
                             weightsDirectory: directory(of: model.id))
                     case .svara:
@@ -283,6 +332,7 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
         switch kind {
         case .qwenVoiceDesign: await Self.qwenRunner?.unload()
         case .svara: await Self.svaraRunner?.unload()
+        case .qwenVoiceCopy: await Self.qwenCopyRunner?.unload()
         }
         withLock { if resident == kind { resident = nil } }
     }
@@ -298,6 +348,13 @@ enum LocalVoiceRunners {
     static var qwen: (any QwenVoiceRunning)? {
         #if arch(arm64)
         return QwenVoiceRunner()
+        #else
+        return nil
+        #endif
+    }
+    static var qwenCopy: (any QwenVoiceCopying)? {
+        #if arch(arm64)
+        return QwenVoiceCopyRunner()
         #else
         return nil
         #endif
@@ -324,6 +381,25 @@ struct QwenVoiceRunner: QwenVoiceRunning {
                                           seed: seed, weightsDirectory: weightsDirectory)
         MLXMemoryPolicy.releaseCache()
         return LocalVoiceAudio(samples: spoken.samples, sampleRate: spoken.sampleRate)
+    }
+
+    func unload() async { await core.unload() }
+}
+
+/// Qwen3-TTS voice copying on MLX, with its own model in memory. Making
+/// one touches no MLX state.
+struct QwenVoiceCopyRunner: QwenVoiceCopying {
+    private let core = QwenVoiceCore()
+
+    func speak(text: String, language: String, referenceSamples: [Float], referenceSampleRate: Int,
+               referenceText: String, instruct: String?, seed: UInt64,
+               weightsDirectory: URL) async throws -> LocalVoiceAudio {
+        MLXMemoryPolicy.apply()
+        let samples = try await core.speak(text: text, language: language, referenceSamples: referenceSamples,
+                                           referenceSampleRate: referenceSampleRate, referenceText: referenceText,
+                                           instruct: instruct, seed: seed, modelDirectory: weightsDirectory)
+        MLXMemoryPolicy.releaseCache()
+        return LocalVoiceAudio(samples: samples, sampleRate: 24_000)
     }
 
     func unload() async { await core.unload() }
