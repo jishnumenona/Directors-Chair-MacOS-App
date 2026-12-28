@@ -83,4 +83,60 @@ final class LocalVoiceLiveCheck: XCTestCase {
         }
         XCTAssertGreaterThan(spoke, 0)
     }
+
+    /// DC-0160: the takes as the app now builds them, with the character's
+    /// gender, age in years and standing style, and the line's own emotion.
+    /// Needs both models already downloaded in the app's own folder.
+    func testTheWholeCharacterReachesTheModels() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let outPath = environment["DC_VOICE_CHARACTER"] else {
+            throw XCTSkip("Set TEST_RUNNER_DC_VOICE_CHARACTER to run the live check.")
+        }
+        let out = URL(fileURLWithPath: outPath)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let engine = LocalVoiceEngine.shared
+        let saved = AIServiceClient.onDeviceSpeechEngine
+        AIServiceClient.onDeviceSpeechEngine = engine
+        defer { AIServiceClient.onDeviceSpeechEngine = saved }
+        let client = AIServiceClient(baseURL: "https://invalid.invalid")
+
+        func line(_ text: String, voice: String, who: String, gender: String, years: Int, style: String?,
+                  emotion: String?, tone: String? = nil, accent: String? = nil) -> SpeechGenerationRequest {
+            var request = SpeechGenerationRequest(text: text, provider: .onDevice, voiceName: voice, emotion: emotion,
+                                                  characterName: who, voiceTone: tone, voiceAccent: accent)
+            request.voiceGender = gender
+            request.characterAge = years
+            request.voiceStyle = style
+            request.lineEmotion = emotion
+            return request
+        }
+        let malayalam = "നീ ഇവിടെ വീണ്ടും ഉറങ്ങിയാൽ, യൂണിയൻ എനിക്ക് ഹോട്ടൽ ബിൽ അയക്കും."
+        // Kav is a man cast on a woman's online voice: the character's gender must win.
+        let takes: [(name: String, request: SpeechGenerationRequest)] = [
+            ("iris-line-1-plain", line("You sleep here again, the union bills me for a hotel.", voice: "Kore", who: "Iris",
+                                       gender: "Female", years: 38, style: "calm and low, never raises it", emotion: nil, tone: "Warm")),
+            ("iris-line-2-furious", line("Get out. I mean it. Take the reels and get out of my booth.", voice: "Kore", who: "Iris",
+                                         gender: "Female", years: 38, style: "calm and low, never raises it",
+                                         emotion: "furious, spitting the words", tone: "Warm")),
+            ("iris-line-3-whisper", line("He is still in the lobby. Do not turn the lamp on.", voice: "Kore", who: "Iris",
+                                         gender: "Female", years: 38, style: "calm and low, never raises it",
+                                         emotion: "urgent whisper, clipped", tone: "Warm")),
+            ("kav-man-on-a-womans-voice", line("I told you this would happen. Nobody listened to me, and now look at us.", voice: "Kore",
+                                               who: "Kav", gender: "Male", years: 67, style: "gravelly, slow", emotion: "exhausted, close to tears")),
+            ("meera-malayalam-sad-calm-style", line(malayalam, voice: "Kore", who: "Meera", gender: "Female", years: 30,
+                                                    style: "sharp and cold", emotion: "quiet, close to tears")),
+            ("kav-malayalam-man-angry", line(malayalam, voice: "Kore", who: "Kav", gender: "Male", years: 67, style: nil,
+                                             emotion: "furious, spitting the words")),
+        ]
+        for take in takes {
+            print("VOICE-LIVE \(take.name) told: \(LocalVoicePrompt.qwenInstruct(for: take.request)) | svara: \(LocalVoicePrompt.svaraVoice(for: take.request)) \(LocalVoicePrompt.svaraTag(for: LocalVoicePrompt.emotion(for: take.request)) ?? "plain")")
+            let started = Date()
+            let response = try await client.generateSpeech(take.request)
+            let length = Double(response.audioData.count - 44) / 2 / 24_000
+            XCTAssertGreaterThan(length, 1, "\(take.name) is too short to be the line")
+            XCTAssertLessThan(length, 25, "\(take.name) ran on")
+            try response.audioData.write(to: out.appendingPathComponent(take.name + ".wav"))
+            print("VOICE-LIVE \(take.name): \(String(format: "%.2f", length)) s of sound in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+        }
+    }
 }
