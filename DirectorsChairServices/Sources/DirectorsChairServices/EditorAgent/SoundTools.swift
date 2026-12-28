@@ -84,7 +84,9 @@ public enum SoundTools {
                         EditParamSpec("personality", .string, "For example Confident, Nervous, Sarcastic."),
                         EditParamSpec("pace", .string, "Slow, Normal, Fast or Varied."),
                         EditParamSpec("accent", .string, "For example British, Kerala Malayalam, New York."),
-                        EditParamSpec("age", .string, "Young, Middle-aged or Elderly."),
+                        EditParamSpec("age", .string, "How old the voice sounds: Young, Middle-aged or Elderly."),
+                        EditParamSpec("gender", .string, "male, female, neutral or other. A voice model on this Mac needs male or female to know whose voice to make."),
+                        EditParamSpec("years", .number, "The character's age in years. A voice model on this Mac builds the voice from it."),
                         EditParamSpec("style", .string, "Free notes on the voice, such as \"calm and low, never raises it\".")
                      ], symbol: "person.crop.circle.badge.checkmark"),
         EditToolSpec(id: "sound_voices_cast", category: category, title: "Cast everyone without a voice",
@@ -450,6 +452,7 @@ extension EditorToolHost {
                 }
             }
             if let problem = source.problem { answer["problem"] = .string(problem) }
+            if service == "device", let warning = LocalVoicePrompt.speakerWarning(for: request) { answer["warning"] = .string(warning) }
             return .object(answer)
 
 
@@ -503,9 +506,10 @@ extension EditorToolHost {
                                                tone: args.values["tone"]?.stringValue,
                                                personality: args.values["personality"]?.stringValue,
                                                pace: args.values["pace"]?.stringValue, accent: args.values["accent"]?.stringValue,
-                                               age: args.values["age"]?.stringValue)
+                                               age: args.values["age"]?.stringValue, gender: args.values["gender"]?.stringValue,
+                                               years: args.int("years"))
             guard wanted != SoundDesk.VoiceChange() else {
-                throw EditError.invalid("sound_voice_set: give at least one of voice, tone, personality, pace, accent, age, style.")
+                throw EditError.invalid("sound_voice_set: give at least one of voice, tone, personality, pace, accent, age, style, gender, years.")
             }
             try change(bridge) { try SoundDesk.setVoice(wanted, of: character, in: &$0) }
             let now = bridge.project.flatMap { project in SoundDesk.characterIndex(character, in: project).map { project.characters[$0] } }

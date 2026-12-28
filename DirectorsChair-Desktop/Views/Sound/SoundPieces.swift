@@ -495,6 +495,13 @@ struct SoundVoiceSource: View {
                     .font(.system(size: 11)).foregroundColor(SoundLook.amber)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if SoundDesk.voicedOnThisMac,
+               let warning = LocalVoicePrompt.speakerWarning(for: SoundTools.localRequest(for: line, in: project)) {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundColor(SoundLook.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("sound-voice-speaker-warning")
+            }
         }
     }
 }

@@ -163,6 +163,32 @@ struct SoundCastView: View {
                 }
             }
 
+            SoundLook.label("Speaker")
+            HStack(spacing: 6) {
+                ForEach([("Man", "male"), ("Woman", "female"), ("Not stated", "neutral")], id: \.1) { title, value in
+                    let stated = ["male", "female"].contains(person.gender.lowercased()) ? person.gender.lowercased() : "neutral"
+                    SoundChip(title: title, isOn: stated == value) { set(person, .init(gender: value)) }
+                }
+                Spacer(minLength: 8)
+                SoundCommitField(prompt: "Age", value: person.age > 0 ? String(person.age) : "") { text in
+                    if let years = Int(text.trimmingCharacters(in: .whitespaces)), (0...150).contains(years) {
+                        set(person, .init(years: years))
+                    }
+                }
+                .font(.system(size: 12)).multilineTextAlignment(.trailing)
+                .frame(width: 34)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                .id("years-\(person.characterId)-\(person.age)")
+                .accessibilityIdentifier("sound-cast-years")
+                Text("years").font(.system(size: 11)).foregroundColor(SoundLook.soft)
+            }
+            if SoundDesk.voicedOnThisMac, !["male", "female"].contains(person.gender.lowercased()) {
+                Label("Choose Man or Woman: the voice model on this Mac otherwise picks the voice itself.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundColor(SoundLook.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if SoundDesk.voicedOnThisMac {
                 VStack(alignment: .leading, spacing: 8) {
                     SoundLook.label("On this Mac")

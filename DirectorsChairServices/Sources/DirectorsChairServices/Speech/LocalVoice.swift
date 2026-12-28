@@ -227,6 +227,14 @@ public enum LocalVoicePrompt {
         }
     }
 
+    /// What to say when nothing states whether a man or a woman speaks: a
+    /// model on this Mac then chooses for itself. nil when it is stated.
+    public static func speakerWarning(for request: SpeechGenerationRequest) -> String? {
+        guard person(for: request) == nil else { return nil }
+        let who = clean(request.characterName) ?? "This character"
+        return "\(who)'s gender is not set to male or female, so the model chooses the voice itself (svara-TTS uses the woman's). Set it in Cast."
+    }
+
     /// How this line is spoken, for a model on this Mac: the line's own
     /// emotion when the request states it, else the whole spoken direction.
     public static func emotion(for request: SpeechGenerationRequest) -> String? {

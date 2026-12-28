@@ -343,4 +343,15 @@ final class LocalVoiceTests: XCTestCase {
         XCTAssertEqual(SoundDesk.voicingPrice(of: [line], takes: 3, onThisMac: false), "about $0.18")
         XCTAssertEqual(SoundDesk.voicingPrice(of: [line], takes: 3, onThisMac: true), "free on this Mac")
     }
+
+    // DC-0161
+    func testAnUnstatedSpeakerIsWarnedAbout() {
+        var request = SpeechGenerationRequest(text: "Hello.", provider: .onDevice, characterName: "Sam")
+        XCTAssertEqual(LocalVoicePrompt.speakerWarning(for: request)?.hasPrefix("Sam's gender is not set"), true)
+        request.voiceName = "Kore"      // a cast voice still tells man from woman
+        XCTAssertNil(LocalVoicePrompt.speakerWarning(for: request))
+        request.voiceName = nil
+        request.voiceGender = "male"
+        XCTAssertNil(LocalVoicePrompt.speakerWarning(for: request))
+    }
 }

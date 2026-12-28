@@ -157,6 +157,19 @@ final class SoundDeskTests: XCTestCase {
         XCTAssertThrowsError(try SoundDesk.setVoice(.init(voice: "Kore"), of: "Nobody", in: &project))
     }
 
+    // DC-0161
+    func testAVoiceChangeSetsWhoSpeaksAndTheirAge() throws {
+        var project = fixture()
+        try SoundDesk.setVoice(.init(gender: "Woman", years: 41), of: "ilya", in: &project)
+        XCTAssertEqual(project.characters[1].gender, "female")
+        XCTAssertEqual(project.characters[1].age, 41)
+        try SoundDesk.setVoice(.init(gender: ""), of: "ilya", in: &project)
+        XCTAssertEqual(project.characters[1].gender, "neutral")
+        XCTAssertEqual(project.characters[1].age, 41, "a field not named is left alone")
+        XCTAssertThrowsError(try SoundDesk.setVoice(.init(gender: "robot"), of: "ilya", in: &project))
+        XCTAssertThrowsError(try SoundDesk.setVoice(.init(years: 400), of: "ilya", in: &project))
+    }
+
     func testALinesEmotionIsHowItIsSpokenElseItsTags() {
         var line = SoundDesk.Line(uuid: "x", sceneUUID: "s", sceneName: "S", character: "Mara", text: "Run.",
                                   tags: ["urgent", " afraid "], delivery: " a clipped whisper ", take: "")

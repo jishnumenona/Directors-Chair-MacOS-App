@@ -241,10 +241,14 @@ public enum SoundDesk {
         public var pace: String?
         public var accent: String?
         public var age: String?
+        /// "male", "female", "neutral" or "other": who is heard speaking.
+        public var gender: String?
+        /// The character's age in years.
+        public var years: Int?
         public init(voice: String? = nil, style: String? = nil, tone: String? = nil, personality: String? = nil,
-                    pace: String? = nil, accent: String? = nil, age: String? = nil) {
+                    pace: String? = nil, accent: String? = nil, age: String? = nil, gender: String? = nil, years: Int? = nil) {
             self.voice = voice; self.style = style; self.tone = tone; self.personality = personality
-            self.pace = pace; self.accent = accent; self.age = age
+            self.pace = pace; self.accent = accent; self.age = age; self.gender = gender; self.years = years
         }
     }
 
@@ -270,6 +274,16 @@ public enum SoundDesk {
         if let pace = change.pace { project.characters[index].voicePace = value(pace) }
         if let accent = change.accent { project.characters[index].voiceAccent = value(accent) }
         if let age = change.age { project.characters[index].voiceAge = value(age) }
+        if let gender = change.gender {
+            let wanted = gender.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let known = ["male": "male", "man": "male", "female": "female", "woman": "female", "neutral": "neutral", "": "neutral", "other": "other"]
+            guard let stored = known[wanted] else { throw Problem("A gender is male, female, neutral or other, not “\(gender)”.") }
+            project.characters[index].gender = stored
+        }
+        if let years = change.years {
+            guard (0...150).contains(years) else { throw Problem("An age is between 0 and 150 years, not \(years).") }
+            project.characters[index].age = years
+        }
     }
 
     // MARK: - Line directions
