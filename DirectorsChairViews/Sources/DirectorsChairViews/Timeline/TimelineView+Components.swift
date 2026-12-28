@@ -215,11 +215,12 @@ struct TimelineControlsView: View {
                             .foregroundColor(.white)
                             .frame(width: 35, alignment: .trailing)
                     }
-                    .onChange(of: viewModel.wpm) { _, _ in
+                    .onChange(of: viewModel.wpm) { _, speed in
                         viewModel.refresh()
+                        viewModel.onReadingSpeedChanged?(speed)
                     }
                 }
-                .help("Words Per Minute - adjusts dialogue duration calculation")
+                .help("Reading speed in words a minute, saved with the project. It times lines that have no voice take and no length set by hand.")
 
                 Divider()
                     .frame(height: 20)

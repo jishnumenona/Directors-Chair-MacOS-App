@@ -210,7 +210,7 @@ final class SoundSectionTests: XCTestCase {
         projectVM.project.sequences[0].scenes[0].actions = [Action(description: "She runs.", chronologyNumber: 2)]
         projectVM.project.sequences[1].scenes.append(Scene(uuid: "s3", name: "Empty", description: "d"))
         let project = projectVM.project
-        let score = SoundScore(project: project)
+        let score = SoundScore(project: project, folder: folder)
         let playback = PlaybackViewModel()
         playback.buildPlaylist(from: project, basePath: folder)
 

@@ -8,6 +8,7 @@ import Foundation
 import SwiftUI
 import Combine
 import DirectorsChairCore
+import DirectorsChairServices
 
 extension TimelineViewModel {
 
@@ -16,6 +17,9 @@ extension TimelineViewModel {
     /// Set the project reference
     public func setProject(_ project: Project) {
         self.project = project
+        // The reading speed belongs to the project (DC-0171).
+        let speed = FilmClock.wpm(of: project)
+        if wpm != speed { wpm = speed }
     }
 
     /// Show a single scene on the timeline
@@ -320,6 +324,35 @@ extension TimelineViewModel {
             narration: { _ in },
             soundNote: { _ in }
         )
+        guard found else { return nil }
+        rebuild()
+        guard let placed = segments.first(where: { $0.sourceItemId == sourceId }) else { return nil }
+        return TimelineTrim.Result(start: placed.start, duration: placed.duration)
+    }
+
+    /// DC-0171: the length of a dialogue block's voice take with its breath,
+    /// when the line has a take and its length was set by hand: what
+    /// "Follow the voice take" would make it. nil otherwise.
+    public func takeLength(for segment: TimelineSegment) -> CGFloat? {
+        guard segment.contentType == .dialogue, let sourceId = segment.sourceItemId,
+              let dialogue = findDialogue(sourceItemId: sourceId), let manual = dialogue.manualDuration, manual > 0,
+              let take = TakeLengths.shared.seconds(of: dialogue.audioFilePath, in: projectFolder) else { return nil }
+        return CGFloat(take + FilmClock.takeTail)
+    }
+
+    /// Clears a dialogue block's hand-set length and position, so the line
+    /// lasts as long as its voice take again and flows back into place.
+    @discardableResult
+    public func followTake(id: UUID) -> TimelineTrim.Result? {
+        guard let segment = segments.first(where: { $0.id == id }), segment.contentType == .dialogue,
+              let sourceId = segment.sourceItemId else { return nil }
+        let found = updateSourceItem(
+            id: sourceId, contentType: .dialogue,
+            dialogue: { row in
+                row.manualDuration = nil
+                row.manualStartTime = nil
+            },
+            action: { _ in }, narration: { _ in }, soundNote: { _ in })
         guard found else { return nil }
         rebuild()
         guard let placed = segments.first(where: { $0.sourceItemId == sourceId }) else { return nil }

@@ -410,8 +410,14 @@ struct SoftwarePreferencesView: View {
                         PrefMiniSlider(label: "Comma Pause", value: $prefs.timelineCommaPause, range: 0.1...0.5, unit: "s")
                         PrefMiniSlider(label: "Sentence Pause", value: $prefs.timelineSentencePause, range: 0.25...1.0, unit: "s")
                         PrefMiniSlider(label: "Ellipsis Pause", value: $prefs.timelineEllipsisPause, range: 0.3...1.0, unit: "s")
-                        PrefMiniSlider(label: "Action Duration", value: $prefs.timelineActionDuration, range: 1...5, unit: "s")
+                        PrefMiniSlider(label: "Shortest Action", value: $prefs.timelineActionDuration, range: 1...5, unit: "s")
                     }
+
+                    // DC-0171: these now drive the one clock every screen uses.
+                    Text("These time a line that has no voice take and no length set by hand. A voiced line lasts as long as its take. A project's own reading speed, set with WPM on the Timeline, is used in place of Words Per Minute. An action lasts as long as its description takes to read, never less than Shortest Action.")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     PrefSliderRow(
                         label: "Sound Note Duration",

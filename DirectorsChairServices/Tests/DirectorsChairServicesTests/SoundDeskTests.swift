@@ -6,10 +6,12 @@ import XCTest
 @testable import DirectorsChairServices
 
 @MainActor
-private final class FakeBridge: SoundProjectBridge {
+final class FakeBridge: SoundProjectBridge {
     var project: Project?
     var projectFolder: URL?
     var edits = 0
+    var saves = 0
+    func save() async throws { saves += 1 }
     var directed: [Set<String>] = []
     var voiced: [[String]] = []
 

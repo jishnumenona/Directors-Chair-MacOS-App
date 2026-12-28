@@ -361,6 +361,24 @@ extension TimelineView {
                 resetItem.representedObject = resetHandler
                 menu.addItem(resetItem)
 
+                // DC-0171: a line whose length was set by hand can go back
+                // to lasting as long as its voice take.
+                if let take = viewModel.takeLength(for: segment) {
+                    let followItem = NSMenuItem(title: "Follow the voice take (\(TimelineTrim.label(for: take)))",
+                                                action: nil, keyEquivalent: "")
+                    followItem.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
+                    followItem.toolTip = "Removes the length set by hand, so the line lasts as long as its recorded take"
+                    let followHandler = TrackMenuHandler {
+                        if let placement = viewModel.followTake(id: segment.id) {
+                            self.onSegmentTrimmed?(segment, placement.start, placement.duration)
+                        }
+                    }
+                    followItem.target = followHandler
+                    followItem.action = #selector(TrackMenuHandler.execute)
+                    followItem.representedObject = followHandler
+                    menu.addItem(followItem)
+                }
+
                 menu.addItem(NSMenuItem.separator())
             }
 

@@ -80,8 +80,10 @@ struct SoundScore: Equatable {
         return nil
     }
 
-    init(project: Project) {
-        let wpm = TimelineWPMConstants.defaultWPM
+    /// `folder` is the project's folder: a line with a voice take lasts as
+    /// long as the take.
+    init(project: Project, folder: URL? = nil) {
+        let wpm = FilmClock.wpm(of: project)
         // One pass over the project: a film of hundreds of scenes must open at once.
         let lines = Dictionary(uniqueKeysWithValues: SoundDesk.lines(in: project).map { ($0.uuid, $0) })
         var notes: [String: [SoundDesk.Note]] = [:]
@@ -93,22 +95,15 @@ struct SoundScore: Equatable {
                 // (chronology, kind order, start) for placing sound notes afterwards.
                 var moments: [(order: Int, time: Double)] = []
                 var items: [(order: Int, length: Double, dialogue: Dialogue?)] = []
+                // DC-0171: the one clock every screen uses.
                 for dialogue in scene.dialogues {
-                    items.append((dialogue.chronologyNumber,
-                                  Double(DurationEstimator.getEffectiveDuration(manualDuration: dialogue.manualDuration,
-                                                                                text: dialogue.text, wpm: wpm)), dialogue))
+                    items.append((dialogue.chronologyNumber, FilmClock.seconds(of: dialogue, wpm: wpm, folder: folder), dialogue))
                 }
                 for action in scene.actions where action.parentDialogueId == nil {
-                    items.append((action.chronologyNumber,
-                                  Double(DurationEstimator.effectiveDuration(manualDuration: action.manualDuration,
-                                                                             fallback: TimelineWPMConstants.actionDuration)), nil))
+                    items.append((action.chronologyNumber, FilmClock.seconds(of: action), nil))
                 }
                 for narration in scene.narrations where narration.parentDialogueId == nil {
-                    let estimate = max(TimelineWPMConstants.actionDuration,
-                                       DurationEstimator.estimateDialogueDuration(text: narration.text, wpm: wpm))
-                    items.append((narration.chronologyNumber,
-                                  Double(DurationEstimator.effectiveDuration(manualDuration: narration.manualDuration,
-                                                                             fallback: estimate)), nil))
+                    items.append((narration.chronologyNumber, FilmClock.seconds(of: narration, wpm: wpm), nil))
                 }
                 // The same order Playback uses: by place in the scene, ties as listed.
                 let ordered = items.enumerated().sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }

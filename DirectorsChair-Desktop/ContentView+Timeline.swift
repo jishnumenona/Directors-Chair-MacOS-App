@@ -402,6 +402,16 @@ struct TimelineContainer: View {
                 showSoundtrackImporter = true
             }
 
+            // DC-0171: the reading speed is saved with the project, so every
+            // screen and every launch times the film the same way.
+            timelineViewModel.onReadingSpeedChanged = { speed in
+                let stored = speed == FilmClock.defaultWPM ? nil : speed
+                guard projectViewModel.project.readingSpeedWPM != stored else { return }
+                projectViewModel.project.readingSpeedWPM = stored
+                coordinator.notifyProjectChanged()
+                Task { await projectViewModel.saveSilently() }
+            }
+
             // Wire soundtrack changed callback to persist
             timelineViewModel.onSoundtracksChanged = { tracks in
                 projectViewModel.project.soundtracks = tracks

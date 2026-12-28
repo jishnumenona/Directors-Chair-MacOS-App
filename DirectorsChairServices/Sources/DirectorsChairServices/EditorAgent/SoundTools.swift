@@ -31,6 +31,8 @@ public protocol SoundProjectBridge: AnyObject {
     /// Makes a kept take the one in use: the whole of it, or only a phrase
     /// of it joined into the take in use. Returns the line's sound path.
     func useTake(_ take: String, line: String, phrase: String?) throws -> String
+    /// Saves the open project to its file (DC-0172).
+    func save() async throws
 }
 
 public struct SoundDirectingResult: Equatable, Sendable {
@@ -222,7 +224,7 @@ public enum SoundTools {
                      ], symbol: "checkmark.circle"),
 
         EditToolSpec(id: "sound_voice_engine", category: category, title: "Read what voices dialogue",
-                     summary: "Which voice service speaks dialogue now (google, elevenlabs, or device = a model on this Mac), and for this Mac the two downloadable voice models: Qwen3-TTS Voice Design (builds each character's voice from their description; English and nine other major languages) and svara-TTS (19 Indian languages including Malayalam and Hindi; one man's and one woman's voice per language; emotion as happy, sad, anger or fear). For each: whether it is downloaded, its size, and whether it is the preferred one. Works with no project open.",
+                     summary: "Which voice service speaks dialogue now (google, elevenlabs, or device = a model on this Mac), and for this Mac the two downloadable voice models: Qwen3-TTS Voice Design (builds each character's voice from their description; English and nine other major languages) and svara-TTS (19 Indian languages including Malayalam and Hindi; one man's and one woman's voice per language; emotion as happy, sad, anger or fear). For each: whether it is downloaded, its size, and whether it is the preferred one. It reads nothing from the project.",
                      symbol: "cpu", readOnly: true),
         EditToolSpec(id: "sound_voice_engine_set", category: category, title: "Choose what voices dialogue",
                      summary: "Set the app-wide voice service for dialogue, and which model on this Mac speaks lines either model could. A line in an Indian script always goes to svara-TTS whatever is preferred. Voicing on this Mac is free and sends nothing to a server. Give at least one of service, preferred.",

@@ -18,6 +18,7 @@ import SwiftUI
 import Combine
 import DirectorsChairCore
 import DirectorsChairViews
+import DirectorsChairServices
 
 // MARK: - Playback Data Types
 
@@ -166,7 +167,8 @@ class PlaybackViewModel: ObservableObject {
     private var projectRef: Project?
     private var basePath: URL?
     private var allScenes: [DirectorsChairCore.Scene] = []
-    private let wpm = TimelineWPMConstants.defaultWPM
+    /// The project's reading speed (DC-0171), read when the playlist is built.
+    private var wpm = TimelineWPMConstants.defaultWPM
 
     // Audio engine
     var audioEngine = PlaybackAudioEngine()
@@ -190,6 +192,7 @@ class PlaybackViewModel: ObservableObject {
     func buildPlaylist(from project: Project, basePath: URL?) {
         self.projectRef = project
         self.basePath = basePath
+        wpm = FilmClock.wpm(of: project)
 
         var items: [PlaybackItem] = []
         var cues: [AudioCue] = []
@@ -206,6 +209,8 @@ class PlaybackViewModel: ObservableObject {
 
                 // Build dialogue timing map (mirrors rebuildForGlobal)
                 var dialogueTiming: [String: (start: CGFloat, duration: CGFloat, character: String)] = [:]
+                // When each line, action and narration plays: what places the shots (DC-0171).
+                var itemSpans: [String: FilmClock.Span] = [:]
 
                 enum TimelineItem {
                     case dialogue(Dialogue)
@@ -237,12 +242,10 @@ class PlaybackViewModel: ObservableObject {
                 for item in allTimelineItems {
                     switch item {
                     case .dialogue(let dialogue):
-                        let duration = DurationEstimator.getEffectiveDuration(
-                            manualDuration: dialogue.manualDuration,
-                            text: dialogue.text,
-                            wpm: wpm
-                        )
+                        // DC-0171: the one clock — by hand, else the take's length, else the words.
+                        let duration = CGFloat(FilmClock.seconds(of: dialogue, wpm: wpm, folder: basePath))
                         dialogueTiming[dialogue.id] = (start: t, duration: duration, character: dialogue.character)
+                        itemSpans[dialogue.id] = FilmClock.Span(start: Double(t), duration: Double(duration))
 
                         // Build subtitle cue for ALL dialogues
                         let plainText = DurationEstimator.htmlToPlainText(dialogue.text)
@@ -272,55 +275,26 @@ class PlaybackViewModel: ObservableObject {
 
                     case .action(let action):
                         // A block trimmed on the timeline keeps its dragged size here too
-                        let actionDuration = DurationEstimator.effectiveDuration(
-                            manualDuration: action.manualDuration,
-                            fallback: TimelineWPMConstants.actionDuration
-                        )
-                        t += actionDuration
+                        let actionSeconds = FilmClock.seconds(of: action)
+                        itemSpans[action.id] = FilmClock.Span(start: Double(t), duration: actionSeconds)
+                        t += CGFloat(actionSeconds)
 
                     case .narration(let narration):
-                        let estimatedDuration = DurationEstimator.effectiveDuration(
-                            manualDuration: narration.manualDuration,
-                            fallback: max(
-                                TimelineWPMConstants.actionDuration,
-                                DurationEstimator.estimateDialogueDuration(text: narration.text, wpm: wpm)
-                            )
-                        )
-                        t += estimatedDuration
+                        let narrationSeconds = FilmClock.seconds(of: narration, wpm: wpm)
+                        itemSpans[narration.id] = FilmClock.Span(start: Double(t), duration: narrationSeconds)
+                        t += CGFloat(narrationSeconds)
                     }
                 }
 
                 // Build PlaybackItems from shots
                 let sceneStartTime = boundaries.last?.time ?? 0
-                let sceneShotCount = scene.shots.count
+                let sceneLength = max(t - sceneStartTime, TimelineWPMConstants.minSceneDuration)
+                let shotSpans = FilmClock.shotSpans(for: scene.shots, sceneStart: Double(sceneStartTime),
+                                                    sceneLength: Double(sceneLength), items: itemSpans)
 
                 for (index, shot) in scene.shots.enumerated() {
-                    var earliestStart: CGFloat = .infinity
-                    var latestEnd: CGFloat = 0
-                    var foundTime = false
-
-                    for dialogueId in shot.linkedDialogueIds {
-                        if let timing = dialogueTiming[dialogueId] {
-                            earliestStart = min(earliestStart, timing.start)
-                            latestEnd = max(latestEnd, timing.start + timing.duration)
-                            foundTime = true
-                        }
-                    }
-
-                    let shotTime: CGFloat
-                    let shotDuration: CGFloat
-
-                    if foundTime {
-                        shotTime = earliestStart
-                        shotDuration = latestEnd - earliestStart
-                    } else if sceneShotCount > 0 {
-                        let sceneDuration = max(t - sceneStartTime, TimelineWPMConstants.minSceneDuration)
-                        shotTime = sceneStartTime + sceneDuration * CGFloat(index) / CGFloat(max(sceneShotCount, 1))
-                        shotDuration = shot.duration.map { CGFloat($0) } ?? max(sceneDuration / CGFloat(sceneShotCount), 2.0)
-                    } else {
-                        shotTime = sceneStartTime
-                        shotDuration = shot.duration.map { CGFloat($0) } ?? 3.0
-                    }
+                    let shotTime = CGFloat(shotSpans[index].start)
+                    let shotDuration = CGFloat(shotSpans[index].duration)
 
                     items.append(PlaybackItem(
                         id: UUID(),

@@ -88,29 +88,11 @@ enum SceneCardHelpers {
         return name
     }
 
-    /// Estimate scene duration from shot durations + dialogue word count
-    static func estimateSceneDuration(scene: DirectorsChairCore.Scene) -> Double {
-        // Sum explicit shot durations
-        var totalDuration: Double = 0
-        for shot in scene.shots {
-            if let d = shot.duration, d > 0 {
-                totalDuration += d
-            }
-        }
-
-        // If no shot durations, estimate from dialogue word count
-        if totalDuration == 0 {
-            for dialogue in scene.dialogues {
-                let words = DurationEstimator.countWords(in: dialogue.text)
-                if words > 0 {
-                    totalDuration += Double(words) / 150.0 * 60.0 // ~150 WPM
-                }
-            }
-            // Add ~3s per action line
-            totalDuration += Double(scene.actions.count) * 3.0
-        }
-
-        return totalDuration
+    /// A scene's length by the one clock every screen uses (DC-0171): what
+    /// it holds, each line as long as its take or its words.
+    static func estimateSceneDuration(scene: DirectorsChairCore.Scene, wpm: Int = FilmClock.defaultWPM,
+                                      folder: URL? = nil) -> Double {
+        FilmClock.seconds(of: scene, wpm: wpm, folder: folder)
     }
 
     /// Total content count for a scene

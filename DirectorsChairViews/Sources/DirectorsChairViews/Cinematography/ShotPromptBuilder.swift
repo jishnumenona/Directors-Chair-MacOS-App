@@ -88,13 +88,21 @@ public enum ShotPromptBuilder {
                     if !physicalDesc.isEmpty {
                         desc += " (\(physicalDesc.prefix(150)))"
                     }
-                    if let costumes = char.costumes, let first = costumes.first {
-                        desc += ", wearing \(first.name)"
+                    // DC-0173: the costume worn in THIS scene, the one whose picture is sent.
+                    if let costume = assignedCostume(for: char, in: scene) {
+                        desc += ", wearing \(costume.name)"
                     }
                     return desc
                 }
                 add("characters", "Characters & wardrobe", "Shot cast", ["Characters: \(charDescriptions.joined(separator: "; "))"])
             }
+        }
+
+        // DC-0173: the scene's time of day and weather and the shot's key
+        // light reach the picture in words, as they always did for video.
+        if let atmosphere = atmosphereClause(scene: scene, lightingStyle: shot.lightingStyle) {
+            add("atmosphere", "Atmosphere", "Scene time of day and weather, shot lighting",
+                [atmosphere.trimmingCharacters(in: CharacterSet(charactersIn: "."))])
         }
 
         add("look", "Look", "App default", ["Dramatic lighting, film grain, cinematic color grading, 35mm film aesthetic, photorealistic"], fixed: true)

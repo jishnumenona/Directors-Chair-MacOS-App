@@ -41,8 +41,14 @@ enum ContinuityReferences {
     }
 
     /// Continuity pictures first — they carry the most of the scene — then
-    /// the location/character/costume/prop set, within the provider's budget.
+    /// the location/character/costume/prop set, within the cloud budget.
+    ///
+    /// DC-0173: the on-device engine is handed the same list and chooses
+    /// its own four from it (`AIServiceClient.onDeviceReferences`), after
+    /// it has set aside the costume sheets it never uses. Cutting to four
+    /// here first threw away a second character or the props to keep a
+    /// costume picture that was then discarded.
     static func merged(continuity: [ReferenceImage], others: [ReferenceImage], onDevice: Bool) -> [ReferenceImage] {
-        Array((continuity + others).prefix(onDevice ? onDeviceBudget : cloudBudget))
+        Array((continuity + others).prefix(cloudBudget))
     }
 }

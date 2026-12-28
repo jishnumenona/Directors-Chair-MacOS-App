@@ -108,12 +108,23 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     // The film's layout is worked out again only when the script or the
     // music changes, not on every redraw.
-    private var scored: (sequences: [DirectorsChairCore.Sequence], music: [SoundtrackTrack], score: SoundScore)?
+    private var scored: (sequences: [DirectorsChairCore.Sequence], music: [SoundtrackTrack], speed: Int?, takes: Int, score: SoundScore)?
+    private var takesLooked = Date.distantPast
+    private var takesStamp = 0
 
     func score(of project: Project) -> SoundScore {
-        if let scored, scored.sequences == project.sequences, scored.music == project.soundtracks { return scored.score }
-        let made = SoundScore(project: project)
-        scored = (project.sequences, project.soundtracks, made)
+        // A line lasts as long as its voice take (DC-0171), and a take can be
+        // re-made without the project changing: look at the files, at most
+        // once a second.
+        let folder = bridge.projectFolder
+        if Date().timeIntervalSince(takesLooked) > 1 {
+            takesStamp = TakeLengths.shared.stamp(of: project, folder: folder)
+            takesLooked = Date()
+        }
+        if let scored, scored.sequences == project.sequences, scored.music == project.soundtracks,
+           scored.speed == project.readingSpeedWPM, scored.takes == takesStamp { return scored.score }
+        let made = SoundScore(project: project, folder: folder)
+        scored = (project.sequences, project.soundtracks, project.readingSpeedWPM, takesStamp, made)
         return made
     }
 
@@ -190,6 +201,7 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func soundChanged(_ path: String) {
         forgetWave(path)
         soundRevision += 1
+        takesLooked = .distantPast
     }
 
     // MARK: - Waveforms

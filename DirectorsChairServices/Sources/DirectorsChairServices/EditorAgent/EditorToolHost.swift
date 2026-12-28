@@ -59,7 +59,7 @@ public final class EditorToolHost {
     // MARK: Catalogue
 
     /// Tools that need the machine or the project, after the pure edits.
-    public static let hostSpecs: [EditToolSpec] = machineSpecs + SoundTools.specs
+    public static let hostSpecs: [EditToolSpec] = machineSpecs + SoundTools.specs + ProjectTools.specs + ManualTools.specs
 
     static let machineSpecs: [EditToolSpec] = [
         EditToolSpec(id: "timeline_apply_edits", category: "Session", title: "Apply several edits",
@@ -186,6 +186,8 @@ public final class EditorToolHost {
 
     private func run(_ name: String, _ args: EditArguments, raw: EditValue?, actor: String, images: inout [Data]) async throws -> EditValue {
         if SoundTools.ids.contains(name) { return try await runSound(name, args) }
+        if ManualTools.ids.contains(name) { return try ManualTools.run(name, args) }
+        if ProjectTools.ids.contains(name) { return try await runProject(name, args) }
         switch name {
         case "timeline_apply_edits":
             guard let list = args.value("edits")?.arrayValue, !list.isEmpty else {
@@ -583,7 +585,13 @@ public final class EditorToolHost {
 public enum EditorGuide {
     /// Sent to every MCP client at connection (kept short: clients truncate long instructions).
     public static let instructions = """
-    You are operating the Directors Chair Editor, a video editor built for agents. The person is watching the timeline and the preview update live as you work.
+    You are connected to Directors Chair, a film pre-production app: the open project itself (project_… tools), its Sound section (sound_…), its Editor (a video editor built for agents) and its user manual. The person is watching the app update live as you work.
+
+    The project: project_overview first. project_list and project_get read anything in it; project_put creates or changes anything, with the keys of the project file (manual chapter project-file); project_check says what is missing or would spoil pictures, sound or timing; project_timing shows how long everything lasts; project_save writes the file. Changes take effect at once and are not confirmed with the person: ask before deleting or replacing their work.
+
+    The manual comes first: manual_index lists every chapter of the user manual, manual_read reads a chapter or a section, manual_search finds a topic. It says what the app can do, which tool does each task, and which tasks have no tool and need the person. Read the chapter for a part of the app before you work in it.
+
+    Editing the film:
 
     How to work:
     1. Read first: timeline_get_state (ids, times), sources_list (material; each source has story context such as scene, shot, take, rating). Look at footage with source_view before using it.

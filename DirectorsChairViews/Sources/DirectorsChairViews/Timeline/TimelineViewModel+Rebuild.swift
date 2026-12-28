@@ -8,6 +8,7 @@ import Foundation
 import SwiftUI
 import Combine
 import DirectorsChairCore
+import DirectorsChairServices
 
 extension TimelineViewModel {
 
@@ -141,6 +142,8 @@ extension TimelineViewModel {
 
         // Build dialogue timing map for this scene
         var dialogueTiming: [String: (start: CGFloat, duration: CGFloat, character: String)] = [:]
+        // When each line, action and narration plays: what places the shots (DC-0171).
+        var itemSpans: [String: FilmClock.Span] = [:]
 
         // Collect all independent items and sort by chronology number
         enum TimelineItem {
@@ -175,13 +178,11 @@ extension TimelineViewModel {
         for item in allItems {
             switch item {
             case .dialogue(let dialogue):
-                let duration = DurationEstimator.getEffectiveDuration(
-                    manualDuration: dialogue.manualDuration,
-                    text: dialogue.text,
-                    wpm: wpm
-                )
+                // DC-0171: by hand, else the voice take's length, else the words.
+                let duration = CGFloat(FilmClock.seconds(of: dialogue, wpm: wpm, folder: projectFolder))
 
                 dialogueTiming[dialogue.id] = (start: t, duration: duration, character: dialogue.character)
+                itemSpans[dialogue.id] = FilmClock.Span(start: Double(t), duration: Double(duration))
 
                 let characterColor = getCharacterColor(dialogue.character)
                 let characterTextColor = getCharacterTextColor(dialogue.character)
@@ -206,10 +207,8 @@ extension TimelineViewModel {
 
             case .action(let action):
                 // A trimmed block keeps its dragged size (Action.manualDuration)
-                let actionDuration = DurationEstimator.effectiveDuration(
-                    manualDuration: action.manualDuration,
-                    fallback: TimelineWPMConstants.actionDuration
-                )
+                let actionDuration = CGFloat(FilmClock.seconds(of: action))
+                itemSpans[action.id] = FilmClock.Span(start: Double(t), duration: Double(actionDuration))
 
                 newSegments.append(TimelineSegment(
                     start: t,
@@ -229,13 +228,8 @@ extension TimelineViewModel {
 
             case .narration(let narration):
                 // A trimmed block keeps its dragged size (Narration.manualDuration)
-                let estimatedDuration = DurationEstimator.effectiveDuration(
-                    manualDuration: narration.manualDuration,
-                    fallback: max(
-                        TimelineWPMConstants.actionDuration,
-                        DurationEstimator.estimateDialogueDuration(text: narration.text, wpm: wpm)
-                    )
-                )
+                let estimatedDuration = CGFloat(FilmClock.seconds(of: narration, wpm: wpm))
+                itemSpans[narration.id] = FilmClock.Span(start: Double(t), duration: Double(estimatedDuration))
 
                 newSegments.append(TimelineSegment(
                     start: t,
@@ -364,35 +358,13 @@ extension TimelineViewModel {
 
         // Process shots as labels for the shots lane (no markers)
         let sceneStartTime = newSceneBoundaries.last?.time ?? 0
-        let sceneShotCount = scene.shots.count
 
+        let sceneLength = max(t - sceneStartTime, TimelineWPMConstants.minSceneDuration)
+        let shotSpans = FilmClock.shotSpans(for: scene.shots, sceneStart: Double(sceneStartTime),
+                                            sceneLength: Double(sceneLength), items: itemSpans)
         for (index, shot) in scene.shots.enumerated() {
-            var earliestStart: CGFloat = .infinity
-            var latestEnd: CGFloat = 0
-            var foundTime = false
-
-            for dialogueId in shot.linkedDialogueIds {
-                if let timing = dialogueTiming[dialogueId] {
-                    earliestStart = min(earliestStart, timing.start)
-                    latestEnd = max(latestEnd, timing.start + timing.duration)
-                    foundTime = true
-                }
-            }
-
-            let shotTime: CGFloat
-            let shotDuration: CGFloat
-
-            if foundTime {
-                shotTime = earliestStart
-                shotDuration = latestEnd - earliestStart
-            } else if sceneShotCount > 0 {
-                let sceneDuration = max(t - sceneStartTime, TimelineWPMConstants.minSceneDuration)
-                shotTime = sceneStartTime + sceneDuration * CGFloat(index) / CGFloat(max(sceneShotCount, 1))
-                shotDuration = shot.duration.map { CGFloat($0) } ?? 0
-            } else {
-                shotTime = sceneStartTime
-                shotDuration = shot.duration.map { CGFloat($0) } ?? 0
-            }
+            let shotTime = CGFloat(shotSpans[index].start)
+            let shotDuration = CGFloat(shotSpans[index].duration)
 
             newShotLabels.append(TimelineShotLabel(
                 time: shotTime,

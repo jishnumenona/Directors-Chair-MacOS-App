@@ -4,6 +4,7 @@
 
 import Foundation
 import SwiftUI
+import DirectorsChairServices
 
 /// Layout constants for the timeline canvas
 /// These values match the Python implementation for visual parity
@@ -227,40 +228,40 @@ public struct TimelineLayoutConstants {
 /// Words-per-minute configuration for duration estimation
 public struct TimelineWPMConstants {
     /// Default words per minute for dialogue duration calculation
-    public static let defaultWPM: Int = 150
+    public static var defaultWPM: Int { FilmClock.defaultWPM }
 
     /// Minimum WPM
-    public static let minWPM: Int = 80
+    public static let minWPM: Int = FilmClock.minWPM
 
     /// Maximum WPM
-    public static let maxWPM: Int = 260
+    public static let maxWPM: Int = FilmClock.maxWPM
 
     /// Minimum dialogue duration in seconds
-    public static let minDuration: CGFloat = 0.8
+    public static let minDuration: CGFloat = CGFloat(FilmClock.minLineSeconds)
 
     /// Pause bonus for comma/semicolon
-    public static let commaPause: CGFloat = 0.25
+    public static var commaPause: CGFloat { CGFloat(FilmClock.commaPause) }
 
     /// Pause bonus for period/exclamation/question
-    public static let sentencePause: CGFloat = 0.50
+    public static var sentencePause: CGFloat { CGFloat(FilmClock.sentencePause) }
 
     /// Pause bonus for ellipsis/em-dash
-    public static let ellipsisPause: CGFloat = 0.60
+    public static var ellipsisPause: CGFloat { CGFloat(FilmClock.ellipsisPause) }
 
     /// Pause bonus for stage directions
-    public static let stageDirectionPause: CGFloat = 0.40
+    public static let stageDirectionPause: CGFloat = CGFloat(FilmClock.stageDirectionPause)
 
-    /// Default action duration (fixed)
-    public static let actionDuration: CGFloat = 2.0
+    /// The shortest an action lasts when nobody has set it (its words decide: FilmClock)
+    public static var actionDuration: CGFloat { CGFloat(FilmClock.minActionSeconds) }
 
     /// Default note duration (no timeline space)
     public static let noteDuration: CGFloat = 0.0
 
     /// Default sound note duration (when no startTime/endTime specified)
-    public static let soundNoteDuration: CGFloat = 3.0
+    public static var soundNoteDuration: CGFloat { CGFloat(FilmClock.soundNoteSeconds) }
 
     /// Minimum scene duration if empty
-    public static let minSceneDuration: CGFloat = 5.0
+    public static let minSceneDuration: CGFloat = CGFloat(FilmClock.minSceneSeconds)
 }
 
 // MARK: - Default Colors

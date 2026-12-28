@@ -85,6 +85,15 @@ final class AppSoundBridge: SoundProjectBridge {
         coordinator?.notifyProjectChanged(.general)
     }
 
+    func save() async throws {
+        guard let projectViewModel, projectViewModel.hasProject else { throw SoundDesk.Problem("No project is open.") }
+        projectViewModel.isDirty = true     // a save that fails must not read as saved
+        await projectViewModel.saveSilently()
+        if projectViewModel.isDirty {
+            throw SoundDesk.Problem("The project could not be saved: its file is missing or cannot be written.")
+        }
+    }
+
     func importMusic(from file: URL) throws -> SoundtrackTrack {
         guard let projectFile else { throw SoundDesk.Problem("The project has not been saved yet.") }
         return try SoundtrackImporter.makeTrack(from: file, projectFile: projectFile,

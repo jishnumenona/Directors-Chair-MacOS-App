@@ -116,6 +116,13 @@ public enum StoryboardPromptStyler {
             case "location":
                 let name = parts.dropFirst().joined(separator: ":")
                 return "The \(ordinal) picture is the location\(name.isEmpty ? "" : " \(name)"): keep its architecture, layout and details."
+            case "angle":
+                // DC-0173: "angle:<Place> / <Angle>" — the place seen from a named camera position.
+                let name = parts.dropFirst().joined(separator: ":")
+                let pieces = name.components(separatedBy: " / ")
+                let place = pieces.first ?? ""
+                let angle = pieces.count > 1 ? pieces.dropFirst().joined(separator: " / ") : ""
+                return "The \(ordinal) picture is the location\(place.isEmpty ? "" : " \(place)")\(angle.isEmpty ? "" : " seen from its \(angle) angle"): keep its architecture, layout and details, and this point of view."
             case "character":
                 let name = parts.dropFirst().joined(separator: ":")
                 return "The \(ordinal) picture is \(name.isEmpty ? "a character" : name): keep this person's face, hair, skin and build exactly."

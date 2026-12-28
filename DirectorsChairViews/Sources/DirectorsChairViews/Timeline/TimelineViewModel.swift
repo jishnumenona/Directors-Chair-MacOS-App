@@ -6,6 +6,7 @@ import Foundation
 import SwiftUI
 import Combine
 import DirectorsChairCore
+import DirectorsChairServices
 
 // Note: DCScene typealias is defined in SceneListSidebar.swift
 // Using DirectorsChairCore.Sequence for Sequence disambiguation
@@ -213,6 +214,14 @@ public class TimelineViewModel: ObservableObject {
             }
         }
     }
+
+    /// The project's folder, where its voice takes are: a line with a take
+    /// lasts as long as the take (DC-0171).
+    var projectFolder: URL? { projectFilePath?.deletingLastPathComponent() }
+
+    /// Called when the reading speed is changed here, so it is saved with
+    /// the project and every other screen times the film the same way.
+    public var onReadingSpeedChanged: ((Int) -> Void)?
 
     /// Computed shot-dialogue connections for drawing connection lines
     @Published public internal(set) var shotDialogueConnections: [ShotDialogueConnection] = []

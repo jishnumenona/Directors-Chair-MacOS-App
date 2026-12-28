@@ -29,7 +29,10 @@ let package = Package(
                 "DirectorsChairCore",
                 .product(name: "MLXLLM", package: "mlx-swift-examples"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-examples"),
-            ]
+            ],
+            // DC-0168: the user manual, shown in Help, handed to agents over
+            // MCP and published on the website from these same files.
+            resources: [.copy("Manual/Chapters")]
         ),
         .testTarget(
             name: "DirectorsChairServicesTests",

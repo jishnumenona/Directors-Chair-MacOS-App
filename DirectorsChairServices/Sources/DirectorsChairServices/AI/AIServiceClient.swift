@@ -292,7 +292,8 @@ extension AIServiceClient {
             pictures.append(data); labels.append("")
         }
         let kindOf: (String) -> String = { $0.split(separator: ":").first.map(String.init)?.lowercased() ?? "" }
-        let rank: (String) -> Int = { ["location": 0, "character": 1, "prop": 2, "costume": 3][kindOf($0)] ?? 4 }
+        // DC-0173: a location's named angle is the place too (it rode last and was the first dropped).
+        let rank: (String) -> Int = { ["location": 0, "angle": 0, "character": 1, "prop": 2, "costume": 3][kindOf($0)] ?? 4 }
         // Composing a shot or scene: full-body costume sheets make the model
         // reproduce a sheet of panels (owner-reported collage); wardrobe
         // reaches it through the face picture and the subject text instead.
