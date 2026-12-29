@@ -331,7 +331,7 @@ An element without a picture is skipped without any warning. A character with no
 | Online, **Google Imagen** | Sends all of them, in order. The words begin with one line per picture ("Image 1 is the LOCATION … Image 2 is character … Image 3 is the costume … worn by …") so the model knows which is which. |
 | Online, **Stability AI** | Sends **none**. Only the words are sent. |
 | **On-device** (built-in model) | Takes the 8 that survived the cut, then: removes every costume picture; if the description names at least one character, removes the pictures of characters it does not name; removes every prop picture when three or more other pictures are left; re-orders to the plain picture of the place, then people, then props, then continuity shots, then a location angle's picture; uses the first **4**. |
-| **ComfyUI** | The same 4 as On-device, cut again to the number of picture inputs your editing workflow has. Used only when **Send reference pictures (characters, places) through the editing workflow** is on and an editing workflow is set up; otherwise the picture is drawn from words alone. |
+| **ComfyUI** | The same 4 as On-device, cut again to the number of picture inputs your editing workflow has, with the place's picture (its plain picture or a camera angle's) moved to the front. Used only when **Send reference pictures (characters, places) through the editing workflow** is on and an editing workflow is set up; otherwise the picture is drawn from words alone. |
 
 On this Mac the cut to 4 happens **after** costume pictures are removed, so a costume picture does not use up one of the four places. The order decides what is lost on a crowded shot: a location angle's picture is ranked last, so it drops out first, then continuity shots, then the last people. Props are not ranked out: they are removed beforehand whenever three or more other pictures are going. What reaches the built-in model, when the description names every person in the cast (costume pictures are never sent and are not listed as lost):
 
@@ -480,7 +480,7 @@ The shot type is said in words, not as the chip's letters. The chips are a crew'
 | POV | point-of-view shot, seen through the person's own eyes |
 | Reaction | reaction shot, close on the face |
 
-A shot type that is not a chip (screenplay import writes words such as "Extreme Close-up") goes in as it is, in lower case, followed by "shot" unless it already ends with that word. The standard prompt, which the online services and ComfyUI draw from, still carries the chip's letters ("ECU shot").
+A shot type that is not a chip (screenplay import writes words such as "Extreme Close-up") goes in as it is, in lower case, followed by "shot" unless it already ends with that word. The standard prompt, which the online services draw from, still carries the chip's letters ("ECU shot"). ComfyUI is sent the standard prompt with the framing in words added in front of it and said once more at the end.
 
 **The words move the frame a little, not all the way.** Measured on 28 Dec 2026, on six shots of one scene in the Comic look: when the place's picture is among the reference pictures, close shot types still tend to come out as medium views of the room. Without the place's picture the frame was closer, but the room was drawn differently. So for a close shot, say in the description itself what fills the frame, and expect to regenerate some.
 
@@ -643,7 +643,7 @@ The Studio's method (a sketch as a map, numbered tags, notes, "change only what 
 | Online, **Google Imagen** | The full text and every picture, in order: the clean sketch (or the untouched picture, for an edit), a copy with your marks and red numbered tags, each placed element, then each plain reference. The first tag is number 3, because pictures 1 and 2 are the sketch and its tagged copy. No limit on the number of pictures. | The model is told that the sketch is only a map, that a tag's number is the number of the picture showing the real thing, that an untagged line leaves no object behind, that one light and one colour grade bind the whole frame, and that the result must contain no pencil lines, circles or numbers. For an edit: keep composition, people, place and light, and change only what the marks call for. |
 | Online, **Stability AI** | The text only. | No sketch, no elements. Do not use the Studio with it. |
 | **On-device** (built-in model) | Your direction line only (or "the sketched composition" when it is empty) and at most 4 pictures. Tag numbers, note text and the "no ink" rule never reach the model. | **New picture:** pictures are re-ordered place, people, props, then the rest, so the two sketch pictures come last and drop out once four story pictures are attached; costume pictures are removed; a prop's picture is removed when three or more other pictures are attached, the two sketch pictures counted (read from the code, not tested); if your line names a character, only the named characters' pictures stay. **Edit:** the whole picture is made again from your one line plus "Keep everything not mentioned exactly as it is in the picture."; nothing limits the change to the spots you marked, and the model is shown the copy with your pencil marks and badges on it. |
-| **ComfyUI** | The full text, but at most 4 pictures, and no more than your workflow has picture inputs. | The text may speak of "Image 3" or "Image 4" that were not sent. An edit needs an editing workflow: "No ComfyUI workflow that edits a picture is set up…". |
+| **ComfyUI** | The full text without its opening list of pictures, with the framing in words, the people and what they wear, and a list of the pictures really sent. At most 4 pictures, and no more than your workflow has picture inputs. | A costume's picture is never sent for a shot: the clothes go in words. An edit needs an editing workflow: "No ComfyUI workflow that edits a picture is set up…". |
 
 Use the Studio with **Google Imagen** when you need a sketch followed or a spot repaired. On this Mac, treat a Studio edit as a new roll of the whole picture, not a repair.
 
@@ -802,7 +802,32 @@ Known weaknesses on this Mac:
 - **Key Mood is not in the text** the built-in model draws from. Time of day and weather are.
 - For four or more recognisable people in one frame, exact costumes from pictures, or photographic light, use an online service.
 
-**ComfyUI** uses the same four-picture rules as the built-in model but draws from the photoreal online words, not from the Sketch or Comic look, and its prompt carries two lists of the pictures that can disagree (see "Known limits"). Results depend on your workflow. It is what draws a project whose look is **Realistic**, and it takes minutes a picture. Its words carry the shot type as the chip's letters ("ECU shot"), not in the words the built-in model is given.
+**ComfyUI** uses the same four-picture rules as the built-in model but draws from the photoreal online words, not from the Sketch or Comic look. Results depend on your workflow. It is what draws a project whose look is **Realistic**, and it takes from under a minute to several minutes a picture, depending on the model in your workflow.
+
+For a shot, the app changes the online words in four ways before they go to ComfyUI, because a local model sees fewer pictures and reads the words more literally:
+
+| What goes | Why |
+|---|---|
+| The framing in words, first and again at the end ("Close-up, the face fills the frame, at eye level") | "CU shot" told a small model nothing, and with the place's picture attached every shot came out as that picture's wide view |
+| The people in the frame, each with what they wear in this scene ("One person in the frame: Iris Rao: … wearing Bureau Grays (charcoal-grey knit pullover, …)") | The costume's picture is not sent, so the clothes must be said |
+| One sentence per picture really sent, the place first ("The second picture is Iris Rao: keep this person's face, hair, skin and build exactly. Dress Iris Rao as the text says, not as in this picture.") | Without it every person is dressed as in their portrait, whatever the scene's costume |
+| The online list ("Image 3 is the costume …") is taken out | It numbered pictures that are not sent |
+
+A camera angle's picture is named as the place seen from that angle, and the model is told to frame the new picture from the same viewpoint.
+
+**Writing for a local photographic model.** A whole film of 124 shots and 74 reference pictures was drawn with FLUX.2 klein 4B in ComfyUI on 28 and 29 December 2026 (36 GB M3 Max, models unloaded after each picture: about 1 minute a reference picture, about 3 minutes a shot, 6 hours 10 minutes for the shots). Nothing failed, and 13 of the 124 shots had to be drawn again. What went wrong, and what put it right:
+
+| What you see | Why | What to do |
+|---|---|---|
+| A thing in the words is drawn as an object: "looks up at the camera" put a camera in his hands, "the crown of teal glass" became a crown on her head, a "man-sized doorway" had a man in it | The model draws the nouns it reads | Write what is seen: "looks straight up at us", "the rig of glass vanes that hangs from the ceiling", "a tall doorway" |
+| A person meant to be small and far (a figure up behind a gallery window) stands large in the middle of the room | Every person whose portrait is sent is drawn large and facing us | Leave that person out of the shot's **CHARACTERS** while you generate, describe them in the words ("a small dark figure with grey hair, behind the glass"), then list them again |
+| An over-the-shoulder shot shows a third person, or the near person twice | The same: the near person's portrait asks for a face | Say what is seen of them ("the back of her dark bob and one grey shoulder, out of focus"). If a third person still appears, leave the near person out of the cast while you generate |
+| The same person twice in one frame | A second figure is implied by the words ("leaning a little closer") | Say "alone in the frame" and remove the word that implies someone else |
+| A place looks like the wrong country | The location's description never said where it is | Put the region in the location's description ("in the old canal quarter of a South Indian port city") |
+| Lettering on labels, documents and signs is nonsense, and a number on a prop is wrong | Small models cannot spell | Keep readable text out of what the picture must show; add it as a title in the Editor |
+| A camera angle's picture is almost the place's main picture | An editing workflow keeps the picture it starts from | Rely on each shot's framing, which goes in words; use angles to hold the set, not to move the camera far |
+
+Look at the reference pictures before the shots are drawn: a fault in a place's or a person's picture is copied into every shot that uses it.
 
 **Weaknesses on every service**
 
@@ -1084,8 +1109,9 @@ Each shot becomes one event in story order, named with its scene, shot number an
 - On this Mac a prop's picture is not sent when three or more other pictures are going (the place and two people, for example). The prop is then drawn from the words.
 - On this Mac, three people in one shot have their features and clothes mixed between them. None of the ways tested on 28 December 2026 fixed it.
 - The cut to 8 pictures comes before costume pictures are discarded on this Mac, so on a crowded shot (three continuity shots and three people with costume pictures) a person can be cut for a costume picture that is then thrown away.
-- On this Mac and in ComfyUI a location angle's picture is named to the model only as "angle:<Place> / <Angle>", without an instruction to keep the place or the point of view. With two people and two continuity shots it is not sent at all, and nothing says so.
-- A ComfyUI prompt carries two lists of the reference pictures: the online list in the original order with costumes ("Image 3 is the costume …") and a second list in the filtered order. They can disagree.
+- For the built-in model a location angle's picture is named only as "angle:<Place> / <Angle>", without an instruction to keep the place or the point of view (ComfyUI is told it is the place seen from that angle). With two people and two continuity shots it is not sent at all, and nothing says so.
+- A ComfyUI prompt for a shot that has a composition sketch attached keeps the online list of pictures as well as its own, and the two can disagree on the numbering.
+- In ComfyUI with a small model, a person whose portrait is sent is drawn large and facing the camera, so a far figure or the near shoulder of an over-the-shoulder shot comes out wrong, and lettering is not readable. See "Writing for a local photographic model" under "Getting consistent pictures".
 - The project's film look and the shot's look are not in the shot preview's words. **Key Mood** is in the standard prompt but not in the text the built-in model draws from. The controls for all three sit in the video card.
 - **View Prompt** shows the standard prompt even for a picture drawn on this Mac from different text.
 - **Regenerate** discards a prompt you edited.

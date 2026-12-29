@@ -574,6 +574,174 @@ final class ComfyPlanTests: XCTestCase {
         XCTAssertTrue(without.pictures.isEmpty)
     }
 
+    // MARK: The workflow's fixed line (28 Dec 2026: FLUX 3 drew a man into an empty office)
+
+    /// The line the owner's photo workflows join to every prompt.
+    private static let photoLine = "Keep the person's identity, face, pose, composition and everything not mentioned exactly the same. "
+        + "The result must look like a real, unretouched photograph taken with a camera: natural skin with visible pores and fine lines, "
+        + "realistic fabric weave and material texture, soft natural lighting with true shadows and highlights, shallow depth of field, "
+        + "subtle film grain, true-to-life colors. No smoothing, no airbrushing, not a painting, not CGI, not an illustration."
+
+    func testANewPictureKeepsOnlyTheLookOfTheFixedLine() {
+        let withPeople = ComfyWorkflow.lookOnly(Self.photoLine, people: true)
+        XCTAssertFalse(withPeople.contains("Keep the person"), "an instruction to an editor has nothing to keep in a new picture")
+        XCTAssertFalse(withPeople.contains("composition"))
+        XCTAssertTrue(withPeople.hasPrefix("The result must look like a real, unretouched photograph taken with a camera: natural skin"))
+        XCTAssertTrue(withPeople.hasSuffix("not a painting, not CGI, not an illustration."))
+
+        let empty = ComfyWorkflow.lookOnly(Self.photoLine, people: false)
+        XCTAssertEqual(empty, "The result must look like a real, unretouched photograph taken with a camera: "
+            + "realistic fabric weave and material texture, soft natural lighting with true shadows and highlights, "
+            + "shallow depth of field, subtle film grain, true-to-life colors. "
+            + "No smoothing, no airbrushing, not a painting, not CGI, not an illustration.",
+                       "a place with nobody in it is not told about skin")
+        XCTAssertEqual(ComfyWorkflow.lookOnly("keep everything else", people: true), "")
+        XCTAssertEqual(ComfyWorkflow.lookOnly("Photorealistic, 35mm film still.", people: false), "Photorealistic, 35mm film still.")
+        XCTAssertEqual(ComfyWorkflow.lookOnly("Natural skin and real pores. Film grain.", people: false), "Film grain.")
+    }
+
+    func testTheFixedLineIsWholeForAnEditAndOnlyItsLookForANewPicture() throws {
+        let text = Fixture.edit.replacingOccurrences(of: "keep everything else", with: Self.photoLine)
+        let workflow = Fixture.workflow(text)
+        XCTAssertEqual(workflow.fixedSlots, [.init(node: "9", input: "value")])
+        XCTAssertEqual(workflow.promptSlots, [.init(node: "8", input: "value")], "the prompt still goes in the first half")
+
+        let edited = try workflow.filled(prompt: "make the coat red", seed: 1, width: nil, height: nil, images: ["in.png"])
+        XCTAssertEqual(Fixture.inputs(edited, "9")["value"] as? String, Self.photoLine, "an edit keeps the line as the workflow has it")
+
+        let composed = try workflow.filled(prompt: "an empty office", seed: 1, width: 1344, height: 768, images: ["place.png"],
+                                           compose: true, fixedLine: .lookOnly(people: false))
+        let line = try XCTUnwrap(Fixture.inputs(composed, "9")["value"] as? String)
+        XCTAssertFalse(line.contains("person"))
+        XCTAssertFalse(line.contains("skin"))
+        XCTAssertTrue(line.contains("unretouched photograph"))
+        XCTAssertEqual(Fixture.inputs(composed, "8")["value"] as? String, "an empty office")
+
+        let fromText = try workflow.filled(prompt: "a woman, portrait", seed: 1, width: 1024, height: 1024, images: [],
+                                           fixedLine: .lookOnly(people: true))
+        let portrait = try XCTUnwrap(Fixture.inputs(fromText, "9")["value"] as? String)
+        XCTAssertFalse(portrait.contains("Keep the person"))
+        XCTAssertTrue(portrait.contains("natural skin"))
+        XCTAssertTrue(Fixture.workflow(Fixture.generate).fixedSlots.isEmpty, "a prompt typed straight into the encoder has no fixed line")
+    }
+
+    func testAPlaceAndAPropAreAskedForWithNobodyInThem() throws {
+        let sandbox = try ComfySandbox()
+        let settings = sandbox.settings
+        let entries = ComfyLibrary.workflows(in: settings)
+        func plan(_ purpose: VisualPurpose?, pictures: [ReferenceImage] = [], edit: Bool = false) throws -> ComfyImageEngine.Plan {
+            var request = ImageGenerationRequest(prompt: "the picture", provider: .comfyUI, referenceImages: pictures)
+            request.brief = purpose.map { VisualBrief(purpose: $0, subject: "the picture") }
+            if edit {
+                request.referenceImageBase64 = Data("the picture".utf8).base64EncodedString()
+                request.isEdit = true
+            }
+            return try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
+        }
+        let place = try plan(.location)
+        XCTAssertEqual(place.fixedLine, .lookOnly(people: false))
+        XCTAssertTrue(place.prompt.hasSuffix("there are no people anywhere in the picture."))
+        // A place at another time of day is drawn from its own main picture.
+        let night = try plan(.location, pictures: [picture("location:Bureau")])
+        XCTAssertEqual(night.fixedLine, .lookOnly(people: false))
+        XCTAssertTrue(night.prompt.contains("there are no people anywhere in the picture."))
+        XCTAssertTrue(night.prompt.contains("The first picture is the location Bureau"))
+
+        let prop = try plan(.prop)
+        XCTAssertEqual(prop.fixedLine, .lookOnly(people: false))
+        XCTAssertTrue(prop.prompt.contains("no people and no hands"))
+
+        XCTAssertEqual(try plan(.character).fixedLine, .lookOnly(people: true))
+        XCTAssertEqual(try plan(.character).prompt, "the picture")
+        XCTAssertEqual(try plan(.costume, pictures: [picture("character:Noor")]).fixedLine, .lookOnly(people: true))
+        XCTAssertEqual(try plan(.shot, pictures: [picture("location:Harbour"), picture("character:Noor")]).fixedLine,
+                       .lookOnly(people: true))
+        XCTAssertEqual(try plan(.shot, pictures: [picture("location:Harbour"), picture("prop:Lantern")]).fixedLine,
+                       .lookOnly(people: false), "an insert of a lantern on a table: nobody's picture went with it")
+        XCTAssertEqual(try plan(.shot).fixedLine, .lookOnly(people: true), "a shot that says nothing either way may hold people")
+        XCTAssertEqual(try plan(nil).fixedLine, .lookOnly(people: true))
+        XCTAssertEqual(try plan(.shot, pictures: [picture("location:Harbour"), picture("shot:Shot 4")]).fixedLine,
+                       .lookOnly(people: true), "another shot of the scene may have its cast in it")
+
+        // The Prop Shop asks without saying what the picture is of; its words say it.
+        let shop = try ComfyImageEngine.plan(
+            for: ImageGenerationRequest(prompt: "Professional film-production prop concept image: Lantern. Brass.",
+                                        provider: .comfyUI),
+            settings: settings, entries: entries)
+        XCTAssertEqual(shop.fixedLine, .lookOnly(people: false))
+        XCTAssertTrue(shop.prompt.hasSuffix("no people and no hands."))
+
+        let edit = try plan(.edit, edit: true)
+        XCTAssertEqual(edit.fixedLine, .whole, "editing a picture is what the workflow's line was written for")
+        XCTAssertEqual(edit.prompt, "the picture")
+    }
+
+    // MARK: A shot's words for ComfyUI (28 Dec 2026: the scene's costume never reached the model)
+
+    func testAShotCarriesItsCastAndWardrobeInWordsAndItsOwnPictureList() throws {
+        let sandbox = try ComfySandbox()
+        let settings = sandbox.settings
+        let entries = ComfyLibrary.workflows(in: settings)
+        let cloud = "You are given 4 reference image(s) that define the visual identity of this shot. You MUST faithfully reproduce the appearance of each element shown:\n"
+            + "- Image 1 is the LOCATION seen from its camera angle \"Harbour / From the quay\". Match it.\n"
+            + "- Image 2 is character Noor. Match their face.\n"
+            + "- Image 3 is the costume \"Oilskins\" worn by Noor. Match the clothing.\n"
+            + "- Image 4 is the prop \"Lantern\". Match its exact design.\n"
+            + "Cinematic film still, professional cinematography. CU shot. Noor lifts the lantern."
+        var request = ImageGenerationRequest(
+            prompt: cloud, provider: .comfyUI,
+            referenceImages: [picture("character:Noor"), picture("costume:Noor:Oilskins"), picture("prop:Lantern"),
+                              picture("angle:Harbour / From the quay")])
+        request.brief = VisualBrief(purpose: .shot, subject: "Noor lifts the lantern. Setting: Harbour, night. "
+            + "One person in the frame: Noor: adult female, wearing Oilskins (yellow oilskin coat, black sea boots)")
+        let plan = try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
+
+        XCTAssertEqual(plan.pictures, [Data("angle:Harbour / From the quay".utf8), Data("character:Noor".utf8), Data("prop:Lantern".utf8)],
+                       "the place comes first, as a plain location picture does; the costume sheet is not sent")
+        XCTAssertFalse(plan.prompt.contains("You are given"), "the cloud list numbers pictures that are not sent")
+        XCTAssertFalse(plan.prompt.contains("Image 3"))
+        XCTAssertTrue(plan.prompt.hasPrefix("Cinematic film still, professional cinematography. CU shot. Noor lifts the lantern."))
+        XCTAssertTrue(plan.prompt.contains("One person in the frame: Noor: adult female, wearing Oilskins (yellow oilskin coat, black sea boots)"))
+        XCTAssertTrue(plan.prompt.contains("The first picture is the location seen from its camera angle Harbour / From the quay: "
+            + "frame the new picture from this same viewpoint"))
+        XCTAssertTrue(plan.prompt.contains("The second picture is Noor: keep this person's face, hair, skin and build exactly. "
+            + "Dress Noor as the text says, not as in this picture."))
+        XCTAssertTrue(plan.prompt.contains("The third picture is the prop Lantern: keep its exact design."))
+
+        // The framing in words leads the prompt and has the last word after the pictures are named.
+        request.brief?.framing = "close-up, the face fills the frame, at eye level."
+        let framed = try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
+        XCTAssertTrue(framed.prompt.hasPrefix("Close-up, the face fills the frame, at eye level. Cinematic film still"))
+        XCTAssertTrue(framed.prompt.hasSuffix("The place is where the scene happens; the framing is this: close-up, the face fills the frame, at eye level."))
+
+        // A composition sketch keeps the list its own instruction is in.
+        var sketched = request
+        sketched.referenceImages?.append(picture("sketch:Shot 4"))
+        XCTAssertTrue(try ComfyImageEngine.plan(for: sketched, settings: settings, entries: entries).prompt.contains("You are given 4 reference image(s)"))
+
+        // Nothing said about clothes: the portrait is all there is to go by.
+        request.brief = VisualBrief(purpose: .shot, subject: "Noor lifts the lantern. One person in the frame: Noor: adult female")
+        XCTAssertFalse(try ComfyImageEngine.plan(for: request, settings: settings, entries: entries).prompt.contains("Dress Noor"))
+        request.brief = nil
+        let plain = try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
+        XCTAssertFalse(plain.prompt.contains("in the frame"))
+        XCTAssertFalse(plain.prompt.contains("Dress Noor"))
+    }
+
+    func testOnlyAListOfTheKnownShapeIsTakenOut() {
+        XCTAssertEqual(ComfyImageEngine.withoutPictureList("a harbour at night"), "a harbour at night")
+        XCTAssertEqual(ComfyImageEngine.withoutPictureList("You are given 1 reference image(s) that define it:\n- Image 1 is the LOCATION (Harbour).\n\nThe shot."),
+                       "The shot.")
+        // As the app writes it: the shot's words start on the line after the list.
+        XCTAssertEqual(ComfyImageEngine.withoutPictureList("You are given 2 reference image(s) that define it:\n- Image 1 is the LOCATION (Harbour).\n- Image 2 is character Noor.\nThe shot.\nIts second line."),
+                       "The shot.\nIts second line.")
+        let onlyAList = "You are given 1 reference image(s) that define it:\n- Image 1 is the LOCATION (Harbour)."
+        XCTAssertEqual(ComfyImageEngine.withoutPictureList(onlyAList), onlyAList, "a prompt is never emptied")
+        XCTAssertEqual(ComfyImageEngine.legend(for: ["character:Noor"], dressedByText: true),
+                       "Use the attached pictures only for likeness and make one new picture of the scene described above. "
+                       + "The first picture is Noor: keep this person's face, hair, skin and build exactly. Dress Noor as the text says, not as in this picture.")
+    }
+
     func testAnEditNeverBecomesAFreshPicture() throws {
         let sandbox = try ComfySandbox()
         var settings = sandbox.settings

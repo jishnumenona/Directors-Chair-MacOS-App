@@ -37,6 +37,10 @@ public struct ComfyWorkflow: Sendable, Equatable {
     public let problem: String?
     /// Where the prompt text goes.
     public let promptSlots: [Slot]
+    /// The fixed lines the workflow joins to the prompt (the second half
+    /// of a joined string): a style line, or an editing instruction such
+    /// as "keep everything not mentioned the same". See `FixedLine`.
+    public let fixedSlots: [Slot]
     /// Where a random seed goes.
     public let seedSlots: [Slot]
     /// Nodes whose literal width and height set the picture size. Empty
@@ -108,6 +112,7 @@ public struct ComfyWorkflow: Sendable, Equatable {
         let output = outputs.max { Self.ancestors(of: $0, in: graph).count < Self.ancestors(of: $1, in: graph).count }
 
         var prompts: [Slot] = []
+        var fixed: [Slot] = []
         for id in ids {
             // A sampler or guider: it takes the model and the positive
             // conditioning ("positive"; "cond1" on a dual guider;
@@ -117,6 +122,10 @@ public struct ComfyWorkflow: Sendable, Equatable {
             else { continue }
             for slot in Self.textSlots(from: link, in: graph, seen: []) where !prompts.contains(slot) {
                 prompts.append(slot)
+            }
+            for slot in Self.textSlots(from: link, in: graph, seen: [], fixedHalf: true)
+            where !fixed.contains(slot) && !prompts.contains(slot) {
+                fixed.append(slot)
             }
         }
 
@@ -167,14 +176,15 @@ public struct ComfyWorkflow: Sendable, Equatable {
         }
         self.init(json: json, kind: kind, problem: problem, promptSlots: prompts, seedSlots: seeds,
                   sizeNodes: sizes, imageNodes: images, outputNode: output, modelFiles: files, pictureSlots: slots,
-                  makesNewPictures: fromText)
+                  makesNewPictures: fromText, fixedSlots: fixed)
     }
 
     private init(json: Data, kind: ComfyWorkflowKind, problem: String?, promptSlots: [Slot], seedSlots: [Slot],
                  sizeNodes: [String], imageNodes: [String], outputNode: String?, modelFiles: [String],
-                 pictureSlots: Int = 0, makesNewPictures: Bool = false) {
+                 pictureSlots: Int = 0, makesNewPictures: Bool = false, fixedSlots: [Slot] = []) {
         self.pictureSlots = pictureSlots
         self.makesNewPictures = makesNewPictures
+        self.fixedSlots = fixedSlots
         self.json = json
         self.kind = kind
         self.problem = problem
@@ -202,8 +212,11 @@ public struct ComfyWorkflow: Sendable, Equatable {
     /// `compose` = the pictures are references for a new picture (a place,
     /// people, props), not a picture being edited: the result is then drawn
     /// at `width` × `height` instead of at the first picture's shape.
+    ///
+    /// `fixedLine` = what becomes of the line the workflow joins to the
+    /// prompt (see `FixedLine`).
     public func filled(prompt: String, seed: UInt32, width: Int?, height: Int?, images: [String],
-                       compose: Bool = false) throws -> Data {
+                       compose: Bool = false, fixedLine: FixedLine = .whole) throws -> Data {
         guard var object = try JSONSerialization.jsonObject(with: json) as? [String: Any] else {
             throw ComfyError.workflow("The workflow file could not be read.")
         }
@@ -214,6 +227,13 @@ public struct ComfyWorkflow: Sendable, Equatable {
             object[id] = node
         }
         for slot in promptSlots { update(slot.node) { $0[slot.input] = prompt } }
+        if case .lookOnly(let people) = fixedLine {
+            for slot in fixedSlots {
+                update(slot.node) { inputs in
+                    if let line = inputs[slot.input] as? String { inputs[slot.input] = Self.lookOnly(line, people: people) }
+                }
+            }
+        }
         for slot in seedSlots { update(slot.node) { $0[slot.input] = Int(seed) } }
         if let width, let height {
             for id in sizeNodes { update(id) { $0["width"] = width; $0["height"] = height } }
@@ -566,33 +586,109 @@ public struct ComfyWorkflow: Sendable, Equatable {
     }
 
     /// Follows conditioning back from a sampler to the text that made it.
-    private static func textSlots(from id: String, in graph: [String: Node], seen: Set<String>) -> [Slot] {
+    private static func textSlots(from id: String, in graph: [String: Node], seen: Set<String>,
+                                  fixedHalf: Bool = false) -> [Slot] {
         guard let node = graph[id], !seen.contains(id) else { return [] }
         let seen = seen.union([id])
         for key in ["text", "prompt"] where node.inputs[key] != nil {
-            return stringSlots(node: id, input: key, in: graph, seen: seen)
+            return stringSlots(node: id, input: key, in: graph, seen: seen, fixedHalf: fixedHalf)
         }
         var found: [Slot] = []
         for key in ["conditioning", "positive", "conditioning_1", "conditioning_to"] {
-            if let parent = link(node.inputs[key]) { found += textSlots(from: parent, in: graph, seen: seen) }
+            if let parent = link(node.inputs[key]) {
+                found += textSlots(from: parent, in: graph, seen: seen, fixedHalf: fixedHalf)
+            }
         }
         return found
     }
 
     /// The literal a text input finally comes from. Joined strings keep
-    /// their second half (a fixed style line) and take the prompt in the first.
-    private static func stringSlots(node id: String, input: String, in graph: [String: Node], seen: Set<String>) -> [Slot] {
+    /// their second half (a fixed style line) and take the prompt in the
+    /// first. With `fixedHalf` the answer is the other way round: the
+    /// literals of the second halves met on the way to the prompt.
+    private static func stringSlots(node id: String, input: String, in graph: [String: Node], seen: Set<String>,
+                                    fixedHalf: Bool = false) -> [Slot] {
         guard let node = graph[id] else { return [] }
-        if node.inputs[input] is String { return [Slot(node: id, input: input)] }
+        if node.inputs[input] is String { return fixedHalf ? [] : [Slot(node: id, input: input)] }
         guard let parent = link(node.inputs[input]), let source = graph[parent], !seen.contains(parent) else { return [] }
         let seen = seen.union([parent])
         if source.inputs["string_a"] != nil {
-            return stringSlots(node: parent, input: "string_a", in: graph, seen: seen)
+            let first = stringSlots(node: parent, input: "string_a", in: graph, seen: seen, fixedHalf: fixedHalf)
+            guard fixedHalf else { return first }
+            return first + stringSlots(node: parent, input: "string_b", in: graph, seen: seen)
         }
         for key in ["value", "text", "string"] where source.inputs[key] != nil {
-            return stringSlots(node: parent, input: key, in: graph, seen: seen)
+            return stringSlots(node: parent, input: key, in: graph, seen: seen, fixedHalf: fixedHalf)
         }
         return []
+    }
+}
+
+// MARK: - The workflow's fixed line
+
+public extension ComfyWorkflow {
+
+    /// What becomes of the line a workflow joins to every prompt.
+    ///
+    /// A workflow made for editing a photograph ends its prompt with an
+    /// instruction to the editor, such as "Keep the person's identity,
+    /// face, pose, composition and everything not mentioned exactly the
+    /// same", followed by words for the look ("must look like a real,
+    /// unretouched photograph: natural skin with visible pores, ...").
+    /// That is right when the app edits a picture, and wrong when the app
+    /// makes a new one through the same workflow: asked for an empty
+    /// office, FLUX 3 drew a man in front of it (there was a "person" to
+    /// keep), and a close shot composed from that picture kept its
+    /// "composition exactly the same" and showed him instead of the
+    /// character (real model, 28 Dec 2026).
+    enum FixedLine: Equatable, Sendable {
+        /// Editing an existing picture: the line as the workflow has it.
+        case whole
+        /// A new picture, from text or from reference pictures: only the
+        /// sentences about the look. `people` false also drops what is
+        /// said about skin and faces, for a picture with nobody in it.
+        case lookOnly(people: Bool)
+    }
+
+    /// The part of a fixed line that describes the look. Sentences that
+    /// tell an editor what to keep are left out; with `people` false, so
+    /// is whatever speaks of a person (a whole sentence, or one item of a
+    /// list after a colon).
+    static func lookOnly(_ line: String, people: Bool) -> String {
+        func has(_ words: [String], in text: String) -> Bool {
+            words.contains { word in
+                text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: word) + "\\b",
+                           options: [.regularExpression, .caseInsensitive]) != nil
+            }
+        }
+        let keeping = ["keep", "keeps", "keeping", "preserve", "preserving", "maintain", "retain", "unchanged", "untouched",
+                       "identical", "exactly the same", "do not change", "don't change", "do not alter", "don't alter"]
+        let person = ["person", "person's", "people", "face", "faces", "facial", "skin", "pores", "hair", "eyes", "body",
+                      "complexion", "wrinkles", "portrait", "identity", "pose", "expression"]
+
+        var kept: [String] = []
+        var sentence = ""
+        var sentences: [String] = []
+        for character in line {
+            sentence.append(character)
+            if ".!?\n".contains(character) { sentences.append(sentence); sentence = "" }
+        }
+        if !sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sentences.append(sentence) }
+
+        for raw in sentences {
+            let whole = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !whole.isEmpty, !has(keeping, in: whole) else { continue }
+            guard !people, has(person, in: whole) else { kept.append(whole); continue }
+            // A list after a colon ("a real photograph: natural skin, real fabric, ..."): only the items about a person go.
+            guard let colon = whole.range(of: ": ") else { continue }
+            let head = String(whole[..<colon.lowerBound])
+            guard !has(person, in: head) else { continue }
+            var tail = String(whole[colon.upperBound...])
+            let end = tail.last.map { ".!?".contains($0) } == true ? String(tail.removeLast()) : ""
+            let items = tail.components(separatedBy: ", ").filter { !has(person, in: $0) }
+            kept.append(items.isEmpty ? head + end : head + ": " + items.joined(separator: ", ") + end)
+        }
+        return kept.joined(separator: " ")
     }
 }
 

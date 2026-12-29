@@ -283,6 +283,12 @@ Buttons: **Start**, **Stop**, **Open in Browser**, **Check**. **Workflows not us
 | Using models you already have, without a second download | Workflows that are not in API format, are larger than 5 MB, or name a model file that is missing: these are skipped |
 | | Reference pictures: it uses only as many as your editing workflow has places for |
 
+**What the app writes into your workflow.** Each run fills in the prompt, a new seed, the size and the pictures, and leaves every other setting as you saved it.
+
+- **A workflow that joins a fixed line to the prompt** (a second text box wired into the same text as the prompt, as editing workflows often have) is treated two ways. When the app **edits a picture**, the fixed line is sent as you wrote it. When the app **makes a new picture** through that workflow, only the sentences of the line that describe the look are sent; the sentences that tell the model what to keep ("Keep the person's identity, face, pose, composition and everything not mentioned exactly the same") are left out, because a new picture has nothing to keep. Sent with a new picture, such a sentence makes the model draw a person where none was asked for.
+- **A place and a prop are asked for with nobody in them.** The app adds "there are no people anywhere in the picture" to a location's picture, its times of day and its camera angles, and "no people and no hands" to a prop's. For these, words about skin and faces in your fixed line are left out too.
+- A shot is drawn with people unless the pictures sent with it are only of a place and props.
+
 **What it saves:** the folders, workflows and switches, in the app's preferences on this Mac.
 
 **Cost and plan:** free on every plan.

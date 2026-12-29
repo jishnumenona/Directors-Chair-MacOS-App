@@ -40,18 +40,108 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         var compose = false
         /// The request's prompt, with what each reference picture is when composing.
         var prompt = ""
+        /// What becomes of the line the workflow joins to the prompt: kept
+        /// whole for an edit, only its look for a new picture.
+        var fixedLine = ComfyWorkflow.FixedLine.whole
+    }
+
+    /// The cloud prompt opens with its own list of the pictures ("You are
+    /// given 4 reference image(s) … - Image 3 is the costume …"), written
+    /// for a service that receives every one of them. Fewer go to ComfyUI,
+    /// in another order, and the legend says what each of those is, so the
+    /// list is taken out: left in, it called the prop's picture a costume.
+    /// The list is its opening line and the "- Image N …" lines under it;
+    /// the shot's own words follow on the next line.
+    static func withoutPictureList(_ prompt: String) -> String {
+        var lines = prompt.components(separatedBy: "\n")
+        guard let first = lines.first, first.hasPrefix("You are given "), first.contains("reference image") else { return prompt }
+        var end = 1
+        while end < lines.count, lines[end].hasPrefix("- Image ") { end += 1 }
+        while end < lines.count, lines[end].trimmingCharacters(in: .whitespaces).isEmpty { end += 1 }
+        guard end > 1, end < lines.count else { return prompt }
+        lines.removeSubrange(0..<end)
+        return lines.joined(separator: "\n")
+    }
+
+    /// The people of a shot or a scene in words, each with what they wear
+    /// ("One person in the frame: Iris Rao: … wearing Bureau Grays
+    /// (charcoal-grey knit pullover, …)"): the line the model inside the
+    /// app draws its cast from. The cloud prompt names a costume and
+    /// leaves the garments to the costume's picture, which is not sent here.
+    static func castLine(of request: ImageGenerationRequest) -> String? {
+        guard let brief = request.brief, brief.purpose == .shot || brief.purpose == .scene,
+              let start = brief.subject.range(of: StoryboardSubjects.castLinePattern, options: .regularExpression)
+        else { return nil }
+        let line = brief.subject[start.lowerBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? nil : line
+    }
+
+    /// A shot's framing in words ("close-up, the face fills the frame, at
+    /// eye level"), as the model inside the app is given it. The cloud
+    /// prompt says "CU shot", which a small model reads as nothing: with a
+    /// place's picture attached, every shot came out as that picture's
+    /// wide view with a person standing in it (FLUX.2 klein, 28 Dec 2026).
+    static func framing(of request: ImageGenerationRequest) -> String? {
+        guard let brief = request.brief, brief.purpose == .shot || brief.purpose == .scene,
+              let framing = brief.framing?.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "."))),
+              !framing.isEmpty else { return nil }
+        return framing
+    }
+
+    /// What the picture is of: what the surface said, or, when it said
+    /// nothing, what its prompt shows (the same reading the model inside
+    /// the app uses, so a prop asked for without a brief is still a prop).
+    static func purpose(of request: ImageGenerationRequest) -> VisualPurpose {
+        request.brief?.purpose ?? StoryboardSubjects.inferredPurpose(fromPrompt: request.prompt)
+    }
+
+    /// Whether the picture asked for has people in it. A place and a prop
+    /// never do (the same rule the model inside the app draws by); a
+    /// character and a costume always do; anything else does unless the
+    /// pictures going with it are known and none is of a person (an
+    /// insert of a lantern on a table, an empty room).
+    static func showsPeople(_ request: ImageGenerationRequest, labels: [String]) -> Bool {
+        switch purpose(of: request) {
+        case .location, .prop: return false
+        case .character, .costume: return true
+        default:
+            let kinds = labels.map { $0.split(separator: ":").first.map(String.init)?.lowercased() ?? "" }
+                .filter { !$0.isEmpty }
+            return kinds.isEmpty || kinds.contains { ["character", "costume", "shot"].contains($0) }
+        }
+    }
+
+    /// Said after the prompt for a picture that must hold nobody: a place
+    /// is the place itself and a prop is the object alone. A person drawn
+    /// into a place's picture is then copied into every shot set there.
+    static func emptiness(for request: ImageGenerationRequest) -> String {
+        switch purpose(of: request) {
+        case .location: return "The place is empty: there are no people anywhere in the picture."
+        case .prop: return "The object is alone in the picture: no people and no hands."
+        default: return ""
+        }
     }
 
     /// What each reference picture is, for a model that sees only pictures
     /// in order: "The first picture is the location Harbour: keep …".
-    static func legend(for labels: [String]) -> String {
+    ///
+    /// `dressedByText` = the prompt says what each person wears. A person's
+    /// picture is then for the face only: without saying so, the model
+    /// dresses everyone as their portrait does, whatever the scene's
+    /// costume is (real model, 28 Dec 2026: the grey office clothes asked
+    /// for came out as the portrait's white tunic in two shots of two).
+    static func legend(for labels: [String], dressedByText: Bool = false) -> String {
         let sentences = labels.enumerated().compactMap { index, label -> String? in
             let parts = label.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
             let name = parts.dropFirst().joined(separator: ":")
             let ordinal = StoryboardPromptStyler.ordinal(index + 1)
             switch parts.first?.lowercased() ?? "" {
             case "location": return "The \(ordinal) picture is the location\(name.isEmpty ? "" : " \(name)"): keep its architecture, layout and details."
-            case "character": return "The \(ordinal) picture is \(name.isEmpty ? "a character" : name): keep this person's face, hair, skin and build exactly."
+            case "angle": return "The \(ordinal) picture is the location seen from its camera angle\(name.isEmpty ? "" : " \(name)"): frame the new picture from this same viewpoint and keep its architecture, layout and details."
+            case "character":
+                let who = name.isEmpty ? "a character" : name
+                return "The \(ordinal) picture is \(who): keep this person's face, hair, skin and build exactly."
+                    + (dressedByText ? " Dress \(name.isEmpty ? "them" : name) as the text says, not as in this picture." : "")
             case "costume": return "The \(ordinal) picture is a costume\(name.isEmpty ? "" : " (\(name.replacingOccurrences(of: ":", with: ", ")))"): keep these garments."
             case "prop": return "The \(ordinal) picture is the prop\(name.isEmpty ? "" : " \(name)"): keep its exact design."
             case "shot": return "The \(ordinal) picture is \(name.isEmpty ? "another shot" : name) of the same scene: keep the same place, light, cast and wardrobe, from a new angle."
@@ -87,11 +177,40 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         let references = AIServiceClient.onDeviceReferences(for: request)
         let pictures = references.pictures
         /// A new picture drawn from reference pictures, at the requested shape.
+        let empty = Self.emptiness(for: request)
+        let asked = empty.isEmpty ? request.prompt : request.prompt + "\n\n" + empty
         func composing(with edit: ComfyWorkflowEntry) -> Plan {
             let count = min(pictures.count, edit.workflow.pictureSlots)
-            let legend = Self.legend(for: Array(references.labels.prefix(count)))
-            return Plan(entry: edit, pictures: Array(pictures.prefix(count)), width: size.width, height: size.height,
-                        compose: true, prompt: legend.isEmpty ? request.prompt : request.prompt + "\n\n" + legend)
+            // The place first (its plain picture or a camera angle's), then
+            // the rest in the order they came.
+            let kind: (String) -> String = { $0.split(separator: ":").first.map(String.init)?.lowercased() ?? "" }
+            let chosen = zip(pictures.prefix(count), references.labels.prefix(count)).enumerated()
+                .sorted { a, b in
+                    let (first, second) = (["location", "angle"].contains(kind(a.element.1)), ["location", "angle"].contains(kind(b.element.1)))
+                    return first != second ? first : a.offset < b.offset
+                }
+                .map(\.element)
+            let labels = chosen.map(\.1)
+            let cast = Self.castLine(of: request)
+            let framing = Self.framing(of: request)
+            // A composition sketch comes with its own instruction in the
+            // cloud list (place things where the shapes are, copy none of
+            // its lines), which the legend has no words for: that list stays.
+            let sketched = (request.referenceImages ?? []).contains { kind($0.label) == "sketch" }
+            var words = sketched ? request.prompt : Self.withoutPictureList(request.prompt)
+            // The framing leads, and is said again after the pictures are
+            // named: "keep its layout" about the place is otherwise the
+            // last word on how the picture is framed.
+            if let framing { words = framing.prefix(1).uppercased() + framing.dropFirst() + ". " + words }
+            if let cast { words += "\n\n" + cast }
+            if !empty.isEmpty { words += "\n\n" + empty }
+            var legend = Self.legend(for: labels, dressedByText: cast?.contains("wearing ") ?? false)
+            if let framing, !legend.isEmpty {
+                legend += " The place is where the scene happens; the framing is this: \(framing)."
+            }
+            return Plan(entry: edit, pictures: chosen.map(\.0), width: size.width, height: size.height,
+                        compose: true, prompt: legend.isEmpty ? words : words + "\n\n" + legend,
+                        fixedLine: .lookOnly(people: Self.showsPeople(request, labels: labels)))
         }
         let generate = ComfyLibrary.chosen(.generate, in: settings, from: entries)
         let edit = ComfyLibrary.chosen(.edit, in: settings, from: entries)
@@ -109,7 +228,8 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
             return composing(with: edit)
         }
         if let generate {
-            return Plan(entry: generate, pictures: [], width: size.width, height: size.height, prompt: request.prompt)
+            return Plan(entry: generate, pictures: [], width: size.width, height: size.height, prompt: asked,
+                        fixedLine: .lookOnly(people: Self.showsPeople(request, labels: [])))
         }
         if !pictures.isEmpty, let edit {
             return composing(with: edit)
@@ -136,7 +256,8 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         }
         let workflow = plan.entry.workflow
         let graph = try workflow.filled(prompt: plan.prompt, seed: UInt32.random(in: 1...UInt32.max),
-                                        width: plan.width, height: plan.height, images: names, compose: plan.compose)
+                                        width: plan.width, height: plan.height, images: names, compose: plan.compose,
+                                        fixedLine: plan.fixedLine)
         let id = try await client.queue(graph)
         let picture: Data
         do {
