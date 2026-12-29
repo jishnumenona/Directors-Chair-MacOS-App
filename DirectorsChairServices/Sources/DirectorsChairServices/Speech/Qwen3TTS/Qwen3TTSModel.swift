@@ -289,6 +289,23 @@ final class Qwen3TTSModel {
     func generateCodes(
         prompt: Prompt, seed: UInt64?, maxFrames: Int, repetitionPenalty: Float, penaltyWindow: Int?
     ) throws -> [[Int32]] {
+        try generateCodes(
+            prompt: prompt, seed: seed, maxFrames: maxFrames, repetitionPenalty: repetitionPenalty,
+            penaltyWindow: penaltyWindow, minFrames: Self.minFrames(textTokens: prompt.textTokenCount)
+        )
+    }
+
+    /// How many frames must be spoken before the model may end: one per text token, at least
+    /// three, at most a second's worth (12). Copying a long reference take, the model sampled
+    /// end-of-speech as its very first token for a one-word line ("Mine.", "Raining." on Echoes
+    /// of Tomorrow, 28 Dec 2026), which left the line with no audio at all, every time.
+    static func minFrames(textTokens: Int) -> Int {
+        min(max(3, textTokens), 12)
+    }
+
+    func generateCodes(
+        prompt: Prompt, seed: UInt64?, maxFrames: Int, repetitionPenalty: Float, penaltyWindow: Int?, minFrames: Int
+    ) throws -> [[Int32]] {
         let talkerConfig = config.talker
 
         if let seed {
@@ -304,6 +321,9 @@ final class Qwen3TTSModel {
             maskValues[id] = -Float.infinity
         }
         let controlMask = MLXArray(maskValues).reshaped(1, vocabSize)
+        // The same mask with end-of-speech shut out too, for the first `minFrames` frames.
+        maskValues[eosTokenId] = -Float.infinity
+        let startMask = MLXArray(maskValues).reshaped(1, vocabSize)
 
         let cache = talker.makeCache()
         let codeCache = talker.codePredictor.makeCache()
@@ -320,7 +340,7 @@ final class Qwen3TTSModel {
                 logits,
                 temperature: sampling.temperature,
                 topK: sampling.topK,
-                additiveMask: controlMask,
+                additiveMask: step < minFrames ? startMask : controlMask,
                 repetitionPenalty: repetitionPenalty,
                 generatedTokens: penaltyWindow.map { Array(firstCodes.suffix($0)) } ?? firstCodes,
                 eosTokenId: eosTokenId

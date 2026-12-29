@@ -1650,7 +1650,7 @@ A picture that failed is still wanted, and the next call tries it again. A failu
 
 Limits to tell the person about:
 
-- An angle's picture made this way is a new drawing of the place, from words and the primary picture. It is not composed in the Studio: there is no sketch and no camera placement. How well the view follows the angle's description on the real picture model is not yet measured.
+- An angle's picture made this way is a new drawing of the place, from words and the primary picture. It is not composed in the Studio: there is no sketch and no camera placement. With the picture model on this Mac the view does not move: the picture comes out almost the same as the primary picture, whatever the description says (checked on the real model, 28 Dec 2026). That keeps the place the same from shot to shot, but it is not a new view; an online image service has not been checked.
 - Only the front picture of a costume is made, and only the base picture of a character.
 - You cannot judge a likeness as the person can. Look at a picture with `sources_rescan` and `source_view`, and ask the person to look too.
 
@@ -2336,7 +2336,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **`assistant_run` checks no plan and shows no approval card or cost.** `assistant_tools` reports the plan the chat would need; nothing enforces it here.
 - **`project_shot_pictures` cannot say what a run will cost before it runs.** It has no `list`. `project_reference_pictures` with `list: true` reports the image service and whether it is on this Mac; a shot picture then costs about $0.04 online and nothing on this Mac.
 - **`project_reference_pictures` does not make every reference picture.** It makes a character's base picture and not the six angles, a costume's front picture and not its other five, a location's primary picture and the Day, Night, Golden Hour and Overcast pictures its scenes use and no other time of day, and no floor plan.
-- **An angle's picture made by `project_reference_pictures` is not a Studio composition.** It is a new drawing of the place from the angle's name and description and the location's primary picture, with no sketch and no camera placement. How well the view follows the description is not yet measured.
+- **An angle's picture made by `project_reference_pictures` is not a Studio composition.** It is a new drawing of the place from the angle's name and description and the location's primary picture, with no sketch and no camera placement. With the picture model on this Mac the view does not move: the picture comes out almost the same as the primary picture, whatever the description says (checked on the real model, 28 Dec 2026). That keeps the place the same from shot to shot, but it is not a new view; an online image service has not been checked.
 - **A reference picture that keeps failing is tried again on every call.** It does not hold back the others: a failure does not use up `limit`. Read `failed` in the answer for the reason.
 - **An agent cannot hear the voices it makes.** `sound_voice_candidates` returns file paths; a person must listen, or the agent chooses blind.
 - **The manual tools are not loaded up front.** In Claude Code only the ten tools named in "How calls behave" are loaded at the start; `manual_index`, `manual_read` and `manual_search` are found by tool search, as the connection instructions tell the agent to do.

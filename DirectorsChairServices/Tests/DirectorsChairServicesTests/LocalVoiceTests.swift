@@ -503,4 +503,15 @@ final class LocalVoiceTests: XCTestCase {
         XCTAssertEqual(read.samples.count, 2_400)
         XCTAssertEqual(read.samples[10], sin(1.0) * 0.5, accuracy: 0.001)
     }
+
+    /// A one-word line ended before it began when copying a long reference
+    /// take ("Mine." had no audio at all): the model may not end a line
+    /// until it has spoken a frame per text token, at least three and at
+    /// most a second's worth.
+    func testALineCannotEndBeforeItHasBegun() {
+        XCTAssertEqual(Qwen3TTSModel.minFrames(textTokens: 0), 3)
+        XCTAssertEqual(Qwen3TTSModel.minFrames(textTokens: 2), 3)
+        XCTAssertEqual(Qwen3TTSModel.minFrames(textTokens: 7), 7)
+        XCTAssertEqual(Qwen3TTSModel.minFrames(textTokens: 80), 12)
+    }
 }

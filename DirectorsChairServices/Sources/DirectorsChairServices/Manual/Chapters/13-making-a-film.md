@@ -612,7 +612,7 @@ These are the gaps that most affect following this method today. Each chapter's 
 **Agents**
 
 - `project_reference_pictures` (MCP) makes a costume's front picture, a prop's concept picture and a named angle's picture, besides the characters' and locations' own. It does not make a costume's other five pictures, a character's six angle views, a floor plan, or a location picture for a time of day other than Day, Night, Golden Hour and Overcast.
-- An angle's picture made by that tool is a new drawing of the place from the angle's name and description and the location's primary picture. It is not a Studio composition, and how well the view follows the description is not yet measured.
+- An angle's picture made by that tool is a new drawing of the place from the angle's name and description and the location's primary picture. It is not a Studio composition. With the picture model on this Mac the view does not move: the picture comes out almost the same as the primary picture, whatever the description says (checked on the real model, 28 Dec 2026). That keeps the place the same from shot to shot, but it is not a new view; an online image service has not been checked.
 - The project tools ask nobody and check no plan, and no tool undoes them. The person can: each change is one step, **Edit › Undo Agent Change**. Undo does not remove a file a tool wrote. `project_put` does not check names, follow a rename or renumber shots.
 - An outside agent runs the Assistant's tools through `assistant_run` with no approval card, no cost shown and no plan check. The Assistant cannot call an MCP tool.
 
