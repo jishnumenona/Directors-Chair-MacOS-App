@@ -508,6 +508,29 @@ final class LocalVoiceTests: XCTestCase {
     /// take ("Mine." had no audio at all): the model may not end a line
     /// until it has spoken a frame per text token, at least three and at
     /// most a second's worth.
+    /// N-044: a take is saved without the silence the model leaves before
+    /// the first word and after the last; the words and the pauses between
+    /// them are kept whole.
+    func testATakeIsSavedWithoutItsSilentEnds() {
+        let rate = 24_000
+        func tone(_ seconds: Double) -> [Float] { (0..<Int(seconds * Double(rate))).map { sin(Float($0) * 0.05) * 0.4 } }
+        // The hiss a copied voice leaves in its silences: about -50 dB.
+        func hush(_ seconds: Double) -> [Float] { [Float](repeating: 0.003, count: Int(seconds * Double(rate))) }
+        let take = hush(0.6) + tone(1.0) + hush(0.8) + tone(0.5) + hush(0.4)
+        let trimmed = LocalVoiceSound.trimmed(take, sampleRate: rate)
+        // 1.0 + 0.8 + 0.5 of speech and pause, with 50 ms kept at each end.
+        XCTAssertEqual(Double(trimmed.count) / Double(rate), 2.3 + 0.10, accuracy: 0.03)
+        // The pause inside is still there, whole.
+        let middle = trimmed[Int(1.3 * Double(rate))..<Int(1.6 * Double(rate))]
+        XCTAssertLessThan(middle.map { abs($0) }.max() ?? 1, 0.004)
+        // No click: both ends start from nothing.
+        XCTAssertEqual(trimmed.first ?? 1, 0, accuracy: 0.0001)
+        XCTAssertEqual(trimmed.last ?? 1, 0, accuracy: 0.0001)
+        // A take with no silence to lose, and one with nothing loud in it, come back as they are.
+        XCTAssertEqual(LocalVoiceSound.trimmed(tone(1), sampleRate: rate), tone(1))
+        XCTAssertEqual(LocalVoiceSound.trimmed(hush(1), sampleRate: rate), hush(1))
+    }
+
     func testALineCannotEndBeforeItHasBegun() {
         XCTAssertEqual(Qwen3TTSModel.minFrames(textTokens: 0), 3)
         XCTAssertEqual(Qwen3TTSModel.minFrames(textTokens: 2), 3)

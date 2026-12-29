@@ -214,9 +214,9 @@ final class ProjectToolsTests: XCTestCase {
         let opening = try XCTUnwrap(film["scenes"]?.arrayValue?.first)
         XCTAssertEqual(opening["linesByTake"]?.intValue, 1)
         XCTAssertEqual(opening["linesByWords"]?.intValue, 1)
-        // The take and its breath, a two-second action, then two words and a question mark.
-        let second = FilmClock.spokenSeconds(of: "Where, exactly?", wpm: 150)
-        XCTAssertEqual(opening["seconds"]?.doubleValue ?? 0, 4 + FilmClock.takeTail + 2 + second, accuracy: 0.02)
+        // The take and its breath, the shortest action, then two words and a question mark.
+        let second = FilmClock.spokenSeconds(of: "Where, exactly?", wpm: FilmClock.standardWPM)
+        XCTAssertEqual(opening["seconds"]?.doubleValue ?? 0, 4 + FilmClock.takeTail + FilmClock.standardActionSeconds + second, accuracy: 0.02)
 
         let scene = try await call(host, "project_timing", ["scene": "Opening"])
         let items = try XCTUnwrap(scene["items"]?.arrayValue)

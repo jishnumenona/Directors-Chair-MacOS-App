@@ -27,7 +27,7 @@ final class FilmClockTests: XCTestCase {
         var line = Dialogue(character: "Iris", text: "You sleep here again, the union bills me for a hotel.")
         let estimate = FilmClock.seconds(of: line, wpm: 150, folder: folder)
         // 11 words at 150 a minute, one comma, one full stop.
-        XCTAssertEqual(estimate, 11.0 / 150 * 60 + 0.25 + 0.5, accuracy: 0.001)
+        XCTAssertEqual(estimate, 11.0 / 150 * 60 + FilmClock.standardCommaPause + FilmClock.standardSentencePause, accuracy: 0.001)
         XCTAssertEqual(FilmClock.basis(of: line, folder: folder), .estimate)
 
         line.audioFilePath = try take("a", seconds: 5.9)
@@ -47,6 +47,20 @@ final class FilmClockTests: XCTestCase {
                        "a take that is not there does not count")
     }
 
+    /// N-044 (owner, 28 Dec 2026: "the dialogue delivery feels … sluggish").
+    /// The wait between two people's words is the gap after a take, and it
+    /// is what people leave each other in conversation, not a third of a
+    /// second on top of the take's own silence.
+    func testAReplyDoesNotComeLate() {
+        XCTAssertEqual(FilmClock.takeTail, 0.15, accuracy: 0.001)
+        // The estimate for a line nobody has voiced is set from real takes:
+        // these eleven words measured 3.4 s spoken, and were estimated at 5.2 s.
+        let line = Dialogue(character: "Kav", text: "You sleep here again, the union bills me for a hotel.")
+        let estimate = FilmClock.seconds(of: line, wpm: FilmClock.standardWPM, folder: nil)
+        XCTAssertEqual(estimate, 11.0 / 180 * 60 + 0.15 + 0.20, accuracy: 0.001)
+        XCTAssertLessThan(estimate, 4.2)
+    }
+
     func testATakeMadeAgainIsMeasuredAgain() throws {
         var line = Dialogue(character: "Iris", text: "Raining.")
         line.audioFilePath = try take("b", seconds: 2)
@@ -61,9 +75,12 @@ final class FilmClockTests: XCTestCase {
     }
 
     func testAnActionLastsAsLongAsItsWordsTakeToRead() {
-        XCTAssertEqual(FilmClock.seconds(of: Action(description: "She runs.")), 2, "never under two seconds")
-        let long = Array(repeating: "word", count: 45).joined(separator: " ")
-        XCTAssertEqual(FilmClock.seconds(of: Action(description: long)), 15, accuracy: 0.001, "45 words at 180 a minute")
+        XCTAssertEqual(FilmClock.seconds(of: Action(description: "She runs.")), FilmClock.standardActionSeconds, "never under the shortest")
+        let long = Array(repeating: "word", count: 24).joined(separator: " ")
+        XCTAssertEqual(FilmClock.seconds(of: Action(description: long)), 6, accuracy: 0.001, "24 words at 240 a minute")
+        // N-044: with nothing said, a hold of more than 8 s on one picture
+        // read as the film having stopped.
+        XCTAssertEqual(FilmClock.maxActionSeconds, 8)
         let endless = Array(repeating: "word", count: 400).joined(separator: " ")
         XCTAssertEqual(FilmClock.seconds(of: Action(description: endless)), FilmClock.maxActionSeconds)
         var trimmed = Action(description: long)
@@ -79,14 +96,15 @@ final class FilmClockTests: XCTestCase {
         let scene = Scene(name: "S", description: "", dialogues: [first],
                           actions: [Action(description: "She runs."), attached],
                           narrations: [Narration(text: "Later.")])
-        // The take and its breath, a two-second action, the narration's floor; the attached action takes no time.
-        XCTAssertEqual(FilmClock.seconds(of: scene, wpm: 150, folder: folder), 3 + FilmClock.takeTail + 2 + 2, accuracy: 0.01)
+        // The take and its breath, the shortest action, the narration's floor; the attached action takes no time.
+        let floor = FilmClock.standardActionSeconds
+        XCTAssertEqual(FilmClock.seconds(of: scene, wpm: 150, folder: folder), 3 + FilmClock.takeTail + floor + floor, accuracy: 0.01)
         XCTAssertEqual(FilmClock.seconds(of: Scene(name: "Empty", description: ""), wpm: 150, folder: folder), FilmClock.minSceneSeconds)
 
         var project = Project(name: "Clock")
         project.sequences = [Sequence(name: "One", scenes: [scene, Scene(name: "Empty", description: "")])]
-        XCTAssertEqual(FilmClock.seconds(of: project, folder: folder), 3 + FilmClock.takeTail + 4 + 5, accuracy: 0.01)
-        XCTAssertEqual(FilmClock.wpm(of: project), 150)
+        XCTAssertEqual(FilmClock.seconds(of: project, folder: folder), 3 + FilmClock.takeTail + 2 * floor + 5, accuracy: 0.01)
+        XCTAssertEqual(FilmClock.wpm(of: project), FilmClock.standardWPM)
         project.readingSpeedWPM = 120
         XCTAssertEqual(FilmClock.wpm(of: project), 120)
         project.readingSpeedWPM = 9_000
@@ -108,8 +126,8 @@ final class FilmClockTests: XCTestCase {
         defer { FilmClock.settings = saved }
         let store = UserDefaults(suiteName: "dc-clock-\(UUID().uuidString)")!
         FilmClock.settings = store
-        XCTAssertEqual(FilmClock.defaultWPM, 150)
-        XCTAssertEqual(FilmClock.seconds(of: Action(description: "She runs.")), 2)
+        XCTAssertEqual(FilmClock.defaultWPM, FilmClock.standardWPM)
+        XCTAssertEqual(FilmClock.seconds(of: Action(description: "She runs.")), FilmClock.standardActionSeconds)
         let plain = FilmClock.spokenSeconds(of: "One, two. Three…", wpm: 150)
 
         store.set(120, forKey: "pref.timeline.wpm")
@@ -117,7 +135,7 @@ final class FilmClockTests: XCTestCase {
         store.set(4.0, forKey: "pref.timeline.actionDuration")
         XCTAssertEqual(FilmClock.defaultWPM, 120)
         XCTAssertEqual(FilmClock.wpm(of: Project(name: "No speed of its own")), 120)
-        XCTAssertEqual(FilmClock.spokenSeconds(of: "One, two. Three…", wpm: 150), plain + 0.75, accuracy: 0.001)
+        XCTAssertEqual(FilmClock.spokenSeconds(of: "One, two. Three…", wpm: 150), plain + 1.0 - FilmClock.standardCommaPause, accuracy: 0.001)
         XCTAssertEqual(FilmClock.seconds(of: Action(description: "She runs.")), 4, "the shortest action is the setting")
         store.set(9_999, forKey: "pref.timeline.wpm")
         XCTAssertEqual(FilmClock.defaultWPM, FilmClock.maxWPM, "a setting out of range is brought into it")

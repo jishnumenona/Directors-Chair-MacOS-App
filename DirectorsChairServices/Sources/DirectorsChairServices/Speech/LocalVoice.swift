@@ -399,6 +399,48 @@ public enum LocalVoiceSound {
         return gain > 1 ? samples.map { $0 * gain } : samples
     }
 
+    /// A take with the silence cut off both ends, leaving 50 ms of it.
+    ///
+    /// The models start a take with silence and leave more after the last
+    /// word: over the 87 lines of Echoes of Tomorrow (28 Dec 2026) that was
+    /// 0.27 s before the first word and 0.15 s after the last, on average,
+    /// and as much as 0.9 s. A line lasts as long as its take, so every
+    /// reply came that much late and the film played back slowly. The words
+    /// themselves, and the pauses between them, are not touched.
+    ///
+    /// The ends are found a hundredth of a second at a time: the first and
+    /// the last stretch whose loudest sample is above -42 dB. That is under
+    /// the softest start of a word measured (an f begins near -45 dB and is
+    /// inside the 50 ms kept) and over the hiss a copied voice leaves in its
+    /// silences (-50 dB and lower), which a lower bar would take for
+    /// speech. A take with nothing that loud is returned as it is.
+    public static func trimmed(_ samples: [Float], sampleRate: Int) -> [Float] {
+        let window = max(1, sampleRate / 100)
+        guard samples.count > window * 4 else { return samples }
+        let floor = Float(pow(10, -42.0 / 20))
+        func loud(_ start: Int) -> Bool {
+            for index in start..<min(samples.count, start + window) where abs(samples[index]) >= floor { return true }
+            return false
+        }
+        var first = 0
+        while first < samples.count, !loud(first) { first += window }
+        guard first < samples.count else { return samples }
+        var last = ((samples.count - 1) / window) * window
+        while last > first, !loud(last) { last -= window }
+        let keep = sampleRate * 50 / 1000
+        let from = max(0, first - keep), to = min(samples.count, last + window + keep)
+        guard from > 0 || to < samples.count else { return samples }
+        var kept = Array(samples[from..<to])
+        // A cut in the middle of a breath clicks: 5 ms of fade at each end.
+        let fade = min(kept.count / 2, max(1, sampleRate * 5 / 1000))
+        for index in 0..<fade {
+            let gain = Float(index) / Float(fade)
+            kept[index] *= gain
+            kept[kept.count - 1 - index] *= gain
+        }
+        return kept
+    }
+
     /// A sound file as mono samples between -1 and 1, at its own rate.
     public static func read(_ url: URL) throws -> LocalVoiceAudio {
         let file = try AVAudioFile(forReading: url)

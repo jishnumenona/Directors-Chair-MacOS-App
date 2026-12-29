@@ -241,8 +241,8 @@ Every save writes `schema_version` 2 and stamps `saved_by_app_version`, `saved_b
 | `project_icon` | path | optional | (empty) | The icon picture |
 | `languages` | [string] | optional | (`["English"]`) | Languages used in dialogue. No screen edits it |
 | `preview_resolution` | string | optional | `720p` (1280 × 720), `1080p` (1920 × 1080), `4k` (3840 × 2160) (`1080p`) | The size every generated shot, scene and location preview is delivered at. Always 16:9. An unknown value is read as `1080p` |
-| `picture_look` | string | optional | `sketch`, `comic` (none) | The look of pictures drawn on this Mac for this project, set in Project Settings under **GENERATED PREVIEWS**. With the key absent, the project follows the app's **Look** in **Settings › AI Services**. Any other text is kept and read as absent. It has no effect on pictures made by an online service |
-| `reading_speed_wpm` | int | optional | 80 to 260 (none) | The reading speed, in words a minute, that times lines with no voice take and no length set by hand. Saved when you change **WPM:** on the Timeline. With the key absent, the app uses the **Words Per Minute** setting of the Mac it runs on (150 unless changed), and the app leaves the key out while **WPM:** equals that setting. A value outside the range is pulled into it |
+| `picture_look` | string | optional | `sketch`, `comic`, `realistic` (none) | The look of this project's pictures, set in Project Settings under **GENERATED PREVIEWS**. It also decides who draws the project's pictures while it is open, whatever is chosen in **Settings › AI Services**: `sketch` and `comic` the built-in picture model, `realistic` the person's own ComfyUI. With the key absent, the project follows the app: the picture service chosen in **Settings › AI Services** and, for the built-in model, the **Look** chosen there. `realistic` on a Mac where no ComfyUI workflows folder is chosen is read as absent for the service: nothing is refused. Any other text is kept and read as absent |
+| `reading_speed_wpm` | int | optional | 80 to 260 (none) | The reading speed, in words a minute, that times lines with no voice take and no length set by hand. Saved when you change **WPM:** on the Timeline. With the key absent, the app uses the **Words Per Minute** setting of the Mac it runs on (180 unless changed), and the app leaves the key out while **WPM:** equals that setting. A value outside the range is pulled into it |
 | `default_film_style` | string | optional | (none) | The `id` of a look: one of `film_styles` or a built-in look |
 | `film_styles` | list | optional | (empty) | The project's own looks: see below |
 | `default_expense_department`, `default_expense_account_code` | string | optional | (empty) | Defaults for new expenses |
@@ -258,7 +258,7 @@ Every save writes `schema_version` 2 and stamps `saved_by_app_version`, `saved_b
 | `sequences`, `characters`, `locations`, `props`, `costumes`, `lighting`, `effects`, `beats`, `vision_boards`, `vision_connectors`, `schedule_items`, `gantt_tasks`, `cast_members`, `crew_members`, `teams`, `equipment_library`, `equipment_allocations`, `soundtracks`, `light_cues`, `sfx_cues`, `support_cues` | lists | optional | (empty) | The project's content: see "At a glance" for the section of each |
 | `project_budget` | object | optional | (none) | The budget: see [Production](#production) |
 
-These are not in the file because they belong to the app on this Mac, not to the project: which AI service does which job, the app's own look for pictures drawn on this Mac (a project can carry its own in `picture_look`), and keyboard shortcuts. Comments are not in the file either.
+These are not in the file because they belong to the app on this Mac, not to the project: which AI service does which job, the app's own look for pictures drawn on this Mac, and keyboard shortcuts. One exception: a project can carry its own picture look in `picture_look`, and that look also decides which service draws the project's pictures. Comments are not in the file either.
 
 ```json
 {
@@ -414,7 +414,7 @@ The order inside a scene is `chronology_number`: one run of numbers shared by li
 | `costumes`, `effects` | [string] | optional | (empty) | Costume pieces and effect cues for this line, as names |
 | `chronology_number` | int | optional | (0) | Order inside the scene |
 | `global_chronology_number` | int | optional | (0) | Order across the whole project |
-| `audio_file_path` | path | optional | (none) | The voice take in use, normally `assets/audio/dialogues/<uuid>.wav`. When the line has no `manual_duration`, the line lasts as long as this file plays, plus 0.3 s |
+| `audio_file_path` | path | optional | (none) | The voice take in use, normally `assets/audio/dialogues/<uuid>.wav`. When the line has no `manual_duration`, the line lasts as long as this file plays, plus 0.15 s |
 | `manual_duration` | number | optional | seconds, above 0 (none) | The line's length, set by hand. It wins over the take's length and over the word-count estimate |
 | `manual_start_time` | number | optional | seconds from the start of the film (none) | A start placed by hand on the Timeline. **Playback** ignores it |
 
@@ -1616,16 +1616,16 @@ A project stores no running time. Every length you see in the app is worked out 
 
 | Item | What decides its length, in this order |
 |---|---|
-| Dialogue line | 1. `manual_duration`, when above 0. 2. The length of the sound file at `audio_file_path`, plus 0.3 s, when the file exists and can be read. 3. An estimate from `text`: words ÷ reading speed × 60 seconds, plus 0.25 s for each comma or semicolon, 0.5 s for each `.`, `!` or `?`, 0.6 s for each ellipsis or dash, 0.4 s once for anything in brackets; never less than 0.8 s |
-| Action | 1. `manual_duration`, when above 0. 2. The time its `description` takes to read at 180 words a minute, never less than 2 s and never more than 20 s |
-| Narration | 1. `manual_duration`, when above 0. 2. The larger of 2 s and the same estimate as a line |
+| Dialogue line | 1. `manual_duration`, when above 0. 2. The length of the sound file at `audio_file_path`, plus 0.15 s, when the file exists and can be read. 3. An estimate from `text`: words ÷ reading speed × 60 seconds, plus 0.15 s for each comma or semicolon, 0.2 s for each `.`, `!` or `?`, 0.35 s for each ellipsis or dash, 0.4 s once for anything in brackets; never less than 0.6 s |
+| Action | 1. `manual_duration`, when above 0. 2. The time its `description` takes to read at 240 words a minute, never less than 1.5 s and never more than 8 s |
+| Narration | 1. `manual_duration`, when above 0. 2. The larger of 1.5 s and the same estimate as a line |
 | Action or narration with `parent_dialogue_id` | It takes no time of its own: it rides on its line |
 | Scene note | No time |
 | Sound note | It adds no time to the scene. It is drawn over its line; or from `start_time` to `end_time`; or for 3 s at the end of the scene. `manual_duration` sets its drawn length |
 | Scene | The sum of its lines, actions and narrations. A scene with none of them takes 5 s |
 | Film | The sum of the scenes. The Timeline makes it longer if a soundtrack (`start_time_offset` plus `duration`) or a cue ends later |
 
-The reading speed is the project's `reading_speed_wpm`, always kept between 80 and 260. When the key is absent it is the **Words Per Minute** setting of the Mac the app runs on, 150 unless changed. The pauses (0.25, 0.5 and 0.6 s), the 2 s floor for actions and narrations and the 3 s of a sound note are the values the app starts with; **Settings › Timeline** can change them on a Mac, and they are not stored in the project. The order of items in a scene is `chronology_number`.
+The reading speed is the project's `reading_speed_wpm`, always kept between 80 and 260. When the key is absent it is the **Words Per Minute** setting of the Mac the app runs on, 180 unless changed. The pauses (0.15, 0.2 and 0.35 s), the 1.5 s floor for actions and narrations and the 3 s of a sound note are the values the app starts with; **Settings › Timeline** can change them on a Mac, and they are not stored in the project. The order of items in a scene is `chronology_number`.
 
 A shot's time comes from what it is linked to:
 
@@ -1762,7 +1762,7 @@ Pictures and voices are made from what the file says. When a key is empty or doe
 | A scene has `time_of_day` and `weather`, and a shot has a `lighting_style` where the key light matters | They are written into the request as its atmosphere, for example "night light, storm, low-key lighting". The time of day also picks the location picture |
 | A shot lists its cast in `characters`, by exact character name, with `cast_is_explicit` true | Without a cast list the cast is whoever the `description` happens to name, and a description that names nobody puts nobody in the frame. At most four people are used |
 | A shot's `description` says what is seen, in plain words, and nothing else | The description is the request. Notes about frame shape, such as "[2.39:1]", go into the request too: put them in `notes`. Previews are always 16:9 |
-| A shot has `shot_type`, `camera_angle`, `lens_mm`, `movement`, and `camera_description` where it helps | They are written into the request |
+| A shot has `shot_type`, `camera_angle`, `lens_mm`, `movement`, and `camera_description` where it helps | They are written into the request. For the built-in picture model a `shot_type` that is one of the listed values is written in words (`CU` as "close-up, the face fills the frame"); any other text goes in as written. The words do not hold a close frame against the place's reference picture, so for a close shot also say in `description` what fills the frame (`05-shots-and-storyboard.md`, "Read or change the prompt") |
 | A character's `hair_color` and `skin_tone` are colour words, and `eye_color_description` is set | The description of a person for a sketch drawn on this Mac leaves out hair and skin when the value starts with `#`. A hex code alone tells the picture nothing |
 | A character has `gender`, `age`, `build`, `distinguishing_features` and `occupation` | They make up the description of the person |
 | A character has a `base_image` and its angle pictures, and the files exist | They travel with the request as the reference for that person. Pictures of one person drawn separately, each from words alone, do not match each other, and shots made from them inherit the mismatch: make the angles from the base picture |
@@ -1773,7 +1773,7 @@ Pictures and voices are made from what the file says. When a key is empty or doe
 | For video: the project has a `default_film_style`, and any `style_override` is an id that exists | The look goes into the words of a shot's video and video keyframe requests. It does not go into the words of a shot preview, which always end with the same fixed description of a film still. The look is found by id, among the project's looks and then the built-in ones. An id that matches neither is passed over: a shot's falls back to the scene's, the scene's to the project's, and with none left there is no look |
 | `preview_resolution` is set on purpose | Every generated preview is delivered at that size. Pictures you place in the folder yourself should have the same 16:9 shape |
 
-Which service makes the pictures is a setting of the app on this Mac (see `09-ai-services.md`). It is not in the project file, so a file cannot choose it, and mixing services inside one project shows. The look of pictures drawn on this Mac is the app's setting unless the file has `picture_look`: set it, so that the project's pictures stay in one look whatever the app's setting is.
+Which service makes the pictures is a setting of the app on this Mac (see `09-ai-services.md`) unless the file has `picture_look`. That key is the one way a file chooses the service: `sketch` or `comic` has the built-in picture model draw the project's pictures, and `realistic` the person's own ComfyUI (free, but minutes a picture; on a Mac where no ComfyUI workflows folder is chosen, the app's service draws instead). Mixing services inside one project shows, so set `picture_look`: the project's pictures then stay in one look, from one service, whatever the app's settings are. A file cannot choose an online service.
 
 ### For voices
 
@@ -1789,7 +1789,7 @@ Which service makes the pictures is a setting of the app on this Mac (see `09-ai
 
 | Rule | Why |
 |---|---|
-| Every action that needs a set amount of screen time has a `manual_duration` | Without it an action lasts as long as its words take to read, between 2 and 20 seconds, which is not the time the event needs on screen |
+| Every action that needs a set amount of screen time has a `manual_duration` | Without it an action lasts as long as its words take to read, between 1.5 and 8 seconds, which is not the time the event needs on screen |
 | Every shot that covers speech has its lines in `linked_dialogue_ids`, and every line is covered by a shot | A linked shot is on screen exactly while its lines play |
 | A shot that covers only action has that action in `linked_action_ids`, and the action stands on its own (no `parent_dialogue_id`) | The shot is then on screen exactly while the action plays |
 | A shot linked to nothing has a `duration`, and so has every other unlinked shot beside it; its place is checked in **Playback** | Unlinked shots share the time the linked shots leave free, in proportion to their `duration` values. Where the linked shots leave no time, an unlinked shot may not be seen |

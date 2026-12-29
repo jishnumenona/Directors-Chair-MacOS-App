@@ -226,12 +226,11 @@ struct SequenceRow: View {
             .contextMenu {
                 Button {
                     // Find the first scene in this sequence and seek to its boundary
+                    // By the scene's id: two scenes can share a name (N-047).
                     if let firstScene = sequence.scenes.first,
-                       let boundary = timelineViewModel.sceneBoundaries.first(where: { $0.name == firstScene.name }) {
-                        timelineViewModel.playheadActive = true
-                        timelineViewModel.playheadTime = boundary.time
-                        timelineViewModel.onPlayheadSeeked?(boundary.time)
-                        timelineViewModel.scrollToTime(boundary.time)
+                       let time = timelineViewModel.startTime(ofScene: firstScene.uuid) {
+                        timelineViewModel.seekPlayhead(to: time)
+                        timelineViewModel.scrollToTime(time)
                     }
                 } label: {
                     Label("Move Playhead Here", systemImage: "timeline.selection")
@@ -602,11 +601,9 @@ struct SceneRow: View {
                     Divider()
 
                     Button {
-                        if let boundary = timelineViewModel.sceneBoundaries.first(where: { $0.name == scene.name }) {
-                            timelineViewModel.playheadActive = true
-                            timelineViewModel.playheadTime = boundary.time
-                            timelineViewModel.onPlayheadSeeked?(boundary.time)
-                            timelineViewModel.scrollToTime(boundary.time)
+                        if let time = timelineViewModel.startTime(ofScene: scene.uuid) {
+                            timelineViewModel.seekPlayhead(to: time)
+                            timelineViewModel.scrollToTime(time)
                         }
                     } label: {
                         Label("Move Playhead Here", systemImage: "timeline.selection")
@@ -825,11 +822,9 @@ struct ShotRow: View {
         }
         .contextMenu {
             Button {
-                if let shotLabel = timelineViewModel.shotLabels.first(where: { $0.shotId == shot.shotId }) {
-                    timelineViewModel.playheadActive = true
-                    timelineViewModel.playheadTime = shotLabel.time
-                    timelineViewModel.onPlayheadSeeked?(shotLabel.time)
-                    timelineViewModel.scrollToTime(shotLabel.time)
+                if let time = timelineViewModel.startTime(ofShot: shot.id) {
+                    timelineViewModel.seekPlayhead(to: time)
+                    timelineViewModel.scrollToTime(time)
                 }
             } label: {
                 Label("Move Playhead Here", systemImage: "timeline.selection")

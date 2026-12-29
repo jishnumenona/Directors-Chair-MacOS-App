@@ -438,6 +438,8 @@ The Bubble view shows one scene like a chat: each spoken line is a coloured bubb
 
 **Where:** the toolbar at the top of the window, the icon whose tooltip reads **Bubble**; or **View › Go to View › Bubble View**. The bar at the top of the view reads **Bubble View** with the scene's name under it.
 
+The Bubble view follows the Timeline's playhead: while the film plays, or when you click the Timeline's ruler, it opens the scene and lights the line, action or narration the playhead is over, and selecting a dialogue line moves the playhead to it. The Script scrolls to the same item. See "See what the playhead is over in every view" in `03-timing.md`.
+
 The Bubble view has no scene list of its own. It shows the scene selected in the Navigator's **Outline** tab on the left:
 
 1. Click a scene in the **Outline** tab. (⌘-double-click a scene there to select it and open the Bubble view in one step.)
@@ -632,7 +634,7 @@ A failure shows the alert **Voice Generation Error** with the service's message.
 
 Which voice speaks: the character's cast voice. For a character with none, the voice the project's casting would give them, and failing that Kore for a female character and Charon for anyone else. The voice is also told the character's voice style, tone, personality, pace, accent, age and gender, and the line's emotion.
 
-**What it saves:** a sound file in the project folder under `assets/audio/dialogues/`, named after the line, and the line's take. If the line had no emotion and one was written, that too. Regenerating overwrites the same file. Voicing changes how long the line lasts: a voiced line lasts as long as its take plus 0.3 seconds, unless its length was set by hand on the Timeline (see [Timing](03-timing.md)).
+**What it saves:** a sound file in the project folder under `assets/audio/dialogues/`, named after the line, and the line's take. If the line had no emotion and one was written, that too. Regenerating overwrites the same file. Voicing changes how long the line lasts: a voiced line lasts as long as its take plus 0.15 seconds, unless its length was set by hand on the Timeline (see [Timing](03-timing.md)).
 
 **Cost and plan:** Creator ("AI dialogue voice"). It uses the service chosen for **Dialogue Voices** in Settings:
 
@@ -780,6 +782,7 @@ A wall of cards, one per scene: picture, heading, status, who is in it and how m
 - **Search scenes...** filters on scene name, description and notes.
 - The sequence menu (**All Sequences** to start) shows one sequence.
 - Click a card to open the scene page. **Option-click** a card to jump to that scene in the script.
+- The card of the scene the Timeline's playhead is in has a coloured ring and is scrolled into view; opening a scene's page moves the playhead to that scene. See "See what the playhead is over in every view" in `03-timing.md`.
 
 Each card shows the scene preview picture, the scene number, the heading split into INT or EXT, place and time, a status pill, a two-line summary (the About text, or the description), up to four character pictures, counts of dialogues, actions, narrations, shots and notes, and the scene's strongest emotion when it has one. Hover the picture for the picture buttons: see [Make a scene preview picture](#make-a-scene-preview-picture).
 
@@ -876,7 +879,7 @@ On the scene page, when a scene has more than one picture, a pill such as **‹ 
 
 **What it saves:** the picture and its prompt in the project folder under `assets/scenes/<scene name>/`, each version kept with its date and time, and the scene's current picture and prompt in the project.
 
-**Cost and plan:** it uses the service chosen for **Image Generation** in Settings: **Google Imagen** (default) or **Stability AI**, online; or **On-device** or **ComfyUI**, on this Mac and free. The button has no plan check. The Assistant quotes about $0.04 for an online picture (read 2026-12-27).
+**Cost and plan:** it uses the project's image service. That is the one the project's own look decides (**Sketch** or **Comic**: **On-device**; **Realistic**: **ComfyUI**; see `01-getting-started.md`, "Set the look of pictures drawn on this Mac"), otherwise the service chosen for **Image Generation** in Settings: **Google Imagen** (default) or **Stability AI**, online; or **On-device** or **ComfyUI**, on this Mac and free. The button has no plan check. The Assistant quotes about $0.04 for an online picture (read 2026-12-27).
 
 What makes it fiddly:
 

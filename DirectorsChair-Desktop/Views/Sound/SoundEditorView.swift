@@ -234,9 +234,10 @@ struct SoundEditorView: View {
                 .soundTip("Time: speed and pitch, reverse, add a pause")
                 Menu("Clean up") {
                     Button("Trim the silent ends") { editor.apply(.trimSilentEnds); editor.showAll() }
+                    Button("Trim a voice take to its words") { editor.apply(.trimToSpeech); editor.showAll() }
                 }
                 .fixedSize()
-                .soundTip("Clean up: trim the silence off both ends")
+                .soundTip("Clean up: trim the silence off both ends, or a voice take down to its words")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -837,6 +838,7 @@ struct SoundEditorView: View {
             Command(group: "Process", title: "Reverse", shown: "⇧⌘R", key: "r", modifiers: [.command, .shift]) { editor.apply(.reverse(editor.selection)) },
             Command(group: "Process", title: "Add a half-second pause at the playhead", shown: "⌘I", key: "i", modifiers: .command) { editor.apply(.insertSilence(at: editor.playhead, seconds: 0.5)) },
             Command(group: "Process", title: "Trim the silent ends", shown: "⇧⌘T", key: "t", modifiers: [.command, .shift]) { editor.apply(.trimSilentEnds); editor.showAll() },
+            Command(group: "Process", title: "Trim a voice take to its words", shown: "⌥⌘T", key: "t", modifiers: [.command, .option]) { editor.apply(.trimToSpeech); editor.showAll() },
 
             Command(group: "View", title: "Zoom in", shown: "⌘+", key: "=", modifiers: .command) { editor.zoom(by: 2, around: editor.playhead) },
             Command(group: "View", title: "Zoom out", shown: "⌘−", key: "-", modifiers: .command) { editor.zoom(by: 0.5, around: editor.playhead) },

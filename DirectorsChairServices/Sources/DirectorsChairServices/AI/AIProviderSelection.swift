@@ -215,7 +215,8 @@ public final class AIProviderSelection: @unchecked Sendable {
     /// (voiceReplies' "device"/"gemini" ids are engine names, not wire
     /// providers — callers there use `wireId(for:)` directly.)
     public func provider(for function: AIFunction) -> AIProvider {
-        AIProvider(rawValue: wireId(for: function))
+        if function == .image, let chosen = projectImageProvider { return chosen }
+        return AIProvider(rawValue: wireId(for: function))
             ?? AIProvider(rawValue: AIProviderCatalog.defaultOption(for: function).wireId)
             ?? .google
     }
@@ -422,9 +423,79 @@ extension AIProviderSelection {
         }
     }
 
+    /// N-046 (owner, 28 Dec 2026: "The local image generation model on
+    /// comfy UI … is capable of realistic images. Include that also in the
+    /// image generation settings"). A project's look for its pictures:
+    /// the two drawn looks, or photographs.
+    public static let realisticLook = "realistic"
+
+    /// Whether the user's own ComfyUI has been pointed at.
+    public var comfyUIIsSetUp: Bool {
+        !(defaults.string(forKey: ComfySettings.Key.workflowsFolder) ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Who draws the open project's pictures when the project has a look of
+    /// its own, because the look decides it: the model inside the app draws
+    /// only Sketch and Comic, and photographs come from the user's ComfyUI.
+    /// nil = the project follows Settings › AI Services (it has no look of
+    /// its own, or asks for photographs on a Mac with no ComfyUI set up).
+    public var projectImageProvider: AIProvider? {
+        switch ProjectImageDefaults.shared.look ?? "" {
+        case Self.realisticLook: return comfyUIIsSetUp ? .comfyUI : nil
+        case VisualStyle.sketch.rawValue, VisualStyle.comic.rawValue: return .onDevice
+        default: return nil
+        }
+    }
+
     /// The look a drawing made now is given: the open project's own
     /// (DC-0173), else the app's setting.
     public var lookForDrawing: VisualStyle {
         VisualStyle(rawValue: ProjectImageDefaults.shared.look ?? "") ?? visualStyle
+    }
+}
+
+// MARK: - A project's picture look (DC-0173, N-046)
+
+/// One choice in Project Settings › the look of this project's pictures.
+public struct PictureLookChoice: Equatable, Sendable {
+    /// What is stored on the project: "" (follow the app), "sketch",
+    /// "comic" or "realistic".
+    public let value: String
+    public let name: String
+    public let detail: String
+    /// False when the choice cannot be drawn on this Mac as it is set up.
+    public let available: Bool
+}
+
+public enum PictureLooks {
+    /// The choices, in the order shown. `appService` is the name of the
+    /// picture service chosen in Settings › AI Services and `appLook` the
+    /// look chosen there for the model inside the app; `comfyModel` is the
+    /// model of the ComfyUI workflow that would draw a new picture, nil
+    /// when ComfyUI is not set up or has no workflow that can.
+    public static func choices(appService: String, appServiceIsInApp: Bool, appLook: VisualStyle,
+                               comfyModel: String?) -> [PictureLookChoice] {
+        let followed = appServiceIsInApp ? "\(appService), \(appLook.displayName)" : appService
+        var all = [PictureLookChoice(value: "", name: "Same as the app",
+                                     detail: "Settings › AI Services: \(followed)", available: true)]
+        all += VisualStyle.allCases.map {
+            PictureLookChoice(value: $0.rawValue, name: $0.displayName, detail: $0.detail, available: true)
+        }
+        all.append(PictureLookChoice(
+            value: AIProviderSelection.realisticLook, name: "Realistic",
+            detail: comfyModel.map { "Photographs, drawn by \(modelLabel($0)) in your ComfyUI. Minutes a picture." }
+                ?? "Photographs. Needs your own ComfyUI: set it up in Settings › AI Services.",
+            available: comfyModel != nil))
+        return all
+    }
+
+    /// "flux3-image-klein-bf16" → "FLUX 3 (flux3-image-klein-bf16)", so the
+    /// family is said in the words people use for it; other models are
+    /// named by their file.
+    public static func modelLabel(_ file: String) -> String {
+        let plain = file.lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "").replacingOccurrences(of: ".", with: "")
+        if plain.contains("flux3") { return "FLUX 3 (\(file))" }
+        if plain.contains("flux2") { return "FLUX 2 (\(file))" }
+        return file
     }
 }

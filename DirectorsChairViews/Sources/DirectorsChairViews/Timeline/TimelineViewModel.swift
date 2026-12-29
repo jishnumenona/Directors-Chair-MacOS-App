@@ -185,6 +185,11 @@ public class TimelineViewModel: ObservableObject {
     /// External consumers (e.g. PlaybackView) set this to react to user seeks.
     public var onPlayheadSeeked: ((CGFloat) -> Void)?
 
+    /// N-047: every time the user puts the playhead somewhere (a click or a
+    /// drag on the ruler, or choosing a shot or a line in a view). Unlike
+    /// `onPlayheadSeeked`, which one consumer owns, anybody can listen.
+    public let playheadSeeks = PassthroughSubject<CGFloat, Never>()
+
     /// Called when the user clicks the Analyze button in the timeline controls.
     public var onAnalyzeTimelineRequested: (() -> Void)?
 

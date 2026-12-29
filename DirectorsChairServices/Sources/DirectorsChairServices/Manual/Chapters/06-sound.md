@@ -85,10 +85,10 @@ Other controls:
 
 - **Ruler:** click or drag on the time ruler to move the playhead.
 - **Zoom:** the slider under the lanes, from 4 to 48 points per second of film.
-- **Play:** the round button in the floating transport, or Space. The transport shows the scene name and "time of total". While the Score plays, the side panel follows the line being spoken. The Score plays the dialogue takes and the music tracks. If the project has neither, Play reads the selected scene's takes one after another, as the Table Read does.
+- **Play:** the round button in the floating transport, or Space. The transport shows the scene name and "time of total". While the Score plays, the side panel follows the line being spoken, the Timeline's playhead moves with it, and the Score keeps playing when you open another section (see "See what the playhead is over in every view" in `03-timing.md`). When the film plays from Playback instead, or you click the Timeline's ruler, the line under the Timeline's playhead is selected here. The Score plays the dialogue takes and the music tracks. If the project has neither, Play reads the selected scene's takes one after another, as the Table Read does.
 - **Legend:** "Heard", "Written, not yet heard", "Music cue from the script".
 
-What the Score's clock is: each line is drawn as long as it lasts on the Timeline and in Playback. That is the length you set by hand; without one, the length of the line's take plus 0.3 seconds; and with no take, an estimate from the line's words at the project's reading speed (150 words a minute unless changed). See [Voice lines](#voice-lines) and `03-timing.md`.
+What the Score's clock is: each line is drawn as long as it lasts on the Timeline and in Playback. That is the length you set by hand; without one, the length of the line's take plus 0.15 seconds; and with no take, an estimate from the line's words at the project's reading speed (180 words a minute unless changed). See [Voice lines](#voice-lines) and `03-timing.md`.
 
 **What it saves:** looking and playing change nothing.
 
@@ -341,6 +341,7 @@ Other things to expect on this Mac:
 
 - One line is voiced at a time, and only one model is held in memory. A scene that mixes Indian-script lines and other lines switches models back and forth, which takes time.
 - The models speak sad or frightened lines very quietly. A take quieter than −26 dB on average is raised to that level, so it stays the quiet one without being lost.
+- The models put silence before the first word and after the last. It is cut off both ends before the take is saved, leaving 50 ms at each end; the words and the pauses between them are not touched. A take made before 28 Dec 2026 keeps its silence until you voice the line again or use **Clean up › Trim a voice take to its words** in the waveform editor, which applies the same rule ([Edit a sound in the waveform editor](#edit-a-sound-in-the-waveform-editor)).
 - Takes are 16-bit mono WAV files.
 
 **Cost and plan:** free, and not counted against your account. The plan lock on "Voice N missing lines" and "Perform 3 takes" still applies.
@@ -446,7 +447,7 @@ What happens, in order:
 4. Lines are voiced one after another. Each take is attached to its line as it arrives.
 5. The message reads "N lines voiced", with ", M directions written first" when emotions were written, or the first error.
 
-**A take sets the line's length.** A voiced line lasts as long as its take plus 0.3 seconds, in the Score, on the Timeline and in Playback, so voicing a line moves everything after it in the film. A new take, another take put in use, or an edit that makes the sound shorter or longer changes the line's length again. The exception is a line whose length was set by hand on the Timeline: it keeps that length, so a longer take is cut off in Playback and a shorter one leaves silence. To make such a line follow its take again, right-click its block on the Timeline and choose **Follow the voice take**. See `03-timing.md`, sections "A voice take sets a line's length" and "Match a voiced line to its take".
+**A take sets the line's length.** A voiced line lasts as long as its take plus 0.15 seconds, in the Score, on the Timeline and in Playback, so voicing a line moves everything after it in the film. A new take, another take put in use, or an edit that makes the sound shorter or longer changes the line's length again. The exception is a line whose length was set by hand on the Timeline: it keeps that length, so a longer take is cut off in Playback and a shorter one leaves silence. To make such a line follow its take again, right-click its block on the Timeline and choose **Follow the voice take**. See `03-timing.md`, sections "A voice take sets a line's length" and "Match a voiced line to its take".
 
 What can go wrong:
 
@@ -499,11 +500,13 @@ Nothing touches the file until you press **Save**.
 | Edit | **Cut (⌘X)**, **Copy (⌘C)**, **Paste at the playhead, or over the selection (⌘V)**, **Delete the selection (Delete)**, **Keep only the selection (⌘T)**, **Silence the selection (⌘L)** |
 | Level | **Louder or quieter…** (−24 to +24 dB in 0.5 dB steps), **Even out the level** (brings the loudest moment to −1 dB), **Fade in**, **Fade out** (on the selection, else the first or last half second) |
 | Time | **Speed and pitch…** (Speed 0.50× to 2.00×, keeping the pitch; Pitch −12 to +12 semitones, keeping the speed; always the whole sound), **Reverse**, **Add a half-second pause at the playhead** |
-| Clean up | **Trim the silent ends** (cuts everything quieter than −50 dB off both ends) |
+| Clean up | **Trim the silent ends** (cuts everything quieter than −50 dB off both ends and leaves 30 ms), **Trim a voice take to its words** (finds the first and the last hundredth of a second louder than −42 dB and keeps 50 ms either side) |
 | Direct (voice takes only) | **Direct with AI (D)**, **Takes of this line (T)** |
 | View | **Zoom out (⌘−)**, **Zoom in (⌘+)**, **Fit the selection (⌘E)**, **Show the whole sound (⌘0)**, **Every shortcut (⌘/)** |
 
-The Level, Time and Clean up menus act on the selection, or on the whole sound when nothing is selected.
+The Level and Time menus act on the selection, or on the whole sound when nothing is selected. The two Clean up edits always act on the whole sound.
+
+**Which trim for a voice take.** Use **Trim a voice take to its words**. It is the same rule the app applies to every take it makes on this Mac, here for a take that is already saved: one made before 28 Dec 2026, or one from an online service. The words and the pauses between them are not touched. Why it exists, measured 28 Dec 2026: a copied voice leaves hiss at about −50 dB before and after its words, so **Trim the silent ends** removed only part of the silence (0.35 s of 0.66 s on one take). For music and other sounds, use **Trim the silent ends**.
 
 **On the sound itself:**
 
@@ -522,7 +525,7 @@ The Level, Time and Clean up menus act on the selection, or on the whole sound w
 | Playing | Space play or pause · L loop · Home / End go to the start / end · ← → step a tenth of a second · ⌥← ⌥→ step a second |
 | Selecting | ⌘A all · ⇧← ⇧→ grow or shrink · ⇧Home / ⇧End select to the start / end · Esc select nothing, then, pressed again, go back to Sound |
 | Editing | ⌘Z · ⇧⌘Z · ⌘X · ⌘C · ⌘V · Delete · ⌘T keep only the selection · ⌘L silence · ⌥⌘Z what you have done |
-| Processing | ⌘G louder or quieter… · ⌘↑ / ⌘↓ 1 dB louder / quieter · ⇧⌘N even out · ⌘[ fade in · ⌘] fade out · ⌘R speed and pitch… · ⇧⌘R reverse · ⌘I half-second pause · ⇧⌘T trim the silent ends |
+| Processing | ⌘G louder or quieter… · ⌘↑ / ⌘↓ 1 dB louder / quieter · ⇧⌘N even out · ⌘[ fade in · ⌘] fade out · ⌘R speed and pitch… · ⇧⌘R reverse · ⌘I half-second pause · ⇧⌘T trim the silent ends · ⌥⌘T trim a voice take to its words |
 | Viewing | ⌘+ ⌘− zoom · ⌘E fit the selection · ⌘0 the whole sound · ⌘← ⌘→ move the view |
 | File | ⌘S save · ⌥⌘E export a copy |
 
@@ -544,7 +547,7 @@ Things to know while editing:
 
 **Cost and plan:** none. Every edit is done on this Mac. (Direct with AI is separate.)
 
-> **For agents:** `sound_file_info` (MCP) measures a sound: length, rate, channels, peak and average level in dB, where the pauses are, and whether a first version is kept. `sound_file_edit` applies a list of `edits` in order and saves: ops `delete`, `keep`, `silence`, `pause`, `gain`, `fade_in`, `fade_out`, `normalize`, `reverse`, `trim_silence`, `speed` (`rate` 0.5 to 2 and/or `semitones`). Times are seconds from the start of the sound as it is when that edit runs. `sound_file_restore` puts the first version back; the app has no button for this. Name the sound by `line`, `track`, `note`, or a `path` inside the project folder. `sound_file_edit` and `sound_file_restore` rewrite a file in the project; none of the three spends. If the Sound section is open while a tool edits a file, it redraws.
+> **For agents:** `sound_file_info` (MCP) measures a sound: length, rate, channels, peak and average level in dB, where the pauses are, and whether a first version is kept. `sound_file_edit` applies a list of `edits` in order and saves: ops `delete`, `keep`, `silence`, `pause`, `gain`, `fade_in`, `fade_out`, `normalize`, `reverse`, `trim_silence`, `trim_speech`, `speed` (`rate` 0.5 to 2 and/or `semitones`). `trim_silence` cuts the silent ends (everything quieter than −50 dB). `trim_speech` is **Trim a voice take to its words**: it takes no arguments and also removes the hiss a copied voice leaves before and after its words, which `trim_silence` does not; use it on a voice take. Times are seconds from the start of the sound as it is when that edit runs. `sound_file_restore` puts the first version back; the app has no button for this. Name the sound by `line`, `track`, `note`, or a `path` inside the project folder. `sound_file_edit` and `sound_file_restore` rewrite a file in the project; none of the three spends. If the Sound section is open while a tool edits a file, it redraws.
 
 ## Direct a line or a phrase again
 

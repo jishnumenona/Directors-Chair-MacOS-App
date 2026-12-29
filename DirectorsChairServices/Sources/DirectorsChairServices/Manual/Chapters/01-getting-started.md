@@ -65,7 +65,7 @@ This manual opens inside the app from the **Help** menu: **DirectorsChair Manual
 | Get a written read of the project, free, on this Mac | Get AI Insights on Overview |
 | Set the title, genre, status, type, director, dates and budget | Fill in Project Settings |
 | Choose 720p, 1080p or 4K for generated pictures | Set the size of generated pictures |
-| Keep one look, Sketch or Comic, for this project's pictures drawn on this Mac | Set the look of pictures drawn on this Mac |
+| Give this project a look of its own, Sketch, Comic or Realistic, which also decides who draws its pictures | Set the look of pictures drawn on this Mac |
 | See which AI service each job uses | Check the project's AI services and usage |
 | See counts, the project's id, folder and size | See project facts and storage |
 | Add, rename and delete sequences, scenes and shots | Build the outline in the Navigator |
@@ -542,7 +542,7 @@ A poster is better once the project has a genre, a description, characters with 
 
 **What it saves:** the current poster in the project's `posters` folder (replaced each time), a dated copy of every poster made (these feed ‹ and ›), and the same picture as the project's icon.
 
-**Cost and plan:** the poster is made by the service chosen for pictures in **Settings › AI Services**: an online service, at about $0.04 a picture (read 2026-12-27) and only when you are signed in, or a model on this Mac, free. These buttons carry no plan lock. See `09-ai-services.md`.
+**Cost and plan:** the poster is made by the project's picture service, which is the one its look decides (see "Set the look of pictures drawn on this Mac") or, for a project with no look of its own, the one chosen in **Settings › AI Services**: an online service, at about $0.04 a picture (read 2026-12-27) and only when you are signed in, or a model on this Mac, free. These buttons carry no plan lock. See `09-ai-services.md`.
 
 Things to know:
 
@@ -658,30 +658,39 @@ The rest of the **Cinematography** tab:
 
 ## Set the look of pictures drawn on this Mac
 
-The built-in picture model draws in one of two looks, **Sketch** or **Comic**. The look is an app-wide setting. A project can keep its own, so its pictures stay in one look whatever the app-wide setting is at the time.
+A project can have a look of its own for its pictures: **Sketch**, **Comic** or **Realistic**. The look also decides who draws the project's pictures, whatever is chosen in **Settings › AI Services**: **Sketch** and **Comic** are drawn by the built-in picture model, **Realistic** by your own ComfyUI. Such a project keeps one look and one service for its pictures, whatever the app-wide settings are at the time. A project with no look of its own follows the app.
 
-**Where:** **Project Settings** (⌘9) **› Cinematography › GENERATED PREVIEWS**, the three buttons under the line "The look of pictures drawn on this Mac for this project. Pictures already made keep the look they were made in."
+**Where:** **Project Settings** (⌘9) **› Cinematography › GENERATED PREVIEWS**, the four buttons under the line "The look of this project's pictures, which also decides who draws them: Sketch and Comic are drawn by the model inside the app, Realistic by your own ComfyUI. Pictures already made keep the look they were made in."
 
 1. Choose a look.
 2. Click **Save Changes**.
 
-| Choice | What it does |
-|---|---|
-| **Same as the app** | The project follows **Settings › AI Services › Look**. The button shows which look that is now. This is how every project starts |
-| **Sketch** | "Pencil & ink linework on white paper — the classic storyboard look". No colour |
-| **Comic** | "Bold inks, flat printed colour and halftone — costume and character ideas in colour" |
+| Choice | The pictures | Who draws them |
+|---|---|---|
+| **Same as the app** | Whatever the app's picture service makes. The button names that service, and the Look too when the service is the built-in model, for example "Settings › AI Services: On-device, Sketch". This is how every project starts | The picture service chosen in **Settings › AI Services**; the built-in model draws in the **Look** chosen there |
+| **Sketch** | "Pencil & ink linework on white paper — the classic storyboard look". No colour | The built-in picture model (the **On-device** service) |
+| **Comic** | "Bold inks, flat printed colour and halftone — costume and character ideas in colour" | The built-in picture model |
+| **Realistic** | Photographs. The button reads "Photographs, drawn by <model> in your ComfyUI. Minutes a picture." | Your own ComfyUI |
 
-- The look is used only by the built-in picture model on this Mac. Online services and ComfyUI ignore it.
+- **Realistic needs your ComfyUI.** The button can be chosen only when ComfyUI is set up: a workflows folder is chosen and one of its workflows can draw a new picture. Otherwise the button is dimmed and reads "Photographs. Needs your own ComfyUI: set it up in Settings › AI Services." See [Your ComfyUI](09-ai-services.md#your-comfyui).
+- **Which ComfyUI workflow draws.** The one chosen under **New pictures** in the ComfyUI settings. When none is chosen there, the app takes a FLUX 2 workflow first, then a FLUX 3 one, then the rest. The button names that workflow's model by its file name; a FLUX model is shown with its family, for example "FLUX 3 (flux3-image-klein-bf16)". A picture that has reference pictures is drawn by the workflow under **Edits and reference pictures**, when there is one and sending reference pictures is switched on, so that picture can come from a different model.
+- **Sketch and Comic need the built-in picture model downloaded.** The buttons can be chosen without it, and a picture then fails with a message until the model is downloaded in **Settings › AI Services**.
+- **Realistic is slow.** ComfyUI draws on this Mac and is free, but takes minutes a picture.
+- **Only pictures follow the look.** Text, voices and video keep the services chosen in Settings.
+- **The app's own setting is not changed.** **Settings › AI Services** and the **AI** tab of Project Settings go on showing the app's choice for Image Generation; neither says that this project's look decides who draws. Another project uses its own look, or the app's.
 - It applies to pictures made after you save. A picture already made keeps the look it was made in; make it again to change it.
-- It applies while this project is open. Another project uses its own choice, or the app's.
+- It applies while this project is open.
+- A project set to **Realistic**, opened on a Mac where no ComfyUI workflows folder is chosen, follows that Mac's service in **Settings › AI Services** (the built-in model, if that is the service, draws in that Mac's **Look**). Nothing is refused and nothing says so; the **Realistic** button is shown selected and dimmed.
+
+Why the look decides the service (owner, 28 Dec 2026): the built-in model draws only the two drawn looks, and a film that should look like photographs needs the model in your ComfyUI.
 
 **What it saves:** the look, in the project, on **Save Changes**. With **Same as the app** nothing is stored.
 
-> **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`) sets the project's look at once, with no approval and no **Save Changes**; `{"picture_look": null}` goes back to the app's setting. It spends nothing. A value other than `sketch` or `comic` is not refused: it is stored and the project then follows the app's setting. No tool changes the app-wide look.
+> **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"` or `"realistic"`) sets the project's look at once, with no approval and no **Save Changes**; `{"picture_look": null}` goes back to the app's setting. It spends nothing. The look also decides which service draws this project's pictures from then on, for the app's buttons and for the picture tools alike: `sketch` and `comic` the built-in picture model, `realistic` the person's own ComfyUI. Both are on this Mac and free; ComfyUI takes minutes a picture. `realistic` is not checked against this Mac: where no ComfyUI workflows folder is chosen, the project follows the service chosen in Settings. Any other text is not refused either: it is stored and the project then follows the app's settings. `project_shot_pictures` and `project_reference_pictures` (MCP) give the `service` they used in their result. No tool changes the app-wide look or picture service, and no tool sets up ComfyUI.
 
 ## Check the project's AI services and usage
 
-The **AI** tab shows which AI service each kind of work uses right now, whether the server can be reached, and what this session has used. Nothing on it is a setting: the choices are made for the whole app in **Settings › AI Services** (`09-ai-services.md`).
+The **AI** tab shows which AI service the app is set to use for each kind of work, whether the server can be reached, and what this session has used. Nothing on it is a setting: the choices are made for the whole app in **Settings › AI Services** (`09-ai-services.md`). One thing it does not show: a project with a look of its own has its pictures drawn by the service the look decides (see "Set the look of pictures drawn on this Mac"), and the **Image Generation** line still names the app's choice.
 
 **Where:** **Project Settings** (⌘9) **› AI**.
 
@@ -739,7 +748,7 @@ Limits:
 
 - A sequence cannot be renamed here, and sequences and scenes cannot be reordered here. Only shots have **Move Up** and **Move Down**.
 - A new scene's number is the number of scenes in the project plus one, not the highest number plus one. Delete "Scene 2" of three and the next new scene is a second "Scene 3".
-- **Move Playhead Here** finds the scene on the Timeline by its name. With two scenes of the same name it goes to the first.
+- **Move Playhead Here** finds the scene or the shot on the Timeline by its own id, so two scenes with the same name each go to their own place. The view on screen then shows what is there: see "See what the playhead is over in every view" in `03-timing.md`.
 
 > **For agents:** `add_sequence`, `add_scene` and `add_shot` (Assistant) add to the outline after approval and are free; `list_scenes` and `get_scene` (Assistant) read it. The Assistant cannot rename, reorder or delete a sequence, a scene or a shot. Over MCP, `project_overview` returns every sequence and scene in story order with their ids. `project_put` with `kind` `sequence`, `scene` or `shot` adds one (give `sequence` for a new scene, `scene` for a new shot, and at least `name` in `value` for a sequence or a scene) or, with `id`, changes it: a new `name` renames. `project_move` reorders with `index` (0 is first) and moves a scene into another `sequence`; `project_delete` removes a sequence, scene or shot with everything in it. All three change the project at once, with no approval, and spend nothing. They do not renumber shots in story order as the app's own reorder does.
 
@@ -1322,7 +1331,7 @@ If the app quit unexpectedly, the next launch says "The app quit unexpectedly la
 - Screenplay exports assume "INT." and " - DAY" when a scene's location does not say otherwise.
 - A screenplay import puts every scene in one sequence.
 - Working offline after **Continue Offline** means the Free plan, so Production and Curation are locked.
-- Two scenes with the same name confuse the command palette and **Move Playhead Here**: both go to the first. A new scene can get a number that is already in use.
+- Two scenes with the same name confuse the command palette: both go to the first. A new scene can get a number that is already in use.
 - Sync conflicts are settled for the whole project file. One person's version wins everywhere.
 - A viewer's local edits are never uploaded and can be overwritten by the next sync.
 

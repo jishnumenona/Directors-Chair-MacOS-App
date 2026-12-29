@@ -188,6 +188,31 @@ class AppCoordinator: ObservableObject {
     /// When true, PlaybackView should auto-play on appear (set by global space bar shortcut)
     @Published var shouldAutoPlay: Bool = false
 
+    /// N-047: what the timeline's playhead is over, for every view to
+    /// show. It lives here, where every view can already reach it, and not
+    /// in the environment: a view hosted without it (a test, a preview,
+    /// another window) must still open. ContentView ties it to the timeline.
+    let playheadFollower = PlayheadFollower()
+
+    /// N-047: the views that have the film on: Playback while it plays or is
+    /// paused part-way, Sound while its Score plays. Such a view stays alive
+    /// behind whichever view is on screen, so the film goes on playing, the
+    /// timeline's playhead goes on moving, and every view shows what it is
+    /// over. The space bar still pauses it.
+    @Published private(set) var transportViews: Set<AppView> = []
+    /// Playback has the film on (playing, or paused part-way).
+    var filmTransportEngaged: Bool { transportViews.contains(.playback) }
+    /// Playback's film is playing at this moment.
+    var filmIsPlaying = false
+
+    func setTransport(_ view: AppView, engaged: Bool) {
+        if engaged, !transportViews.contains(view) { transportViews.insert(view) }
+        if !engaged, transportViews.contains(view) { transportViews.remove(view) }
+    }
+
+    /// The bubble kept lit because the playhead is over it (N-047).
+    var heldBubbleHighlight: String?
+
     /// When true, PlaybackView opens Storyteller mode on appear (set by the
     /// assistant's start_storyteller action; the cost sheet still gates any
     /// generation)
@@ -260,11 +285,15 @@ class AppCoordinator: ObservableObject {
     @Published var highlightedBubbleItem: (id: String, type: String, sceneName: String)?
 
     /// Highlight an item in the bubble view with auto-clear
-    func highlightBubbleItem(id: String, type: String, sceneName: String) {
+    func highlightBubbleItem(id: String, type: String, sceneName: String, hold: Bool = false) {
         debugLog("✨ Highlighting bubble item: \(type) \(id) in scene \(sceneName)")
 
         // Set the highlighted item
         highlightedBubbleItem = (id: id, type: type, sceneName: sceneName)
+        // N-047: a bubble under the playhead stays lit for as long as the
+        // playhead is over it; whoever lit it puts it out.
+        heldBubbleHighlight = hold ? id : nil
+        guard !hold else { return }
 
         // Auto-clear after 1.5 seconds
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -750,4 +779,35 @@ struct AIChatContext: Equatable {
     var selectedAction: Action?
     var selectedNarration: Narration?
     var productionTab: String?
+}
+
+// MARK: - Following the playhead (N-047)
+
+/// Runs an action when what the timeline's playhead is over changes, and
+/// once when the view first appears. It fires on a change only, never
+/// again for the same moment, so a view that follows the playhead cannot
+/// snap back to it while the user is choosing something else.
+private struct PlayheadMomentWatch: ViewModifier {
+    @ObservedObject var follower: PlayheadFollower
+    let action: (PlayheadMoment) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: follower.moment, initial: true) { _, moment in action(moment) }
+    }
+}
+
+private struct PlayheadMomentReader: ViewModifier {
+    @EnvironmentObject var coordinator: AppCoordinator
+    let action: (PlayheadMoment) -> Void
+
+    func body(content: Content) -> some View {
+        content.modifier(PlayheadMomentWatch(follower: coordinator.playheadFollower, action: action))
+    }
+}
+
+extension View {
+    /// What the timeline's playhead is over (a scene, a shot, a line), each time it changes.
+    func onPlayheadMoment(_ action: @escaping (PlayheadMoment) -> Void) -> some View {
+        modifier(PlayheadMomentReader(action: action))
+    }
 }

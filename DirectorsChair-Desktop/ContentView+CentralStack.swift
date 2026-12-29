@@ -26,6 +26,8 @@ struct CentralViewStack: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @EnvironmentObject var projectViewModel: ProjectViewModel
     @EnvironmentObject var timelineViewModel: TimelineViewModel
+    /// N-047: what the timeline's playhead is over.
+    private var playheadFollower: PlayheadFollower { coordinator.playheadFollower }
 
     /// Incremented on each projectChanged event to trigger BubbleView cache refresh
     @State private var bubbleRefreshTrigger = 0
@@ -64,7 +66,8 @@ struct CentralViewStack: View {
 
         ZStack {
             ForEach(AppView.allCases) { view in
-                if aliveViews.contains(view) || view == currentView {
+                if aliveViews.contains(view) || view == currentView
+                    || coordinator.transportViews.contains(view) {
                     gatedContent(for: view)
                         .opacity(view == currentView ? 1 : 0)
                         .allowsHitTesting(view == currentView)
@@ -74,6 +77,11 @@ struct CentralViewStack: View {
         }
         .onChange(of: currentView) { oldView, newView in
             aliveViews = oldView == newView ? [newView] : [oldView, newView]
+            // N-047: a view that has just come on screen shows what the playhead is over now.
+            showUnderPlayhead(playheadFollower.moment, in: newView)
+        }
+        .onPlayheadMoment { moment in
+            showUnderPlayhead(moment, in: coordinator.selectedView)
         }
         .onAppear {
             aliveViews = [currentView]
@@ -105,6 +113,38 @@ struct CentralViewStack: View {
     /// a destination above the session tier renders the upgrade placeholder
     /// instead of its content — still reachable from the toolbar (lock
     /// badge, never hidden — Product-Versions §5.3).
+    // (the doc comment above belongs to gatedContent, below)
+
+    /// N-047: shows what the timeline's playhead is over in the view on
+    /// screen, for the views that take their place from the coordinator:
+    /// Bubbles (the scene, and the line, action or narration lit and brought
+    /// into view), Script (scrolled to it) and Scenes (that scene's page,
+    /// and in Connections the item and the shot). The Shot List and Sound
+    /// do the same from the follower themselves. Nothing here moves the
+    /// playhead, so following can never fight it.
+    private func showUnderPlayhead(_ moment: PlayheadMoment, in view: AppView) {
+        // The bubble lit for the playhead goes out when the playhead leaves it.
+        if let held = coordinator.heldBubbleHighlight, view != .bubble || moment.itemId != held {
+            coordinator.heldBubbleHighlight = nil
+            if coordinator.highlightedBubbleItem?.id == held { coordinator.highlightedBubbleItem = nil }
+        }
+        guard !moment.isEmpty else { return }
+        let scene = moment.sceneId.flatMap { id in projectViewModel.allScenes.first { $0.uuid == id } }
+        switch view {
+        case .bubble:
+            // Not while a bubble is being written in: the scene would change under the words.
+            guard !PlayheadFollower.userIsTyping else { return }
+            if let scene, coordinator.selectedScene?.id != scene.id { coordinator.selectScene(scene) }
+            if let scene, let id = moment.itemId, let kind = moment.itemKind, coordinator.highlightedBubbleItem?.id != id {
+                coordinator.highlightBubbleItem(id: id, type: kind.rawValue, sceneName: scene.name, hold: true)
+            }
+        case .script:
+            if let id = moment.itemId { coordinator.scrollToScriptItemId = id }
+        default:
+            break   // The Shot List, Sound and Scenes follow from the follower themselves.
+        }
+    }
+
     @ViewBuilder
     private func gatedContent(for view: AppView) -> some View {
         if view.requiredTier > productTier {
@@ -146,6 +186,11 @@ struct CentralViewStack: View {
                 externalRefreshTrigger: bubbleRefreshTrigger,
                 onDialogueSelected: { dialogue in
                     coordinator.chatContextDialogue = dialogue
+                    // N-047: a line chosen here moves the playhead to it.
+                    if let id = dialogue?.uuid, coordinator.selectedView == .bubble,
+                       id != playheadFollower.moment.itemId {
+                        playheadFollower.seek(toItem: id)
+                    }
                 },
                 onNavigateToCharacter: { character in
                     coordinator.selectCharacter(character)
@@ -1266,6 +1311,8 @@ struct CentralViewStack: View {
 struct CinematographyViewAdapter: View {
     @EnvironmentObject var projectViewModel: ProjectViewModel
     @EnvironmentObject var coordinator: AppCoordinator
+    /// N-047: the shot the timeline's playhead is over.
+    @State private var playheadShotId: String?
     @State private var shotsAdapter: ShotsAdapter?
 
     var body: some View {
@@ -1336,8 +1383,14 @@ struct CinematographyViewAdapter: View {
                                 break
                             }
                         }
-                    }
+                    },
+                    // N-047: the shot under the timeline's playhead, while
+                    // this is the view on screen; and a shot chosen here
+                    // moves the playhead to it.
+                    playheadShotId: coordinator.selectedView == .shotList ? playheadShotId : nil,
+                    onSeekToShot: { [weak coordinator] shotId in coordinator?.playheadFollower.seek(toShot: shotId) }
                 )
+                .onPlayheadMoment { playheadShotId = $0.shotId }
             } else {
                 ProgressView("Loading...")
             }

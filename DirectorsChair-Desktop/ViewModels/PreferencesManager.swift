@@ -8,6 +8,7 @@
 
 import SwiftUI
 import Combine
+import DirectorsChairServices
 
 // MARK: - Preference Keys
 
@@ -206,11 +207,11 @@ class PreferencesManager: ObservableObject {
 
     // MARK: - Timeline > Playback
 
-    @AppStorage(PrefKey.timelineWPM) var timelineWPM: Int = 150
-    @AppStorage(PrefKey.timelineCommaPause) var timelineCommaPause: Double = 0.25
-    @AppStorage(PrefKey.timelineSentencePause) var timelineSentencePause: Double = 0.50
-    @AppStorage(PrefKey.timelineEllipsisPause) var timelineEllipsisPause: Double = 0.60
-    @AppStorage(PrefKey.timelineActionDuration) var timelineActionDuration: Double = 2.0
+    @AppStorage(PrefKey.timelineWPM) var timelineWPM: Int = FilmClock.standardWPM
+    @AppStorage(PrefKey.timelineCommaPause) var timelineCommaPause: Double = FilmClock.standardCommaPause
+    @AppStorage(PrefKey.timelineSentencePause) var timelineSentencePause: Double = FilmClock.standardSentencePause
+    @AppStorage(PrefKey.timelineEllipsisPause) var timelineEllipsisPause: Double = FilmClock.standardEllipsisPause
+    @AppStorage(PrefKey.timelineActionDuration) var timelineActionDuration: Double = FilmClock.standardActionSeconds
     @AppStorage(PrefKey.timelineSoundNoteDuration) var timelineSoundNoteDuration: Double = 3.0
 
     // MARK: - Timeline > Layout
@@ -361,11 +362,11 @@ class PreferencesManager: ObservableObject {
         highlightActiveLine = false
 
         // Timeline
-        timelineWPM = 150
-        timelineCommaPause = 0.25
-        timelineSentencePause = 0.50
-        timelineEllipsisPause = 0.60
-        timelineActionDuration = 2.0
+        timelineWPM = FilmClock.standardWPM
+        timelineCommaPause = FilmClock.standardCommaPause
+        timelineSentencePause = FilmClock.standardSentencePause
+        timelineEllipsisPause = FilmClock.standardEllipsisPause
+        timelineActionDuration = FilmClock.standardActionSeconds
         timelineSoundNoteDuration = 3.0
         timelineDefaultZoom = 60
         timelineRowHeight = "standard"

@@ -61,6 +61,13 @@ public struct CinematographyView: View {
     public var onNavigateToProp: ((Prop) -> Void)?
     /// The user reordered shots in the list — the host renumbers them.
     public var onShotsReordered: (() -> Void)?
+    /// N-047: the shot the timeline's playhead is over (its id), while this
+    /// view is the one on screen; nil when it is not, or nothing is under it.
+    /// The list and the storyboard select that shot and bring it into view.
+    public var playheadShotId: String?
+    /// N-047, the other way round: the user chose a shot that is not the
+    /// one under the playhead, so the host moves the playhead to it.
+    public var onSeekToShot: ((String) -> Void)?
     public var onNavigateToStoryDesign: (() -> Void)?
     public var onNavigateToCuration: ((Shot) -> Void)?
 
@@ -82,6 +89,8 @@ public struct CinematographyView: View {
     @State private var showingDeleteAlert: Bool = false
     @State private var shotToDelete: String?
     @State private var lastAppliedShotId: Int?
+    /// N-047: the shot to bring into view because the playhead reached it.
+    @State private var playheadReveal: String?
     @State private var isShotListCollapsed: Bool = true
 
     // On-device storyboard (DC-0064): one engine-state read for the whole
@@ -121,7 +130,9 @@ public struct CinematographyView: View {
         onNavigateToStoryDesign: (() -> Void)? = nil,
         onNavigateToCuration: ((Shot) -> Void)? = nil,
         onOpenConnections: ((Shot, String?) -> Void)? = nil,
-        onSceneUpdated: ((DCScene) -> Void)? = nil
+        onSceneUpdated: ((DCScene) -> Void)? = nil,
+        playheadShotId: String? = nil,
+        onSeekToShot: ((String) -> Void)? = nil
     ) {
         self._viewModel = StateObject(wrappedValue: CinematographyViewModel(shots: shots))
         self.shots = shots
@@ -134,6 +145,8 @@ public struct CinematographyView: View {
         self.defaultFilmStyleId = defaultFilmStyleId
         self.props = props
         self.initialSelectedShotId = initialSelectedShotId
+        self.playheadShotId = playheadShotId
+        self.onSeekToShot = onSeekToShot
         self._scrollToShotSection = scrollToShotSection
         self.onShotsChanged = onShotsChanged
         self.onJumpToScriptElement = onJumpToScriptElement
@@ -204,6 +217,7 @@ public struct CinematographyView: View {
         .onAppear {
             viewModel.onShotsChanged = onShotsChanged
             applyInitialSelection()
+            followPlayhead(to: playheadShotId)
         }
         .onChange(of: shotsRevision) { _, _ in
             // Cheap path: the host bumps one Int when shots really
@@ -220,9 +234,25 @@ public struct CinematographyView: View {
         .onChange(of: initialSelectedShotId) { _, newValue in
             applyInitialSelection()
         }
-        .onChange(of: viewModel.selectedShotId) { _, newValue in
+        .onChange(of: viewModel.selectedShotId) { oldValue, newValue in
             if let newValue { onShotSelected?(newValue) }
+            // N-047: choosing a shot moves the playhead to it. Not when the
+            // selection only followed the playhead (it is already there),
+            // and not for the first shot the list selects by itself.
+            if let newValue, oldValue != nil, newValue != playheadShotId { onSeekToShot?(newValue) }
         }
+        .onChange(of: playheadShotId) { _, shotId in followPlayhead(to: shotId) }
+    }
+
+    /// N-047: select the shot under the playhead and bring it into view.
+    private func followPlayhead(to shotId: String?) {
+        guard let shotId, viewModel.shots.contains(where: { $0.id == shotId }),
+              !PlayheadFollower.userIsTyping else { return }
+        if viewModel.selectedShotId != shotId {
+            viewModel.selectedShotId = shotId
+            viewModel.revealSection(containing: shotId, scenes: scenes)
+        }
+        playheadReveal = shotId
     }
 
     /// Apply initial shot selection if it's different from the last applied
@@ -366,6 +396,7 @@ public struct CinematographyView: View {
             // a scene still works; the flat single-band path (no scenes:
             // previews, tests) keeps cross-list onMove.
             let sections = viewModel.sections(scenes: scenes)
+            ScrollViewReader { listProxy in
             List(selection: $viewModel.selectedShotId) {
                 ForEach(sections) { section in
                     if sections.count > 1 {
@@ -391,6 +422,10 @@ public struct CinematographyView: View {
                     onOptionClickShot?(shot)
                 }
             }
+            .onChange(of: playheadReveal) { _, shotId in
+                if let shotId { withAnimation(.easeInOut(duration: 0.2)) { listProxy.scrollTo(shotId, anchor: .center) } }
+            }
+            } // ScrollViewReader (N-047)
         }
     }
 
@@ -1069,6 +1104,7 @@ public struct CinematographyView: View {
 
     @ViewBuilder
     private var storyboardView: some View {
+        ScrollViewReader { boardProxy in
         ScrollView {
             storyboardPicturesBar
             LazyVGrid(columns: [
@@ -1095,6 +1131,11 @@ public struct CinematographyView: View {
             }
             .padding()
         }
+        .onChange(of: playheadReveal) { _, shotId in
+            if let shotId { withAnimation(.easeInOut(duration: 0.2)) { boardProxy.scrollTo(shotId, anchor: .center) } }
+        }
+        .onAppear { if let shotId = playheadReveal { boardProxy.scrollTo(shotId, anchor: .center) } }
+        } // ScrollViewReader (N-047)
         .task { storyboardEngineReady = await LocalImageEngine.shared.availability() == .ready }
         .alert("Storyboard sketch failed", isPresented: Binding(
             get: { storyboardError != nil },

@@ -170,6 +170,8 @@ struct ContentView: View {
                             // Central View Stack - isolated to only re-render on selectedView change
                             CentralViewRouter()
                                 .environmentObject(timelineViewModel)
+                                // N-047: every view shows what this timeline's playhead is over.
+                                .onAppear { coordinator.playheadFollower.attach(to: timelineViewModel) }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -599,6 +601,21 @@ struct ContentView: View {
             // Already on playback view — let PlaybackView's own monitor handle it
             if coordinator.selectedView == .playback {
                 return event
+            }
+
+            // N-047: the film is on in Playback, behind this view: the space
+            // bar is its transport (Playback's own monitor answers it). In
+            // Sound that holds only while the film is actually playing;
+            // otherwise Sound plays its own sound, as before.
+            if coordinator.filmTransportEngaged,
+               coordinator.selectedView != .sound || coordinator.filmIsPlaying {
+                return event
+            }
+
+            // Sound's Score is playing behind this view: the space bar pauses it.
+            if coordinator.selectedView != .sound, coordinator.transportViews.contains(.sound) {
+                NotificationCenter.default.post(name: .toggleSoundPlayback, object: nil)
+                return nil
             }
 
             // The Sound section plays its own sound: the Score, a table read, or a sound open in the editor.

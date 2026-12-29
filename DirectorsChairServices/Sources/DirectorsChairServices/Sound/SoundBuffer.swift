@@ -246,6 +246,41 @@ public struct SoundBuffer: Equatable, Sendable {
         keep(max(0, first - pad)..<min(frames, last + 1 + pad))
     }
 
+    /// Cuts a voice take down to its words: the same rule a take made on
+    /// this Mac is saved with (`LocalVoiceSound.trimmed`, N-044), for a take
+    /// made before that or by an online service. "Trim the silent ends"
+    /// stops at anything over -50 dB, and the hiss a copied voice leaves in
+    /// its silences is that loud, so it left most of the wait in place.
+    public mutating func trimToSpeech() {
+        guard frames > 0, !channels.isEmpty else { return }
+        var mono = [Float](repeating: 0, count: frames)
+        for channel in channels {
+            for index in 0..<frames { mono[index] = max(mono[index], abs(channel[index])) }
+        }
+        let rate = Int(sampleRate.rounded())
+        let window = max(1, rate / 100)
+        guard frames > window * 4 else { return }
+        let floor = Self.amplitude(decibels: -42)
+        func loud(_ start: Int) -> Bool {
+            for index in start..<min(frames, start + window) where mono[index] >= floor { return true }
+            return false
+        }
+        var first = 0
+        while first < frames, !loud(first) { first += window }
+        guard first < frames else { return }
+        var last = ((frames - 1) / window) * window
+        while last > first, !loud(last) { last -= window }
+        let pad = rate * 50 / 1000
+        let range = max(0, first - pad)..<min(frames, last + window + pad)
+        guard range.count < frames else { return }
+        keep(range)
+        // A cut in the middle of a breath clicks: 5 ms of fade at each end,
+        // the same as a take trimmed when it is made.
+        let fade = min(frames / 2, max(1, rate * 5 / 1000))
+        self.fade(in: true, 0..<fade)
+        self.fade(in: false, (frames - fade)..<frames)
+    }
+
     /// Blends another sound in over a range of this one: the new sound
     /// replaces the range, with a short crossfade at each join so there is
     /// no click.
@@ -350,6 +385,8 @@ public enum SoundEdit: Equatable, Sendable {
     case normalize(peak: Double, Range<Int>?)
     case reverse(Range<Int>?)
     case trimSilentEnds
+    /// A voice take cut down to its words (N-044).
+    case trimToSpeech
     case paste(SoundBuffer, at: Int, replacing: Range<Int>?)
     case retime(rate: Double, semitones: Double)
 
@@ -367,6 +404,7 @@ public enum SoundEdit: Equatable, Sendable {
         case .normalize(_, let range): return "Evened out the level" + (range == nil ? "" : " of the selection")
         case .reverse(let range): return "Reversed" + (range == nil ? "" : " the selection")
         case .trimSilentEnds: return "Trimmed the silent ends"
+        case .trimToSpeech: return "Trimmed to the words"
         case .paste(let sound, _, _): return String(format: "Pasted %.2f s", sound.seconds)
         case .retime(let rate, let semitones):
             var parts: [String] = []
@@ -388,6 +426,7 @@ public enum SoundEdit: Equatable, Sendable {
         case .normalize(let peak, let range): sound.normalize(toPeak: peak, in: range)
         case .reverse(let range): sound.reverse(range)
         case .trimSilentEnds: sound.trimSilentEnds()
+        case .trimToSpeech: sound.trimToSpeech()
         case .paste(let other, let frame, let replacing):
             if let replacing { sound.delete(replacing) }
             try sound.insert(other, at: replacing?.lowerBound ?? frame)

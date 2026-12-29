@@ -407,10 +407,10 @@ struct SoftwarePreferencesView: View {
                     )
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        PrefMiniSlider(label: "Comma Pause", value: $prefs.timelineCommaPause, range: 0.1...0.5, unit: "s")
-                        PrefMiniSlider(label: "Sentence Pause", value: $prefs.timelineSentencePause, range: 0.25...1.0, unit: "s")
+                        PrefMiniSlider(label: "Comma Pause", value: $prefs.timelineCommaPause, range: 0.05...0.5, unit: "s")
+                        PrefMiniSlider(label: "Sentence Pause", value: $prefs.timelineSentencePause, range: 0.1...1.0, unit: "s")
                         PrefMiniSlider(label: "Ellipsis Pause", value: $prefs.timelineEllipsisPause, range: 0.3...1.0, unit: "s")
-                        PrefMiniSlider(label: "Shortest Action", value: $prefs.timelineActionDuration, range: 1...5, unit: "s")
+                        PrefMiniSlider(label: "Shortest Action", value: $prefs.timelineActionDuration, range: 0.5...5, unit: "s")
                     }
 
                     // DC-0171: these now drive the one clock every screen uses.

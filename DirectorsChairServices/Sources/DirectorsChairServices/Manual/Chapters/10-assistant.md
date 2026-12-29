@@ -285,7 +285,7 @@ Many of the things in the right column can be done by an outside agent over the 
 - `project_move` moves a scene or a sequence, and `project_delete` deletes a sequence, a scene, a line, a shot, a location, a prop, a cast or crew member or an equipment item. The order of lines, actions and narration inside a scene is their `chronology_number`, set with `project_put`.
 - `project_get` returns an item with every stored field, a cast or crew member's contact and pay details included.
 
-- `project_reference_pictures` makes the reference pictures that are missing: characters' base pictures, locations' primary and time-of-day pictures, costumes' front pictures, props' concept pictures and named angles' pictures. `project_shot_pictures` makes the shot previews that are missing. Both use the image service chosen in Settings and spend about $0.04 a picture when that service is online.
+- `project_reference_pictures` makes the reference pictures that are missing: characters' base pictures, locations' primary and time-of-day pictures, costumes' front pictures, props' concept pictures and named angles' pictures. `project_shot_pictures` makes the shot previews that are missing. Both use the project's image service (the one its look decides, otherwise the one chosen in Settings) and spend about $0.04 a picture when that service is online.
 - `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` give a character a chosen voice for dialogue voiced on this Mac.
 
 The project tools take effect at once, with no approval card and no plan check. They spend nothing, except `project_reference_pictures` and `project_shot_pictures` with an online image service.
@@ -304,7 +304,7 @@ How to read the tables:
 
 - **Give it:** the details the tool takes. Those in bold are required; the rest are optional. Names of scenes, characters, sequences and locations must match exactly unless the table says otherwise.
 - **Changes the project:** "No" means it only reads. "After approval" means it appears on a card first.
-- **Spends money:** the estimate shown on the card (online prices read on 2026-12-27), and which AI setting decides the real cost.
+- **Spends money:** the estimate shown on the card (online prices read on 2026-12-27), and which AI setting decides the real cost. For pictures, "follows **Image Generation**" means the project's image service: the one the project's own look decides (Sketch and Comic: the built-in picture model; Realistic: your ComfyUI; both free), otherwise the one chosen for Image Generation in Settings.
 - **Plan:** the lowest plan that includes the tool.
 
 Every tool needs a project to be open, except `web_search` and `get_app_help`.

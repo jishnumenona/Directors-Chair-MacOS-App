@@ -653,6 +653,7 @@ extension TimelineViewModel {
         playheadActive = true
         playheadTime = time
         onPlayheadSeeked?(time)
+        playheadSeeks.send(time)
     }
 
     /// Set the playhead from a pixel X coordinate (programmatic, no seek callback)

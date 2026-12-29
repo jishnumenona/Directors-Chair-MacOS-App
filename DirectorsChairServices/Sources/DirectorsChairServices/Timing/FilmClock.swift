@@ -8,10 +8,11 @@
 //
 // A line of dialogue lasts, in this order:
 //   1. the length set by hand (trimming its block), if any;
-//   2. the length of its voice take plus a short breath, if it has one;
+//   2. the length of its voice take plus a short gap, if it has one;
 //   3. an estimate from its words at the project's reading speed.
 // An action lasts its hand-set length, else as long as its words take to
-// read, never under two seconds. Narration follows the dialogue estimate.
+// read, between the shortest and the longest an action may be. Narration
+// follows the dialogue estimate.
 
 import AVFoundation
 import DirectorsChairCore
@@ -32,23 +33,46 @@ public enum FilmClock {
 
     public static let minWPM = 80
     public static let maxWPM = 260
+
+    // The numbers a new installation starts with. They were measured, not
+    // chosen: on 28 Dec 2026 the 87 voiced lines of Echoes of Tomorrow were
+    // set against what the old numbers (150 words a minute, 0.25 s a comma,
+    // 0.5 s a sentence end, 0.6 s a dash) said they would take. The takes
+    // ran 312 s; the estimate said 461 s, 48 % long, which is why a film
+    // nobody had voiced yet played back slowly. With the numbers below the
+    // same lines come to 340 s and the average miss falls from 1.7 s a line
+    // to 0.6 s.
+    public static let standardWPM = 180
+    public static let standardCommaPause = 0.15
+    public static let standardSentencePause = 0.20
+    public static let standardEllipsisPause = 0.35
+    public static let standardActionSeconds = 1.5
+
     /// The reading speed for a project that has none of its own: the
-    /// app-wide setting, 150 words a minute unless changed.
-    public static var defaultWPM: Int { Int(setting("pref.timeline.wpm", 150, Double(minWPM)...Double(maxWPM))) }
-    /// The shortest a line of dialogue lasts.
-    public static let minLineSeconds = 0.8
-    public static var commaPause: Double { setting("pref.timeline.commaPause", 0.25, 0...3) }
-    public static var sentencePause: Double { setting("pref.timeline.sentencePause", 0.50, 0...3) }
-    public static var ellipsisPause: Double { setting("pref.timeline.ellipsisPause", 0.60, 0...3) }
+    /// app-wide setting, 180 words a minute unless changed.
+    public static var defaultWPM: Int { Int(setting("pref.timeline.wpm", Double(standardWPM), Double(minWPM)...Double(maxWPM))) }
+    /// The shortest a line of dialogue lasts (a one-word take measures 0.6 s).
+    public static let minLineSeconds = 0.6
+    public static var commaPause: Double { setting("pref.timeline.commaPause", standardCommaPause, 0...3) }
+    public static var sentencePause: Double { setting("pref.timeline.sentencePause", standardSentencePause, 0...3) }
+    public static var ellipsisPause: Double { setting("pref.timeline.ellipsisPause", standardEllipsisPause, 0...3) }
     public static let stageDirectionPause = 0.40
-    /// The breath after a voice take before the next thing starts.
-    public static let takeTail = 0.3
-    /// Screen action is read faster than dialogue is spoken.
-    public static let actionWPM = 180
+    /// The gap after a voice take before the next thing starts. A take is
+    /// saved with its silent ends cut off, so this is nearly all of the
+    /// wait between one person's last word and the next person's first:
+    /// about a fifth of a second, which is what people leave each other in
+    /// conversation. It was 0.3 s on top of takes that carried half a
+    /// second of silence of their own, and replies sounded late.
+    public static let takeTail = 0.15
+    /// Screen action is read faster than dialogue is spoken: at a page a
+    /// minute a page of action is about 240 words.
+    public static let actionWPM = 240
     /// The shortest an action lasts when nobody has set it (the app-wide
-    /// setting, 2 seconds unless changed), and the longest.
-    public static var minActionSeconds: Double { setting("pref.timeline.actionDuration", 2.0, 0.5...10) }
-    public static let maxActionSeconds = 20.0
+    /// setting, 1.5 seconds unless changed), and the longest: with nothing
+    /// said, a longer hold on one picture reads as the film having stopped.
+    /// Somebody who wants the hold sets the action's length by hand.
+    public static var minActionSeconds: Double { setting("pref.timeline.actionDuration", standardActionSeconds, 0.5...10) }
+    public static let maxActionSeconds = 8.0
     /// How long a sound note lasts on the Timeline when it has no times of its own.
     public static var soundNoteSeconds: Double { setting("pref.timeline.soundNoteDuration", 3.0, 0.5...30) }
     /// A scene with nothing in it still takes a moment.

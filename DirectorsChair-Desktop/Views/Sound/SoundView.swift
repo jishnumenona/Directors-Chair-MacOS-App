@@ -19,6 +19,7 @@
 //  also an agent tool (SoundTools) on the same rules (SoundDesk).
 //
 
+import Combine
 import SwiftUI
 import DirectorsChairCore
 import DirectorsChairServices
@@ -27,6 +28,8 @@ import DirectorsChairViews
 struct SoundView: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @EnvironmentObject var projectViewModel: ProjectViewModel
+    /// N-047: what the timeline's playhead is over.
+    private var playheadFollower: PlayheadFollower { coordinator.playheadFollower }
     @StateObject private var desk = SoundDeskModel()
     @StateObject private var playback = PlaybackViewModel()
     @AppStorage("sound.mode") private var storedMode = SoundMode.score.rawValue
@@ -112,6 +115,41 @@ struct SoundView: View {
                   let clip = score.clip(at: Double(time)), desk.selection != .line(clip.line.uuid) else { return }
             desk.select(line: clip.line)
         }
+        // N-047: the line under the timeline's playhead is the line shown
+        // here (when the film is played from Playback, or the playhead is
+        // dragged in the timeline); and a line chosen here moves the
+        // playhead to it.
+        .onPlayheadMoment { moment in follow(moment, in: score) }
+        .onChange(of: coordinator.selectedView) { _, view in
+            if view == .sound { follow(playheadFollower.moment, in: score) }
+        }
+        .onChange(of: desk.selection) { _, selection in
+            guard coordinator.selectedView == .sound, !playback.isPlaying, !desk.isReading,
+                  case .line(let id) = selection, id != playheadFollower.moment.dialogueId else { return }
+            playheadFollower.seek(toItem: id)
+        }
+        // A click on the timeline's ruler moves this section's player too
+        // (silently when it is not playing), so the Score's playhead and
+        // the timeline's are the same place.
+        .onReceive(playheadSeeks) { time in
+            guard desk.mode == .score, desk.editor == nil, abs(playback.currentTime - time) > 0.01 else { return }
+            playback.seekTo(time: time)
+        }
+        // While the Score plays it stays alive behind whichever view is on
+        // screen, so those views can show what is playing.
+        .onChange(of: playback.isPlaying) { _, playing in
+            coordinator.setTransport(.sound, engaged: playing)
+            // The Score's player holds the timeline only while it plays.
+            // Stopped, it must not be able to move the playhead: a rebuild
+            // after a new take would send it back to where this player
+            // last was, under whoever is using it now.
+            if !playing { playback.timelineViewModel = nil }
+        }
+        // Playback's film started: a table read here stops (the Score's
+        // player stops by itself).
+        .onReceive(NotificationCenter.default.publisher(for: .filmPlayerDidStart)) { note in
+            if (note.object as AnyObject?) !== playback, (note.object as AnyObject?) !== desk { desk.stop() }
+        }
         .onChange(of: desk.mode) { _, mode in
             storedMode = mode.rawValue
             playback.pause()
@@ -125,6 +163,9 @@ struct SoundView: View {
             playback.seekTo(time: min(wasAt, playback.totalDuration))
         }
         .onDisappear {
+            coordinator.setTransport(.sound, engaged: false)
+            // Let go of the timeline first: stopping would send its playhead to the start.
+            playback.timelineViewModel = nil
             playback.stop()
             desk.stop()
         }
@@ -134,6 +175,27 @@ struct SoundView: View {
         } message: {
             Text("\(SoundDesk.voicedOnThisMac ? "Free: the lines are spoken by the voice model on this Mac." : "About $\(String(format: "%.2f", max(0.01, SoundDesk.voicingCost(of: toVoice)))) with the dialogue voice service.") Each line is spoken in its character's voice, following its direction. Characters without a voice are given one first.")
         }
+    }
+
+    /// N-047: shows the line the timeline's playhead is over. Not while this
+    /// section is playing by itself (DC-0167 follows its own player, and a
+    /// table read chooses its own line), and never by moving a player: the
+    /// film may be playing from Playback, and a second player would speak
+    /// over it.
+    private func follow(_ moment: PlayheadMoment, in score: SoundScore) {
+        guard coordinator.selectedView == .sound, desk.mode != .cast, desk.editor == nil,
+              !playback.isPlaying, !desk.isReading, !PlayheadFollower.userIsTyping,
+              let id = moment.dialogueId, desk.selection != .line(id),
+              let clip = score.clips.first(where: { $0.id == id }) else { return }
+        desk.select(line: clip.line)
+        desk.revealLine = id
+        // The Score's own playhead goes to the line too (silently: this player is not playing).
+        if desk.mode == .score { playback.seekTo(time: CGFloat(clip.start)) }
+    }
+
+    /// Clicks and drags on the timeline's ruler, and choices made in other views.
+    private var playheadSeeks: AnyPublisher<CGFloat, Never> {
+        playheadFollower.timeline?.playheadSeeks.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
     }
 
     /// Changes when what Playback would play changes: takes, lengths, music.
@@ -339,12 +401,18 @@ struct SoundView: View {
         }
         if desk.mode == .score, !playback.playlistItems.isEmpty {
             desk.stop()
+            // N-047: the Score's player moves the timeline's playhead too, so
+            // every other view can show what is playing.
+            playback.timelineViewModel = playheadFollower.timeline
+            playheadFollower.timeline?.playheadActive = true
             playback.play()
         } else {
             // The read: this scene's lines one after another, its ambience underneath.
             let ambience = SoundDesk.notes(in: project, scene: desk.sceneID, kind: "ambient").first(where: \.hasFile)
             var from: String?
             if case .line(let id) = desk.selection { from = id }
+            // A table read and the film never sound together (N-047).
+            NotificationCenter.default.post(name: .filmPlayerDidStart, object: desk)
             desk.read(sceneLines, from: from, under: ambience)
         }
     }

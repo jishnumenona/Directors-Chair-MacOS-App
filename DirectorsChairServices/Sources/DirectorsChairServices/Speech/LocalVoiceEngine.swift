@@ -312,7 +312,8 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
                 throw LocalVoiceError.failed(String(describing: error))
             }
             guard audio.samples.contains(where: { abs($0) > 0.001 }) else { throw LocalVoiceError.empty }
-            return LocalVoiceSound.wav(samples: LocalVoiceSound.audible(audio.samples), sampleRate: audio.sampleRate)
+            let spoken = LocalVoiceSound.trimmed(audio.samples, sampleRate: audio.sampleRate)
+            return LocalVoiceSound.wav(samples: LocalVoiceSound.audible(spoken), sampleRate: audio.sampleRate)
         }
         #else
         throw LocalVoiceError.notOnThisMac

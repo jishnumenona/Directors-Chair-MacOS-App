@@ -253,6 +253,7 @@ extension ProjectSettingsView {
         defaultExpenseAccountCode = p.defaultExpenseAccountCode
         previewResolution = p.previewResolution
         pictureLook = p.pictureLook ?? ""
+        comfyPictureModel = Self.comfyPictureModel()
         aiProxyURL = "https://directorschair.app/ai"
         hasUnsavedChanges = false
     }

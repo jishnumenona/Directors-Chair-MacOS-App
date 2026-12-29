@@ -156,7 +156,7 @@ public enum ProjectTools {
                          params: [EditParamSpec("scene", .string, "Check only this scene, by id or name.")],
                          symbol: "checklist", readOnly: true),
             EditToolSpec(id: "project_timing", category: category, title: "How long everything lasts",
-                         summary: "The film's length on the app's one clock, and for each scene (or the lines and shots of one scene) when everything plays and why: a line lasts its hand-set length, else its voice take plus a breath, else an estimate from its words; a shot is on screen with the lines and actions it is linked to.",
+                         summary: "The film's length on the app's one clock, and for each scene (or the lines and shots of one scene) when everything plays and why: a line lasts its hand-set length, else its voice take plus 0.15 s, else an estimate from its words; a shot is on screen with the lines and actions it is linked to.",
                          params: [EditParamSpec("scene", .string, "A scene, by id or name: its lines, actions and shots with their times.")],
                          symbol: "timer", readOnly: true),
             EditToolSpec(id: "project_shot_pictures", category: category, title: "Make shot pictures",
@@ -879,7 +879,7 @@ public enum ProjectTools {
             return detail
         }
         return ["filmSeconds": round(t), "readingSpeedWPM": .number(Double(wpm)), "scenes": .array(scenes),
-                "note": "Times are in seconds. by: hand = a length set by hand, take = the voice take plus a breath, estimate or words = from the words. Give scene for its lines, actions and shots."]
+                "note": "Times are in seconds. by: hand = a length set by hand, take = the voice take plus 0.15 s, estimate or words = from the words. Give scene for its lines, actions and shots."]
     }
 }
 

@@ -40,6 +40,10 @@ struct SoundTableReadView: View {
                         guard !id.isEmpty else { return }
                         withAnimation(.easeInOut(duration: 0.3)) { reader.scrollTo("line-" + id, anchor: .center) }
                     }
+                    .onChange(of: desk.revealLine) { _, id in
+                        guard !id.isEmpty else { return }
+                        withAnimation(.easeInOut(duration: 0.3)) { reader.scrollTo("line-" + id, anchor: .center) }
+                    }
                 }
             } else {
                 ContentUnavailableView("Choose a scene", systemImage: "text.book.closed",

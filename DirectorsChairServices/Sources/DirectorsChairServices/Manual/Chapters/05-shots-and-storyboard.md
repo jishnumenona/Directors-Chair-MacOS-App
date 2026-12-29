@@ -57,6 +57,8 @@ The Shot List shows one shot at a time as a page, with a list of all shots besid
 
 **Where:** sidebar **Shot List** (⌘6 by default). You also arrive here when you double-click a shot label on the timeline, click a shot in the left **Outline**, or press **Open Shot List** on a scene page.
 
+The Shot List follows the Timeline's playhead: while the film plays, or when you click the Timeline's ruler, the shot on screen at that moment is selected and scrolled to, in the list and in **Storyboard**. Selecting a shot yourself moves the playhead to where that shot begins. It holds still while you type in a field. See "See what the playhead is over in every view" in `03-timing.md`.
+
 1. The toolbar holds a sidebar button (**Show Shot List** / **Hide Shot List**), four mode buttons shown as icons (**Shot List**, **Storyboard**, **Overhead View**, **Camera Settings**), **Progress:** with a bar, and the total length of all shots.
 2. The list of shots is hidden when the section opens. Press the sidebar button to show it.
 3. In the list, type in **Search shots...** or click a status chip (**All**, **Planning**, **Ready**, **Shooting**, **Review**, **Approved**, **Not Good**). Shots are grouped under their scene in story order; shots with no scene are under **Unassigned**.
@@ -106,7 +108,7 @@ The description is the sentence the shot's pictures are made from: who does what
 
 **Where:** shot page › **Description**, under the preview.
 
-1. Type the description. Keep it short and visual (see "Getting consistent pictures").
+1. Type the description. Keep it short and visual (see "Getting consistent pictures"). For a close shot, say what fills the frame: with the built-in picture model the **Shot Type** chip alone does not hold a close frame (see "Read or change the prompt").
 2. Type a trigger to mention a story element; pick from the list with ↑↓ and Return or Tab. The pick becomes a pill with a thumbnail. Double-click a pill to open that element's page.
 3. Add private notes in the **NOTES** card ("Add a note — anything you want to remember about this shot."). Notes take the same mentions.
 
@@ -175,6 +177,8 @@ The camera settings show in lists and summaries and go into the picture and vide
 | **Duration** | − / + in steps of 0.5 s, minimum 0.5 s |
 
 A new shot starts with camera angle "Medium" and shot type "Standard". Neither is one of the chips, so both rows show nothing selected. They are placeholders, not framings: neither word goes into a picture prompt, so the prompt of such a shot says nothing about shot type or camera angle. Choose a chip in both rows on every shot. Shots made by screenplay import carry words such as "Low Angle" or "Extreme Close-up" that are not chips either.
+
+For a picture drawn by the built-in model, the **Shot Type** chip is sent in words, not letters: CU becomes "close-up, the face fills the frame". The full list, and how far the words move the frame, is in "Read or change the prompt".
 
 **Camera presets.** Toolbar mode **Camera Settings** › **Camera Presets**: click a preset (for example **Close-Up**, **Over The Shoulder**, **Dolly In**, **Low Angle Hero**). The next shot you create with **+** starts with that preset's angle, lens, aperture, shot type and movement. A preset cannot be applied to an existing shot, and the selection is forgotten when the app quits.
 
@@ -255,7 +259,7 @@ A shot can carry two different generated pictures, made by two different buttons
 | | **Shot preview** | **Storyboard sketch** |
 |---|---|---|
 | Made by | **Generate** / **Regenerate**, the Studio, **Upload** or **Start from**, all on the shot page | The small pencil button on a card in **Storyboard** mode |
-| Drawn by | The image service chosen in Settings | Always the built-in picture model on this Mac, whatever service is chosen |
+| Drawn by | The project's image service: the one its look decides, otherwise the one chosen in Settings (see "How the image services differ") | Always the built-in picture model on this Mac, whatever service or look is chosen |
 | Reference pictures | Yes: the place, the people, their costumes, props, other shots | **None.** It is drawn from words only |
 | Will it match your characters and places | Yes, as far as the service allows | No. Each sketch invents its own faces, clothes and rooms |
 | Used as a reference for other shots | Yes (the **Continuity** row, the Studio Library) | No |
@@ -301,7 +305,7 @@ A shot can also hold a third picture, your own **hand sketch** from the Studio. 
 
 **Cost and plan:** online pictures are counted at $0.04 each in the app's usage record (read 2026-12-27). Pictures made on this Mac (**On-device** or **ComfyUI**) are free and not counted. **Generate** and **Edit Prompt** on a shot with no picture need the **Creator** plan, even when the service runs on this Mac; **Regenerate**, **Studio** and **Upload** have no lock. The online server also limits each account per day and month: Free 25 pictures a day, Creator 200, Studio 500 (read 2026-12-27).
 
-> **For agents:** `project_shot_pictures` (MCP) generates shot previews exactly as **Generate** does: the same reference pictures, the app's own words, the image service chosen in Settings, the same files in the shot's folder. Give `shots` (ids or shot numbers) for particular shots and `regenerate: true` for shots that already have a picture; it makes at most `limit` pictures a call (default 4, at most 12). It spends about $0.04 a picture online and nothing on this Mac, with no approval and no plan check. The full account is under "Make every missing shot picture". No tool generates from a prompt edited by hand.
+> **For agents:** `project_shot_pictures` (MCP) generates shot previews exactly as **Generate** does: the same reference pictures, the app's own words, the same image service (the one the project's look decides, otherwise the one chosen in Settings), the same files in the shot's folder. Give `shots` (ids or shot numbers) for particular shots and `regenerate: true` for shots that already have a picture; it makes at most `limit` pictures a call (default 4, at most 12). It spends about $0.04 a picture online and nothing on this Mac, with no approval and no plan check. The full account is under "Make every missing shot picture". No tool generates from a prompt edited by hand.
 >
 > There is also a loose-picture route. `picture_generate` (MCP) makes a picture from a `prompt` and `references` (source ids) and saves it under the Editor's generated pictures; by itself it is not the shot's picture and does not appear on the shot page. It spends about $0.04 online and nothing with `service: "device"` or `"comfyui"`. `project_put` (MCP) with `kind: "shot"`, the shot's `id` and `value: {"preview_image": "<path>"}` points the shot at a picture file that is already inside the project folder (the path is relative to that folder); it changes the project at once and makes no picture. The two together put a picture on a shot: call `picture_generate`, take the `path` in its result (`assets/editor/generated/picture-<number>.png`) and write it to `preview_image`. This route is read from the code, not tested. It is not the same as pressing **Generate**: you write the `prompt` yourself (the app does not build the words from the shot's fields), only the `references` you list are sent, the picture is not made at the project's preview size, it is not copied into the shot's folder as `latest.png`, it has no entry in the shot's version history, and no prompt text is saved beside it.
 
@@ -370,7 +374,12 @@ Other rules that matter on this Mac:
 
 ## How the image services differ
 
-You choose who draws every generated picture in **Settings › AI Services › Image Generation**: the switch **On this Mac** / **Online**, then a service and a model. The choice belongs to this Mac, not to the project. Set-up of each service is in `09-ai-services.md`.
+Who draws a generated picture is decided in two places.
+
+- **For the app:** **Settings › AI Services › Image Generation**: the switch **On this Mac** / **Online**, then a service and a model. This choice belongs to this Mac, not to the project.
+- **For one project:** its look, in **Project Settings › Cinematography › GENERATED PREVIEWS**. A project set to **Sketch** or **Comic** is drawn by **On-device** (the built-in model), and a project set to **Realistic** by **ComfyUI**, whatever Settings says. A project left on **Same as the app** uses the service chosen in Settings. See "Looks" below.
+
+Set-up of each service is in `09-ai-services.md`.
 
 | | Online: **Google Imagen** | Online: **Stability AI** | On this Mac: **On-device** | On this Mac: **ComfyUI** |
 |---|---|---|---|---|
@@ -407,14 +416,14 @@ On every service these are **ignored for a shot preview**: the project's film lo
 
 Choosing 4K UHD never makes the built-in model or the default online model draw more detail; it only enlarges more.
 
-**Looks.** The look applies to the built-in model only. **Sketch** is pencil and ink on white paper with no colour, so costume colours, skin tones and time-of-day light cannot show. **Comic** is bold ink with flat printed colour. The look is set in two places:
+**Looks.** There are three: two drawn looks and photographs. **Sketch** is pencil and ink on white paper with no colour, so costume colours, skin tones and time-of-day light cannot show. **Comic** is bold ink with flat printed colour. Only the built-in model draws these two. **Realistic** is photographs, drawn by your own ComfyUI. The look is set in two places:
 
-- For the app, in Settings › AI Services (**Look**: **Sketch** | **Comic**).
-- For one project, in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Same as the app**, **Sketch** or **Comic**, then **Save Changes** (see `01-getting-started.md`, "Set the look of pictures drawn on this Mac").
+- For the app, in Settings › AI Services (**Look**: **Sketch** | **Comic**). It applies to the built-in model only.
+- For one project, in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Same as the app**, **Sketch**, **Comic** or **Realistic**, then **Save Changes** (see `01-getting-started.md`, "Set the look of pictures drawn on this Mac").
 
-A shot gets the project's own look when it has one, otherwise the app's look at the moment you generate. A project left on **Same as the app** gets mixed looks if the app's look is changed mid-project; give the project its own look to prevent that. A picture already made keeps the look it was made in.
+A project's own look also decides who draws its pictures, whatever is chosen in Settings › AI Services: **Sketch** and **Comic** go to the built-in model, **Realistic** to your ComfyUI, with the workflow chosen in the ComfyUI settings. **Realistic** can be chosen only when ComfyUI is set up; it is free, and takes minutes a picture. A project left on **Same as the app** uses the service chosen in Settings and, for the built-in model, the app's look at the moment you generate. Such a project gets mixed pictures if the app's service or look is changed mid-project; give the project its own look to prevent that. A picture already made keeps the look it was made in.
 
-> **For agents:** no tool changes the image service, the model or the app's look. The project's own look is its `picture_look` key: `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`; `null` follows the app again) sets it at once and spends nothing. The preview size is the project's `preview_resolution` (`720p`, `1080p` or `4k`), which `project_put` (MCP) with `kind: "project"` sets at once. `picture_generate` (MCP) accepts `service`: `default`, `comfyui`, `device` or `online`, for that one picture.
+> **For agents:** no tool changes the app's image service, the model or the app's look. The project's own look is its `picture_look` key: `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"` or `"realistic"`; `null` follows the app again) sets it at once and spends nothing. It also sets who draws the open project's pictures: `sketch` and `comic` the built-in model, `realistic` the person's ComfyUI, which is on this Mac and free but takes minutes a picture. The preview size is the project's `preview_resolution` (`720p`, `1080p` or `4k`), which `project_put` (MCP) with `kind: "project"` sets at once. `picture_generate` (MCP) accepts `service`: `default`, `comfyui`, `device` or `online`, for that one picture; `default` is the service the project's look decides, otherwise the one chosen in Settings.
 
 ## Read or change the prompt
 
@@ -447,15 +456,41 @@ The parts of the standard prompt, in order:
 2. "Setting:" with the scene name, location, time of day and weather; "The place:" with the first 200 characters of the location description.
 3. A counted cast line, "One person in the frame: …" (or Two, Three), each person described from their record: age, gender, build, hair, eyes, skin, distinguishing features, the scene's costume with its top, bottom and outerwear, and occupation.
 4. If that text is 60 characters or longer, the **Text Generation** service rewrites the description into what the camera sees, in at most 70 words, keeping only the named people. If that service fails, the original text is used without notice.
-5. One sentence per reference picture ("The first picture is the location …: keep its architecture, layout and details."; a chosen angle's picture is named only "… shows angle:<Place> / <Angle>."), a framing line from the shot type, angle, lens and movement (the placeholders "Standard" and "Medium" are left out), and the opening and closing lines of the Sketch or Comic look.
+5. One sentence per reference picture ("The first picture is the location …: keep its architecture, layout and details."; a chosen angle's picture is named only "… shows angle:<Place> / <Angle>."), a framing line, and the opening and closing lines of the Sketch or Comic look.
+
+**The framing line.** It begins "Framing:" and joins, with commas: the shot type in words (table below); the camera angle ("from a … angle", or "at eye level"); "wide-angle perspective with deep space" for a lens of 24 mm or less, or "compressed telephoto perspective" for 85 mm or more; "a sense of … movement" for any movement but Static; and the camera words you wrote, as they are. The placeholders "Standard" and "Medium" are left out. A shot with none of these gets "Eye-level view with the subject clearly staged in the frame." The storyboard sketch is given the same framing line.
+
+The shot type is said in words, not as the chip's letters. The chips are a crew's abbreviations; sent as letters ("ecu shot", "2s shot") they told the built-in model nothing, and every shot of a scene came out as the same medium-wide view of the room, close-ups included (seen on 28 Dec 2026).
+
+| **Shot Type** chip | Words in the framing line |
+|---|---|
+| ECU | extreme close-up, one feature fills the frame |
+| CU | close-up, the face fills the frame |
+| MCU | medium close-up, framed from the chest up |
+| MS | medium shot, framed from the waist up |
+| MWS | medium wide shot, framed from the knees up |
+| WS | wide shot, the whole figure with the place around it |
+| EWS | extreme wide shot, the place fills the frame and any figure is small |
+| OTS | over-the-shoulder shot, seen from behind one person's shoulder |
+| 2S | two-shot, two people in the frame |
+| 3S | three-shot, three people in the frame |
+| Group | group shot |
+| Insert | insert, a close view of the detail, which fills the frame |
+| Cutaway | cutaway shot |
+| POV | point-of-view shot, seen through the person's own eyes |
+| Reaction | reaction shot, close on the face |
+
+A shot type that is not a chip (screenplay import writes words such as "Extreme Close-up") goes in as it is, in lower case, followed by "shot" unless it already ends with that word. The standard prompt, which the online services and ComfyUI draw from, still carries the chip's letters ("ECU shot").
+
+**The words move the frame a little, not all the way.** Measured on 28 Dec 2026, on six shots of one scene in the Comic look: when the place's picture is among the reference pictures, close shot types still tend to come out as medium views of the room. Without the place's picture the frame was closer, but the room was drawn differently. So for a close shot, say in the description itself what fills the frame, and expect to regenerate some.
 
 The shot's **Key Mood** and the project's film look are not in this text. The built-in model reads at most 512 tokens of text, and the description part is cut at 1,200 characters. The framing line and the look's closing line come last, so a very long description can push them past the cut.
 
 If you generate from a prompt you edited, the built-in model draws from your text after cleaning, and the setting, place and counted cast lines are left out.
 
-**See exactly what is sent.** **View Prompt** always shows the standard prompt, even for a picture drawn on this Mac from the different text above. To see the real request, turn on **Settings › AI Services › Review each picture prompt before it is sent**. Every generation then opens **Review prompt** with the model, size, reference pictures and editable text, and **Cancel** / **Send to AI**. On this Mac, the Sketch or Comic look and the sentences about the reference pictures are added after that text.
+**See exactly what is sent.** **View Prompt** always shows the standard prompt, even for a picture drawn on this Mac from the different text above. To see the real request, turn on **Settings › AI Services › Review each picture prompt before it is sent**. Every generation then opens **Review prompt** with the model, size, reference pictures and editable text, and **Cancel** / **Send to AI**. For the built-in model the sheet also shows the framing line ("Framing: …") under the text; the Sketch or Comic look and the sentences about the reference pictures are added after that text.
 
-> **For agents:** no tool reads or edits a shot's prompt. When prompt review is on, `picture_generate` (MCP) waits until a person confirms in the app.
+> **For agents:** no tool reads or edits a shot's prompt. When prompt review is on, `picture_generate` (MCP) waits until a person confirms in the app. A shot's `shot_type` reaches the built-in model in the words of the table above only when it is one of the chip values (`ECU`, `CU`, `MCU` and so on; capitals do not matter); any other text goes in as written. The words do not hold a close frame against the place's reference picture, so for a close shot write into the `description` what fills the frame.
 
 ## Keep continuity with other shots
 
@@ -504,7 +539,7 @@ The Storyboard grid is a wall of cards, one per shot, for reading the film as pi
 2. The grid shows the shots that pass the search and status filter of the shot list.
 3. The small pencil button on a card draws a **storyboard sketch** (**Draw a storyboard sketch on this Mac (free)**; once one exists the button is an arrow, **Redraw the storyboard sketch**). You can start several; they are drawn one at a time.
 
-The sketch is drawn from words only, with **no reference pictures**, always by the built-in model in the Sketch or Comic look, whatever image service you chose. Faces, costumes and places will not match your story design or each other. A card shows the sketch only while its shot has no shot preview: as soon as the shot has a preview, the card shows the preview. On a shot that already has a preview the button still draws a sketch, but the card goes on showing the preview. Nothing in the app removes a sketch. For a storyboard that matches your film, generate shot previews.
+The sketch is drawn from words only, with **no reference pictures**, always by the built-in model in the Sketch or Comic look, whatever image service you chose and whatever the project's look decides (in a project set to **Realistic** the sketch is drawn in the app's look). Faces, costumes and places will not match your story design or each other. A card shows the sketch only while its shot has no shot preview: as soon as the shot has a preview, the card shows the preview. On a shot that already has a preview the button still draws a sketch, but the card goes on showing the preview. Nothing in the app removes a sketch. For a storyboard that matches your film, generate shot previews.
 
 **What it saves:** the sketch in the shot's folder, and its path on the shot.
 
@@ -527,16 +562,16 @@ How the run works:
 
 - A shot counts as missing when it has no shot preview, or when its preview's file is gone from the project folder. A storyboard sketch does not count as a picture.
 - The shots are done in the order of the grid, one at a time. A picture made earlier in the run is already there when a later shot uses it in its **Continuity** row.
-- Each picture uses the image service chosen in **Settings › AI Services**, the project's pictures of the place, the people and the props (see "Which reference pictures are sent"), and the app's own words for the shot. A prompt you edited by hand is not used.
+- Each picture uses the project's image service (the one its look decides, otherwise the one chosen in **Settings › AI Services**), the project's pictures of the place, the people and the props (see "Which reference pictures are sent"), and the app's own words for the shot. A prompt you edited by hand is not used.
 - The question **No location set** is not asked. A shot whose scene has no location is drawn without a picture of the place.
 - A picture that fails is counted and the run goes on. At the end the bar says, for example, "2 of 9 could not be made." followed by the last failure's message.
 - Shots that already have a picture are never made again here. To redo one, use **Regenerate** on its page.
 
 **What it saves:** for each shot, the same as **Generate**: the picture as the shot's picture (`latest.png` in the shot's folder), a dated history copy and the prompt as text beside it.
 
-**Cost and plan:** the button needs the **Creator** plan ("AI shot images"), even when the pictures are drawn free on this Mac. Online, each picture is counted at $0.04 (read 2026-12-27), so a run of 40 pictures is counted at $1.60, and the app does not show the total before it starts. On this Mac the pictures are free and take about a minute each.
+**Cost and plan:** the button needs the **Creator** plan ("AI shot images"), even when the pictures are drawn free on this Mac. Online, each picture is counted at $0.04 (read 2026-12-27), so a run of 40 pictures is counted at $1.60, and the app does not show the total before it starts. On this Mac the pictures are free and take about a minute each with the built-in model; your ComfyUI, which draws a project set to **Realistic**, takes minutes a picture.
 
-> **For agents:** `project_shot_pictures` (MCP) does the same and more. With no parameter it takes every shot of the project that has no picture; `scene` (id or name) keeps it to one scene; `shots` (a list of ids or shot numbers) names the shots and overrides `scene`; `regenerate: true` also makes the picture again for shots that have one; `limit` is how many pictures this call makes at most (default 4, from 1 to 12). It answers with `made` (each with `shot`, `id` and `picture`, the path in the project folder), `failed` (each with `problem`), `remaining` (how many are still to make: call again until it is 0), `service`, `onThisMac` and `estimatedCost`. It spends about $0.04 a picture online and nothing on this Mac, where a picture takes about a minute, so a call of 12 can take many minutes. Nothing asks the person first and the plan is not checked. Each picture stored on a shot is one "Agent Change" undo step; undoing it clears the shot's picture and leaves the files on disk. Make the character and location pictures first and run `project_check`, or the shots have nothing to match.
+> **For agents:** `project_shot_pictures` (MCP) does the same and more. With no parameter it takes every shot of the project that has no picture; `scene` (id or name) keeps it to one scene; `shots` (a list of ids or shot numbers) names the shots and overrides `scene`; `regenerate: true` also makes the picture again for shots that have one; `limit` is how many pictures this call makes at most (default 4, from 1 to 12). It answers with `made` (each with `shot`, `id` and `picture`, the path in the project folder), `failed` (each with `problem`), `remaining` (how many are still to make: call again until it is 0), `service`, `onThisMac` and `estimatedCost`. It spends about $0.04 a picture online and nothing on this Mac, where a picture takes about a minute with the built-in model, so a call of 12 can take many minutes. In a project whose `picture_look` is `realistic` the pictures are drawn through the person's ComfyUI (`service` reads `comfyui`): free, but minutes a picture, so keep `limit` small. Nothing asks the person first and the plan is not checked. Each picture stored on a shot is one "Agent Change" undo step; undoing it clears the shot's picture and leaves the files on disk. Make the character and location pictures first and run `project_check`, or the shots have nothing to match.
 
 ## Compose or change a picture in the Studio
 
@@ -595,7 +630,7 @@ Things to know while working:
 
 **What it saves:** **Keep** makes the result the picture of what you opened the Studio from. On a shot it becomes the shot preview, with a dated copy in the history. Character and costume keeps overwrite the picture file with no history copy. The Studio also saves your drawing, tags, notes and words per picture, so reopening shows your plan. On a shot, each **Generate** saves your marked sketch, which is what the **Sketch** chip shows.
 
-**Cost and plan:** each **Generate** or **Update** is one picture from the image service chosen in Settings: $0.04 online, free on this Mac. The shot's **Studio** button has no plan lock. The buttons that open the Studio on character pictures, the location picture, angles and floor plans need the **Creator** plan.
+**Cost and plan:** each **Generate** or **Update** is one picture from the project's image service (the one its look decides, otherwise the one chosen in Settings): $0.04 online, free on this Mac. The shot's **Studio** button has no plan lock. The buttons that open the Studio on character pictures, the location picture, angles and floor plans need the **Creator** plan.
 
 > **For agents:** no tool opens the Studio, sketches, places elements or edits an existing picture; a person must do it in the app.
 
@@ -705,7 +740,7 @@ Pictures match from shot to shot only when the same reference pictures travel wi
 
 **Order of work, for any service**
 
-1. **Choose the service, the look and the size before the first picture, and keep them for the whole project.** The service is a setting of this Mac, not of the project, and nothing records which service drew which picture. The size is kept in the project. The look is kept in the project only when you choose one in **Project Settings › Cinematography › GENERATED PREVIEWS**: do that when you draw on this Mac, so a change of the app's look cannot change this project. While tuning, turn on **Review each picture prompt before it is sent**.
+1. **Choose the service, the look and the size before the first picture, and keep them for the whole project.** To draw on this Mac, give the project a look of its own in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Sketch** or **Comic** for the built-in model, **Realistic** for your ComfyUI. The look is kept in the project and decides who draws, so a change in Settings cannot change this project. A project left on **Same as the app** uses the service chosen in Settings, which is a setting of this Mac, not of the project; to draw online, leave it there. Nothing records which service drew which picture. The size is kept in the project. While tuning, turn on **Review each picture prompt before it is sent**.
 2. **Characters: words first, then one picture each.** Fill age, gender, build, hair colour, hair style, eye colour, skin tone, distinguishing features and occupation. Write hair colour and skin tone as words: a value stored only as a colour swatch is left out of the description on this Mac. Then make or upload each character's main picture, with the same service and look you will use for shots.
 3. **Costumes.** Fill top, bottom and outerwear, and give the costume a front picture. Put the costume a character wears most first in their list.
 4. **Locations.** One location per place, named exactly as the scenes name it. Write the first 200 characters of the description as plain facts about the place; that is all that is used. Give it a primary picture with no people in it. If scenes happen at different times of day, add the matching variation pictures (Day, Night, Golden Hour, Overcast).
@@ -722,6 +757,7 @@ Pictures match from shot to shot only when the same reference pictures travel wi
 | Setting | Use |
 |---|---|
 | Settings › AI Services › **Image Generation** | **Online** › **Google Imagen**. Not **Stability AI**: it receives no reference pictures. |
+| Project Settings › **GENERATED PREVIEWS**, the look | **Same as the app**. A project set to **Sketch** or **Comic** is drawn by the built-in model, and one set to **Realistic** by your ComfyUI, whatever the row above says. |
 | Model | **Gemini 3.1 Flash Image (true 2K/4K)** or **Gemini 3 Pro Image (highest quality)**. The default model draws 1344 × 768 and is enlarged. |
 | Project Settings › **GENERATED PREVIEWS** | **Full HD 1080p** |
 | Reference budget | 8 pictures: for example 1 continuity shot, the place, 2 people with their costumes, 2 props. Three people with costumes plus a continuity shot fill it, and props are dropped. |
@@ -738,8 +774,8 @@ Known weaknesses online:
 
 | Setting | Use |
 |---|---|
-| Settings › AI Services › **Image Generation** | **On this Mac** › **On-device**, with the model downloaded |
-| **Look** | **Comic** if costume colour, skin tone or light matter. **Sketch** only for black-and-white boards: it has no colour at all. Choose once, and fix it for the project in **Project Settings › Cinematography › GENERATED PREVIEWS**. |
+| Settings › AI Services › **Image Generation** | **On this Mac** › **On-device**, with the model downloaded. A project whose own look is **Sketch** or **Comic** is drawn by the built-in model whatever this row says. |
+| **Look** | **Comic** if costume colour, skin tone or light matter. **Sketch** only for black-and-white boards: it has no colour at all. Choose once, and fix it for the project in **Project Settings › Cinematography › GENERATED PREVIEWS**; that fixes the service too. |
 | **Text Generation** | Must work (online, or the on-device text model downloaded). The built-in model depends on it to turn your description into what the camera sees. |
 | Project Settings › **GENERATED PREVIEWS** | **HD 720p** on a Mac with less than 30 GB of memory: the least enlargement. |
 | People per shot | **At most two where likeness matters.** Three people's pictures are all sent (the place and three people make the four), but the model then mixes features and clothes between the three; none of the ways tested on 28 December 2026 fixed it. A fourth person's picture is not sent, and beside three people no prop, continuity shot or angle picture is sent. The counted cast line covers one to three people, not four. |
@@ -748,6 +784,7 @@ Known weaknesses online:
 | Costumes | Fill **top, bottom and outerwear**. They are the only wardrobe information the model gets for a shot; a costume named "Look 2" with empty garment fields gives it nothing. Name each garment's colour in words ("teal-grey scrub top"): the palette swatches and the fabric never reach the model, and the same garment lines dress the character's own reference picture. |
 | Continuity | A continuity shot is sent only when one of the four places is left after the place, the people and the props: for example one continuity shot beside the place and two people, or two beside the place and one person. It never pushes out a person. On a shot with a location angle, two people and two continuity shots, the angle's picture is the one left out, and the model then has no picture of the place. |
 | Description | Say what to draw, never what not to draw: "no people" is ignored. Avoid the words "storyboard", "camera" and "lens", and quoted speech. |
+| Close shots | Choose the **Shot Type** chip, and also say in the description what fills the frame. The chip is sent in words (CU as "close-up, the face fills the frame"), but with the place's picture among the references a close shot still tends to come out as a medium view of the room. Expect to regenerate some. |
 | Repairs | Regenerate. A Studio edit on this Mac makes the whole picture again. |
 
 Known weaknesses on this Mac:
@@ -760,11 +797,12 @@ Known weaknesses on this Mac:
 - **The Sketch look has no colour**, so costume colours and light cannot be consistent in it.
 - **The drawing is small**: 848 × 480 on a Mac with under 20 GB of memory, enlarged to the project size. The picture is soft by construction.
 - **It follows the prompt loosely.** It draws in 4 steps with no guidance setting. The app's own code notes that it tends to add people to empty places, to copy reference sheets as panels, to letter prose onto the page, and to draw every character whose picture it is given.
+- **Close shot types come out wider than asked.** The shot type is sent in words (see "Read or change the prompt"), and the words move the frame a little, not all the way. Measured on 28 Dec 2026, on six shots of one scene in the Comic look: with the place's picture among the references, close shot types still tended to come out as medium views of the room. Without the place's picture the frame was closer, but the room was drawn differently. Say in the description what fills the frame, and expect to regenerate some.
 - **Long descriptions lose their ending.** The framing and look lines are last and can be cut.
 - **Key Mood is not in the text** the built-in model draws from. Time of day and weather are.
 - For four or more recognisable people in one frame, exact costumes from pictures, or photographic light, use an online service.
 
-**ComfyUI** uses the same four-picture rules as the built-in model but draws from the photoreal online words, not from the Sketch or Comic look, and its prompt carries two lists of the pictures that can disagree (see "Known limits"). Results depend on your workflow.
+**ComfyUI** uses the same four-picture rules as the built-in model but draws from the photoreal online words, not from the Sketch or Comic look, and its prompt carries two lists of the pictures that can disagree (see "Known limits"). Results depend on your workflow. It is what draws a project whose look is **Realistic**, and it takes minutes a picture. Its words carry the shot type as the chip's letters ("ECU shot"), not in the words the built-in model is given.
 
 **Weaknesses on every service**
 
@@ -777,14 +815,14 @@ Known weaknesses on this Mac:
 **If the pictures of an existing project do not match**
 
 1. Open **Storyboard** mode. A card whose shot has no shot preview shows a text-only storyboard sketch, which matches nothing: open that shot's page and generate its preview, or press **Make the N missing pictures** above the grid. See "Read the film in the Storyboard grid" and "Make every missing shot picture".
-2. Check **Settings › AI Services › Image Generation**. With **Stability AI** no reference pictures were sent. With **On-device**, at most four were, and never a costume.
+2. Check who draws. First the project's look in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Sketch** or **Comic** means the built-in model, **Realistic** your ComfyUI. With **Same as the app**, check **Settings › AI Services › Image Generation**. With **Stability AI** no reference pictures were sent. With **On-device**, at most four were, and never a costume.
 3. Turn on **Review each picture prompt before it is sent**, regenerate one shot, and count the reference pictures in the review sheet against the shot's cast, place and props.
 4. For each one missing, check in Story Design that the character has a main picture, the costume a front picture, the prop a picture, and the location a primary picture.
 5. On a shot of each scene, check that the **LOCATION** chip shows the location's exact name and not a slug line.
 6. Check that each shot has a chip chosen for angle and shot type, and that its **CHARACTERS** list is who you expect.
 7. Regenerate the widest shot of each scene, then the others with it in their **Continuity** row.
 
-> **For agents:** an outside agent can repair a storyboard in three steps: write the facts, make the reference pictures, make the shot pictures. Over MCP, `project_check` lists what would spoil the pictures: a scene whose `location` matches no location, characters and locations with no picture, shots with no cast, no description or no picture. `project_put` then writes the facts, at once, with no approval, free: a character's appearance keys and wardrobe (`kind: "character"`; the `costumes` list is replaced whole), a scene's `location`, `time_of_day`, `weather`, `props` and `costume_assignments` (`kind: "scene"`), and a shot's `description`, `characters` with `cast_is_explicit`, camera keys and `reference_shot_ids` (`kind: "shot"`). `project_reference_pictures` (MCP) makes the reference pictures that are missing, in the order they depend on each other: characters' base pictures, locations' primary and time-of-day pictures, costumes' front pictures, props' concept pictures and named angles' pictures (about $0.04 a picture online, at once, with no approval and no plan check; `list: true` shows what is wanted first; call again while `remaining` is above 0). The Assistant's `generate_character_images` makes a character's angle views; an outside agent runs it with `assistant_run` (MCP). `project_shot_pictures` (MCP) then makes the shot previews: the missing ones by default, or the `shots` you name with `regenerate: true` (see "Make every missing shot picture"). Plan shots with at most two people when the pictures are drawn on this Mac and likeness matters.
+> **For agents:** an outside agent can repair a storyboard in three steps: write the facts, make the reference pictures, make the shot pictures. Over MCP, `project_check` lists what would spoil the pictures: a scene whose `location` matches no location, characters and locations with no picture, shots with no cast, no description or no picture. `project_put` then writes the facts, at once, with no approval, free: a character's appearance keys and wardrobe (`kind: "character"`; the `costumes` list is replaced whole), a scene's `location`, `time_of_day`, `weather`, `props` and `costume_assignments` (`kind: "scene"`), and a shot's `description`, `characters` with `cast_is_explicit`, camera keys and `reference_shot_ids` (`kind: "shot"`). `project_reference_pictures` (MCP) makes the reference pictures that are missing, in the order they depend on each other: characters' base pictures, locations' primary and time-of-day pictures, costumes' front pictures, props' concept pictures and named angles' pictures (about $0.04 a picture online, at once, with no approval and no plan check; `list: true` shows what is wanted first; call again while `remaining` is above 0). The Assistant's `generate_character_images` makes a character's angle views; an outside agent runs it with `assistant_run` (MCP). `project_shot_pictures` (MCP) then makes the shot previews: the missing ones by default, or the `shots` you name with `regenerate: true` (see "Make every missing shot picture"). Both picture tools use the service the project's `picture_look` decides (`sketch`, `comic`: the built-in model; `realistic`: the person's ComfyUI, minutes a picture), otherwise the one chosen in Settings, and name it in their result as `service`. Plan shots with at most two people when the pictures are drawn by the built-in model and likeness matters, and for a close shot write into the `description` what fills the frame: the shot type alone does not hold a close frame there.
 
 ## Make a video of a shot
 
@@ -825,7 +863,7 @@ Keyframes are the pictures that pin the clip: where it starts and where it ends.
 
 As soon as **End** has a picture, the Duration control is replaced by **Start → end frame bridging**: Veo sets the length (about 8 s) and the clip is costed at $3.20. There is no control to remove an End picture again.
 
-Keyframe pictures are made by the image service chosen in Settings, so they can be drawn online, on this Mac or by ComfyUI. A keyframe's prompt names every character in the **scene's** dialogue and actions, not the shot's own cast. Like a shot preview's standard prompt it carries the time of day, weather and key mood; unlike a shot preview it also carries the look. Its reference pictures are the location, up to three of the scene's most prominent characters with their costumes, and the scene's props.
+Keyframe pictures are made by the project's image service (the one its look decides, otherwise the one chosen in Settings), so they can be drawn online, by the built-in model or by ComfyUI. A keyframe's prompt names every character in the **scene's** dialogue and actions, not the shot's own cast. Like a shot preview's standard prompt it carries the time of day, weather and key mood; unlike a shot preview it also carries the look. Its reference pictures are the location, up to three of the scene's most prominent characters with their costumes, and the scene's props.
 
 **What it saves:** the keyframes and any edited prompt on the shot; a new picture file for every generation. Adding or removing a keyframe is saved only the next time you save a prompt, generate a keyframe, keep a Studio result or generate the video.
 
@@ -1029,6 +1067,7 @@ Each shot becomes one event in story order, named with its scene, shot number an
 - Rows in the Shot List sidebar can be dragged, but the dragged order is not kept. Reorder with **Move Up** / **Move Down** in the Outline.
 - The edit sheet is titled **Edit Shot #N** even for a new shot. Its placeholder offers `#` and `$` mentions, but the sheet lists only characters, and mentions typed there are not added to the cast or the scene.
 - A new shot's camera angle "Medium" and shot type "Standard", and the words written by screenplay import, are not chip values; the chips show nothing selected. "Medium" and "Standard" are left out of picture prompts; the words written by screenplay import go in as they are.
+- For the built-in model a **Shot Type** chip is sent in words, and the words do not hold a close frame: with the place's picture among the references, close shots still tend to come out as medium views of the room (measured 28 Dec 2026). The online services and ComfyUI are sent the chip's letters. See "Read or change the prompt".
 - **Detect from Script** replaces the scene's location with a slug line and can unlink the scene from its location in Story Design.
 - Reference media point at files outside the project and do not travel with it.
 - Deleting a shot leaves its folder on disk. A deleted angle or floor plan leaves its files too.
@@ -1057,7 +1096,8 @@ Each shot becomes one event in story order, named with its scene, shot number an
 - A refused online picture shows a raw message such as "HTTP 429: …".
 - **4K UHD** adds no detail on this Mac or with the default online model.
 - No control deletes a version from a shot's history; the folder only grows.
-- The image service is a setting of this Mac. So is the look, unless the project has been given its own in Project Settings. Nothing records which service or look drew which picture, and a project opened on another Mac uses that Mac's service.
+- The image service and the look are settings of this Mac unless the project has been given a look of its own in Project Settings. That look is kept in the project and decides the service: the built-in model for Sketch and Comic, your ComfyUI for Realistic. Nothing records which service or look drew which picture. A project with no look of its own, opened on another Mac, uses that Mac's service; so does a Realistic project on a Mac where no ComfyUI workflows folder is chosen, and nothing says so.
+- **Settings › AI Services** and the **AI** tab of Project Settings show the app's choice for Image Generation even when the project's look sends its pictures to another service.
 - The older editor that repainted only inside numbered circles, including masked repainting on this Mac, is still in the app's code but cannot be opened from any screen.
 
 ### Limits of the Studio and location tools

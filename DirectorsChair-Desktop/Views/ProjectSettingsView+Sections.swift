@@ -478,51 +478,69 @@ extension ProjectSettingsView {
                         .foregroundColor(.orange)
                 }
 
-                // DC-0173: the look of pictures drawn on this Mac, for this project.
+                // DC-0173, N-046: who draws this project's pictures, and in what look.
                 Divider().opacity(0.4)
                 HStack(spacing: 6) {
                     Image(systemName: "info.circle")
                         .font(.system(size: 10))
                         .foregroundColor(Color(nsColor: .tertiaryLabelColor))
-                    Text("The look of pictures drawn on this Mac for this project. Pictures already made keep the look they were made in.")
+                    Text("The look of this project's pictures, which also decides who draws them: Sketch and Comic are drawn by the model inside the app, Realistic by your own ComfyUI. Pictures already made keep the look they were made in.")
                         .font(.system(size: 10))
                         .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 8) {
-                    ForEach([("", "Same as the app", "Settings › AI Services: \(AIProviderSelection.shared.visualStyle.displayName)")]
-                            + VisualStyle.allCases.map { ($0.rawValue, $0.displayName, $0.detail) }, id: \.0) { value, name, detail in
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(pictureLookChoices, id: \.value) { choice in
                         Button {
-                            pictureLook = value
+                            pictureLook = choice.value
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(name)
+                                Text(choice.name)
                                     .font(.system(size: 12, weight: .semibold))
-                                Text(detail)
+                                Text(choice.detail)
                                     .font(.system(size: 10))
                                     .foregroundColor(.secondary)
-                                    .lineLimit(2)
+                                    .lineLimit(3)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 9)
                             .background(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .fill(pictureLook == value
+                                    .fill(pictureLook == choice.value
                                           ? Color.accentColor.opacity(0.18)
                                           : Color(nsColor: .quaternarySystemFill))
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .stroke(pictureLook == value ? Color.accentColor : Color.clear, lineWidth: 1)
+                                    .stroke(pictureLook == choice.value ? Color.accentColor : Color.clear, lineWidth: 1)
                             )
+                            .opacity(choice.available ? 1 : 0.5)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("picture-look-\(value.isEmpty ? "app" : value)")
+                        .disabled(!choice.available)
+                        .accessibilityIdentifier("picture-look-\(choice.value.isEmpty ? "app" : choice.value)")
                     }
                 }
             }
         }
+    }
+
+    /// DC-0173, N-046: the looks offered for this project's pictures.
+    var pictureLookChoices: [PictureLookChoice] {
+        let selection = AIProviderSelection.shared
+        let wireId = selection.wireId(for: .image)
+        let service = AIProviderCatalog.options(for: .image).first { $0.wireId == wireId }?.displayName ?? wireId
+        return PictureLooks.choices(appService: service, appServiceIsInApp: wireId == AIProvider.onDevice.rawValue,
+                                    appLook: selection.visualStyle, comfyModel: comfyPictureModel)
+    }
+
+    /// The model of the ComfyUI workflow that draws a new picture, read
+    /// once when the settings open (it reads the workflow files).
+    static func comfyPictureModel() -> String? {
+        guard AIProviderSelection.shared.comfyUIIsSetUp else { return nil }
+        return ComfyLibrary.chosen(.generate, in: ComfySettings())?.workflow.modelName
     }
 
     var cinematographyDefaultsSection: some View {

@@ -263,7 +263,7 @@ public enum SoundTools {
                      summary: "Facts about one sound in the project: its length, rate and channels, its loudest moment and average level in dB, where its pauses are (for placing edits between words), and whether an earlier version is kept. Name the sound by what it is: a dialogue line's take, a music track, a sound note's file, or a path in the project folder.",
                      params: SoundTools.targetParams, symbol: "waveform.badge.magnifyingglass", readOnly: true),
         EditToolSpec(id: "sound_file_edit", category: category, title: "Edit a sound",
-                     summary: "Change one sound in the project and save it: a list of edits applied in order, exactly the edits the waveform editor makes. Times are in seconds from the start of the sound as it is when that edit runs (an earlier delete moves everything after it). ops: delete, keep (keep only from..to), silence, pause (insert silence at `from` for `seconds`), gain (`db`, on from..to or the whole sound), fade_in and fade_out (from..to, or the first or last half second), normalize (to −1 dB peak), reverse, trim_silence (cut the silent ends), speed (`rate` 0.5–2 without changing pitch, and/or `semitones` of pitch; the whole sound). The first version of the file is kept and can be put back with sound_file_restore.",
+                     summary: "Change one sound in the project and save it: a list of edits applied in order, exactly the edits the waveform editor makes. Times are in seconds from the start of the sound as it is when that edit runs (an earlier delete moves everything after it). ops: delete, keep (keep only from..to), silence, pause (insert silence at `from` for `seconds`), gain (`db`, on from..to or the whole sound), fade_in and fade_out (from..to, or the first or last half second), normalize (to −1 dB peak), reverse, trim_silence (cut the silent ends: everything under −50 dB), trim_speech (for a voice take: cut it down to its words, leaving 50 ms at each end; this also removes the hiss a copied voice leaves before and after the words, which trim_silence does not), speed (`rate` 0.5–2 without changing pitch, and/or `semitones` of pitch; the whole sound). The first version of the file is kept and can be put back with sound_file_restore.",
                      params: SoundTools.targetParams + [
                         EditParamSpec("edits", .list, "The edits, in order: {\"op\": \"fade_in\", \"from\": 0, \"to\": 0.3}, {\"op\": \"gain\", \"db\": 3}, …", required: true)
                      ], symbol: "waveform.path.ecg"),
@@ -1071,12 +1071,13 @@ extension EditorToolHost {
         case "normalize": return .normalize(peak: entry["db"]?.doubleValue ?? -1, range)
         case "reverse": return .reverse(range)
         case "trim_silence": return .trimSilentEnds
+        case "trim_speech": return .trimToSpeech
         case "speed":
             let rate = entry["rate"]?.doubleValue ?? 1, semitones = entry["semitones"]?.doubleValue ?? 0
             guard rate >= 0.5, rate <= 2 else { throw EditError.invalid("sound_file_edit: edit \(number) (speed): \"rate\" is between 0.5 and 2.") }
             return .retime(rate: rate, semitones: semitones)
         default:
-            throw EditError.invalid("sound_file_edit: edit \(number): \"\(op)\" is not an edit. Use delete, keep, silence, pause, gain, fade_in, fade_out, normalize, reverse, trim_silence or speed.")
+            throw EditError.invalid("sound_file_edit: edit \(number): \"\(op)\" is not an edit. Use delete, keep, silence, pause, gain, fade_in, fade_out, normalize, reverse, trim_silence, trim_speech or speed.")
         }
     }
 

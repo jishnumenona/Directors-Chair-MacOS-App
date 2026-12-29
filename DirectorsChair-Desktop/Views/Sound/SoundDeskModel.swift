@@ -83,6 +83,9 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     // The table read: takes spoken one after another.
     @Published private(set) var isReading = false
     @Published private(set) var readingLine = ""
+    /// N-047: the line to bring into view on the table-read page because
+    /// the timeline's playhead reached it.
+    @Published var revealLine = ""
     /// 0…1 through the line being read.
     @Published private(set) var readProgress: Double = 0
     private var readQueue: [SoundDesk.Line] = []

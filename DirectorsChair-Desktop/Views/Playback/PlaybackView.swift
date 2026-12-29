@@ -22,6 +22,8 @@ struct PlaybackView: View {
 
     @State private var sidebarWidth: CGFloat = 300
     @State private var keyMonitor: Any?
+    /// N-047: the project changed while another view was on screen.
+    @State private var changedWhileAway = false
     @State private var showStorytellerCostSheet = false
 
     private let minSidebarWidth: CGFloat = 200
@@ -67,7 +69,12 @@ struct PlaybackView: View {
             // Wire up the timeline VM for direct playhead sync
             playbackVM.timelineViewModel = timelineViewModel
             timelineViewModel.playheadActive = true
-            timelineViewModel.playheadTime = 0
+            // N-047: the playhead is every view's pointer now, so Playback
+            // opens where it stands (a shot chosen in the Shot List, a line
+            // chosen in Sound, a click on the ruler) and no longer sends it
+            // back to the start.
+            let openAt = timelineViewModel.playheadTime ?? 0
+            timelineViewModel.playheadTime = openAt
 
             // When user clicks/drags the timeline ruler → seek playback to
             // that time (the ruler speaks EDIT-timeline/WPM time; in
@@ -82,6 +89,13 @@ struct PlaybackView: View {
             }
 
             buildPlaylist()
+            // A playhead left at the film's end (the film ran out last
+            // time) opens at the start, as Playback always did.
+            if openAt > 0.01, openAt < playbackVM.totalDuration - 0.1 {
+                playbackVM.seekFromEditTimeline(openAt)
+            } else {
+                timelineViewModel.playheadTime = 0
+            }
             installKeyMonitor()
 
             // Auto-play if triggered by global space bar shortcut
@@ -111,6 +125,44 @@ struct PlaybackView: View {
         .onChange(of: playbackVM.mutedTracks) { _, newValue in
             timelineViewModel.mutedTracks = newValue
         }
+        // N-047: while the film plays, or is paused part-way, this view
+        // stays alive behind whichever view is on screen (see
+        // AppCoordinator.filmTransportEngaged), so the playhead keeps
+        // moving and every view shows what it is over.
+        .onChange(of: playbackVM.isPlaying) { _, _ in noteTransport() }
+        // Playback used to start afresh every time it was opened, which is
+        // how a change made elsewhere reached it. Now that it stays alive
+        // while the film is on, a change made while another view was on
+        // screen is taken in when Playback comes back, at the same moment
+        // of the film.
+        .onReceive(coordinator.projectEvents) { _ in
+            if coordinator.selectedView != .playback { changedWhileAway = true }
+        }
+        .onChange(of: coordinator.selectedView) { _, view in
+            guard view == .playback else { return }
+            if changedWhileAway {
+                changedWhileAway = false
+                guard !playbackVM.storytellerActive else { buildPlaylist(); return }
+                let wasAt = playbackVM.currentTime
+                let wasPlaying = playbackVM.isPlaying
+                playbackVM.pause()
+                buildPlaylist()
+                playbackVM.seekTo(time: min(wasAt, playbackVM.totalDuration))
+                if wasPlaying { playbackVM.play() }
+            }
+            // The playhead may have moved while this player stood still
+            // (Sound's Score was playing): the picture here is the moment
+            // the playhead is at, and a film that was playing from Sound
+            // goes on playing here, with its pictures.
+            guard !playbackVM.storytellerActive, !playbackVM.isPlaying,
+                  let at = timelineViewModel.playheadTime else { return }
+            let scoreWasPlaying = coordinator.transportViews.contains(.sound)
+            if abs(at - playbackVM.currentTime) > 0.05 { playbackVM.seekFromEditTimeline(at) }
+            if scoreWasPlaying { playbackVM.play() }
+        }
+        // Another player of the film started (Sound's): this one has
+        // stopped, and it lets go of the space bar.
+        .onReceive(NotificationCenter.default.publisher(for: .filmPlayerDidStart)) { _ in noteTransport() }
         .onChange(of: playbackVM.storytellerPlayArmRequests) { _, _ in
             // Play was pressed with ungenerated chunks and no generation
             // running — arm the cost-confirmation gate.
@@ -131,15 +183,28 @@ struct PlaybackView: View {
                 })
         }
         .onDisappear {
+            coordinator.filmIsPlaying = false
+            coordinator.setTransport(.playback, engaged: false)
             playbackVM.exitStorytellerMode()
+            // N-047: the playhead stays where it is. It is every view's
+            // pointer now, and Sound's player may be the one moving it; so
+            // this player lets go of the timeline before it stops (stopping
+            // would send the playhead to the start).
+            playbackVM.timelineViewModel = nil
             playbackVM.stop()
-            timelineViewModel.playheadActive = false
-            timelineViewModel.playheadTime = nil
             timelineViewModel.onPlayheadSeeked = nil
             timelineViewModel.onTrackMuteToggled = nil
             timelineViewModel.mutedTracks.removeAll()
             removeKeyMonitor()
         }
+    }
+
+    /// N-047: tells the app whether the film is on here: playing, or paused
+    /// part-way and not given up to another player.
+    private func noteTransport() {
+        let partWay = playbackVM.currentTime > 0.05 && playbackVM.currentTime < playbackVM.totalDuration - 0.05
+        coordinator.filmIsPlaying = playbackVM.isPlaying
+        coordinator.setTransport(.playback, engaged: playbackVM.isPlaying || (partWay && !playbackVM.yielded))
     }
 
     /// Voice every line in the timeline through the shared voicer, saving
@@ -229,11 +294,22 @@ struct PlaybackView: View {
         // One transport for both modes: in storyteller mode the same
         // bindings drive the narration (space = play/pause, arrows = shot
         // sub-spans, ⌘-arrows = scene/chunk boundaries).
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak playbackVM] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak playbackVM, weak coordinator] event in
             // Don't intercept if a text field is focused
             if let responder = event.window?.firstResponder,
                responder is NSTextView || responder is NSTextField {
                 return event
+            }
+            // N-047: behind another view, the keys are the film's only
+            // while the film is engaged. (This view also lingers for one
+            // change of view after it is left; it used to take the space
+            // bar from that view too.)
+            if let coordinator, coordinator.selectedView != .playback {
+                // Only the space bar, and only while the film is on: the
+                // arrows belong to the list on screen. In Sound the space
+                // bar is Sound's own unless the film is actually playing.
+                guard event.keyCode == 49, coordinator.filmTransportEngaged,
+                      coordinator.selectedView != .sound || coordinator.filmIsPlaying else { return event }
             }
 
             switch event.keyCode {

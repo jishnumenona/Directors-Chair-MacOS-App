@@ -33,6 +33,7 @@ A project stores no running time. Every length you see (a block on the Timeline,
 | Put named flags on the ruler | Mark moments with flags |
 | Place lighting and effects cues against the clock, and know why a support cue cannot be added | Add lighting, effects and support cues |
 | Watch the film shot by shot with voices and music | Watch the film in Playback |
+| See the shot, the line or the scene the playhead is over, in whichever section is open | See what the playhead is over in every view |
 | Give every line a take in one run | Voice all dialogue from Playback |
 | Hear the screenplay told by a narrator | Hear the film told in Storyteller mode |
 | Work through a project whose pacing is wrong | Fix a project whose pacing feels wrong |
@@ -47,9 +48,9 @@ These rules decide every length on the Timeline, in Playback, in the Sound score
 
 | Item | How long it lasts |
 |---|---|
-| Dialogue line | The first of these that the line has: 1. its hand-set length; 2. the length of its voice take plus 0.3 s; 3. the estimate in the next table. |
-| Action standing on its own | Its hand-set length, if it has one. Otherwise as long as its description takes to read at 180 words a minute (words ÷ 180 × 60), never less than the shortest action (2.0 s; setting) and never more than 20 s. A 4-word action lasts 2.0 s, a 30-word action 10.0 s, a 90-word action 20.0 s. |
-| Narration standing on its own | Its hand-set length, if it has one. Otherwise the same estimate as a dialogue line, but never less than the shortest action (2.0 s; setting). |
+| Dialogue line | The first of these that the line has: 1. its hand-set length; 2. the length of its voice take plus 0.15 s; 3. the estimate in the next table. |
+| Action standing on its own | Its hand-set length, if it has one. Otherwise as long as its description takes to read at 240 words a minute (words ÷ 240 × 60), never less than the shortest action (1.5 s; setting) and never more than 8 s. A 4-word action lasts 1.5 s, a 30-word action 7.5 s, a 90-word action 8.0 s. Six words or fewer give 1.5 s; 32 words or more give 8 s. |
+| Narration standing on its own | Its hand-set length, if it has one. Otherwise the same estimate as a dialogue line, but never less than the shortest action (1.5 s; setting). |
 | Action or narration attached to a dialogue line | No time of its own. It is drawn over its line and lasts as long as the line. |
 | Note | No time. On the Timeline it is a marker at its line's start, or at the end of the scene if it belongs to no line. |
 | Sound note | Adds no time. It is drawn over its line; or from its own start time to its own end time; or, with neither, for 3.0 s (setting) starting at the end of its scene. |
@@ -57,24 +58,27 @@ These rules decide every length on the Timeline, in Playback, in the Sound score
 | Scene | The sum of its lines and its free-standing actions and narrations. |
 | Film | The sum of its scenes. On the Timeline the film is longer if a music track or a lighting, effects or support cue ends later: one 3-minute music file makes the film at least 3:00. |
 
-Three things to know about these rules:
+Four things to know about these rules:
 
 - A take counts when its sound file is in the project folder and can be read. Its length is measured from the file each time. If the file is missing or cannot be read, the line falls back to its estimate.
-- The 0.3 s after a take is a breath before the next item. It is fixed.
-- An action is read at 180 words a minute whatever the project's reading speed is, and punctuation adds nothing to it. The estimate measures how long the description takes to read, not how long the event takes on screen.
+- The 0.15 s after a take is the gap before the next item. It is fixed. A take made on this Mac is saved without its silent ends (see "A voice take sets a line's length"), so the 0.15 s is nearly all of the wait between one person's last word and the next person's first. That is about what people leave each other in conversation.
+- An action is read at 240 words a minute, about a page of action a minute, whatever the project's reading speed is, and punctuation adds nothing to it. The estimate measures how long the description takes to read, not how long the event takes on screen.
+- An action with no hand-set length never lasts more than 8 s. With nothing said, a longer hold on one picture looks as if the film has stopped. For a longer hold, set the action's length by hand.
 
 **The estimate for a line with no take and no hand-set length**
 
 | Part of the line | Seconds |
 |---|---|
-| Words | words ÷ WPM × 60. WPM (words per minute) is the project's reading speed: 150 unless you change it (see "Change the reading speed (WPM)"). A word is a run of letters, digits or apostrophes: "well-known" is two words, "1,000" is two words. |
-| Each `,` or `;` | + 0.25 (setting) |
-| Each `.`, `!` or `?` (every single character) | + 0.50 (setting) |
-| Each `...`, `—` or `--` | + 0.60 (setting) |
+| Words | words ÷ WPM × 60. WPM (words per minute) is the project's reading speed: 180 unless you change it (see "Change the reading speed (WPM)"). A word is a run of letters, digits or apostrophes: "well-known" is two words, "1,000" is two words. |
+| Each `,` or `;` | + 0.15 (setting) |
+| Each `.`, `!` or `?` (every single character) | + 0.20 (setting) |
+| Each `...`, `—` or `--` | + 0.35 (setting) |
 | Anything in `( )`, `[ ]` or `{ }` | + 0.40, once per line. The bracketed words are still counted as words. |
-| Shortest possible line | 0.8 s. An empty line is 0.8 s. |
+| Shortest possible line | 0.6 s. An empty line is 0.6 s. |
 
-Punctuation weighs a lot. At the pauses the app starts with, an ellipsis typed as three dots costs 2.1 s: three full stops at 0.5 s each, plus 0.6 s for the ellipsis. `I told you, Sam. We leave at dawn... or we don't leave at all.` is 14 words (5.6 s) plus one comma (0.25 s), five full-stop characters (2.5 s) and one ellipsis (0.6 s): 8.95 s.
+Punctuation adds up. At the pauses the app starts with, an ellipsis typed as three dots costs 0.95 s: three full stops at 0.2 s each, plus 0.35 s for the ellipsis. At 180 words a minute, `I told you, Sam. We leave at dawn... or we don't leave at all.` is 14 words (14 ÷ 180 × 60 = 4.67 s) plus one comma (0.15 s), five full-stop characters (1.0 s) and one ellipsis (0.35 s): 6.17 s.
+
+**Why these numbers.** They were measured, not chosen. On 28 Dec 2026 the 87 voiced lines of one project, Echoes of Tomorrow, were set against what the numbers of the time said they would take (150 words a minute, 0.25 s a comma, 0.5 s a sentence end, 0.6 s an ellipsis or dash). The takes ran 312 s of speech; the estimate for the same lines said 461 s, which is 48 % too long. With the numbers above the same lines come to 340 s. The takes also carried silence of their own, on average 0.27 s before the first word and 0.15 s after the last (up to 0.9 s), and with the 0.3 s then added after every take the wait from one line's last word to the next line's first averaged 0.71 s. So takes made on this Mac are now saved without their silent ends, and the gap after a take is 0.15 s. A setting you had already changed in **Settings › Timeline** keeps your value: only the values the app starts with moved.
 
 **Shots**
 
@@ -97,7 +101,7 @@ In Playback the picture on screen is always the last shot whose start has passed
 
 ## Worked example: one line, its estimate, its take, what plays
 
-One line spoken by Mira, with no hand-set length, in a project at 150 words a minute:
+One line spoken by Mira, with no hand-set length, in a project at 180 words a minute, the speed the app starts with:
 
 `I told you, Sam. We leave at dawn.`
 
@@ -105,45 +109,49 @@ Before it is voiced, the line lasts its estimate:
 
 | Step | Sum | Seconds |
 |---|---|---|
-| Words | 8 ÷ 150 × 60 | 3.20 |
-| One comma | 1 × 0.25 | 0.25 |
-| Two full stops | 2 × 0.50 | 1.00 |
-| **The line's length** | | **4.45** |
+| Words | 8 ÷ 180 × 60 | 2.67 |
+| One comma | 1 × 0.15 | 0.15 |
+| Two full stops | 2 × 0.20 | 0.40 |
+| **The line's length** | | **3.22** |
 
 You voice the line. The take is a slow, heavy read that lasts 5.9 s. The line now follows its take:
 
 | Step | Sum | Seconds |
 |---|---|---|
 | The take | measured from its sound file | 5.90 |
-| The breath after it | fixed | 0.30 |
-| **The line's length** | | **6.20** |
+| The gap after it | fixed | 0.15 |
+| **The line's length** | | **6.05** |
 
 | Where you look | What you get |
 |---|---|
-| Timeline | The block is 6.2 s long. The next block starts 6.2 s after this one, which is 1.75 s later than before the line was voiced. The film is 1.75 s longer. |
-| Playback, and Play in **Sound › Score** | The whole take is heard, then 0.3 s, then the next item. The subtitle stays up for 6.2 s. |
-| **Scenes**, the scene page | The line adds 6.2 s to the scene's "~" figure. |
-| **WPM:** changed to 180 | Nothing changes for this line: it is voiced. Before voicing it would have been 8 ÷ 180 × 60 + 1.25 = 3.92 s, on every screen. |
-| You voice it again and get a quick 3.1 s take | The line is 3.4 s. Everything after it moves 2.8 s earlier. |
+| Timeline | The block is 6.05 s long. The next block starts 6.05 s after this one, which is 2.83 s later than before the line was voiced. The film is 2.83 s longer. |
+| Playback, and Play in **Sound › Score** | The whole take is heard, then 0.15 s, then the next item. The subtitle stays up for 6.05 s. |
+| **Scenes**, the scene page | The line adds 6.05 s to the scene's "~" figure. |
+| **WPM:** changed to 150 | Nothing changes for this line: it is voiced. Before voicing it would have been 8 ÷ 150 × 60 + 0.55 = 3.75 s, on every screen. |
+| You voice it again and get a quick 3.1 s take | The line is 3.25 s. Everything after it moves 2.8 s earlier. |
 | You trim the block to 5.0 s | The hand-set 5.0 s wins over the 5.9 s take. Playback stops the take when the 5.0 s are up: the last 0.9 s ("…at dawn") is not heard. |
-| You right-click the trimmed block | **Follow the voice take (6.2 s)** removes the hand-set length, and the line is 6.2 s again. **Reset to spoken length (3.8 s)** would store 3.2 s of words plus 0.3 s for each of the two sentences as a new hand-set length, and the take would be cut off after 3.8 s. |
+| You right-click the trimmed block | **Follow the voice take (6.1 s)** removes the hand-set length, and the line is 6.05 s again; the menu shows the figure to one decimal place. **Reset to spoken length (3.3 s)** would store 3.3 s as a new hand-set length (2.67 s of words plus 0.3 s for each of the two sentences is 3.27 s, rounded to 0.1 s), and the take would be cut off after 3.3 s. |
 
-An action before the line, with no hand-set length: `Mira crosses to the window and pulls the curtain back.` is 10 words, so 10 ÷ 180 × 60 = 3.33 s. `She nods.` is 2 words (0.67 s), so it lasts the shortest action length, 2.0 s.
+An action before the line, with no hand-set length: `Mira crosses to the window and pulls the curtain back.` is 10 words, so 10 ÷ 240 × 60 = 2.5 s. `She nods.` is 2 words (0.5 s), so it lasts the shortest action length, 1.5 s.
 
 ## A voice take sets a line's length
 
-A voiced line lasts as long as its recording, plus 0.3 s, unless you have set its length by hand.
+A voiced line lasts as long as its recording, plus 0.15 s, unless you have set its length by hand.
 
 - Voicing a line writes the sound file and records it as the line's take. From then on the line follows the take on every screen. This is true of every way of voicing: the Timeline, Bubble, Sound, **Voice all dialogue** in Playback, and the agent tools.
 - The length is measured from the sound file, not stored. Anything that changes the file changes the line: a new take, a recording you bring in, another take chosen from the kept ones, or an edit in the waveform editor that makes the sound shorter or longer.
 - When a line's length changes, everything after it moves: the later lines, the shots linked to them, the scene's and the film's length. Music tracks, flags and cues stay at their fixed seconds.
 - A hand-set length wins over the take. A line you trimmed or reset, before or after voicing it, keeps that length. This is the one way a take is still cut off or followed by silence.
 
+Takes made on this Mac are saved without their silent ends. The voice models put silence before the first word and leave more after the last. The app cuts it off both ends before it saves the take and leaves 50 ms at each end. The words, and the pauses between them, are not touched. Such a take is as long as its speech, so its line is too, and the 0.15 s after it is nearly all of the wait before the next line. A take from an online service is saved as the service returned it.
+
+A take made on this Mac before 28 Dec 2026 keeps its silence, and its line the extra length, until you voice the line again or trim the take: in the waveform editor, **Clean up › Trim a voice take to its words** (see "Match a voiced line to its take"). It applies the same rule to a take that is already saved.
+
 What you hear in Playback, and when you press Play in **Sound › Score** (the Score plays through Playback's engine):
 
 | The line has | You hear |
 |---|---|
-| A take and no hand-set length | The whole take, then 0.3 s before the next item. |
+| A take and no hand-set length | The whole take, then 0.15 s before the next item. |
 | A take and a hand-set length shorter than the take | The take is stopped when the line's time is up, usually in the middle of a word. The next item starts on time. |
 | A take and a hand-set length longer than the take | The take, then silence for the rest of the line. The subtitle stays up. |
 | No take | Nothing. The subtitle shows for the line's length. |
@@ -156,7 +164,7 @@ A character's **Pace** (Story Design, Voice page, or **Sound › Cast**) is part
 
 To put a trimmed line back on its take, see "Match a voiced line to its take".
 
-> **For agents:** `sound_lines_voice` (MCP) and `generate_dialogue_audio` (Assistant) make a line's take, `sound_take_use` (MCP) puts another kept take in use, and `sound_file_edit` (MCP) changes the take's sound. Each of these can change the length of a line that has no hand-set length, and so move everything after it. After voicing, `sound_file_info` (MCP) gives each take's `seconds`; the line lasts that plus 0.3 s. To find takes that will be cut off, call `project_check` (MCP, reads only): it lists every voiced line whose hand-set length is shorter than its take. `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null}` removes the hand-set length, so the line follows its take again; it changes the project at once, with no approval, and spends nothing.
+> **For agents:** `sound_lines_voice` (MCP) and `generate_dialogue_audio` (Assistant) make a line's take, `sound_take_use` (MCP) puts another kept take in use, and `sound_file_edit` (MCP) changes the take's sound. Each of these can change the length of a line that has no hand-set length, and so move everything after it. After voicing, `sound_file_info` (MCP) gives each take's `seconds`; the line lasts that plus 0.15 s. A take made on this Mac is already saved without its silent ends. To cut them off an older take, call `sound_file_edit` (MCP) with `line` (the line's id) and `edits: [{"op": "trim_speech"}]`: it cuts the take down to its words by the same rule (everything before the first and after the last hundredth of a second louder than −42 dB, leaving 50 ms at each end), keeps the first version of the file (`sound_file_restore` puts it back) and spends nothing. One call trims one take. To find takes that will be cut off, call `project_check` (MCP, reads only): it lists every voiced line whose hand-set length is shorter than its take. `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null}` removes the hand-set length, so the line follows its take again; it changes the project at once, with no approval, and spends nothing.
 
 ## Which screen uses which rule
 
@@ -186,7 +194,7 @@ Where a block sits can still differ between screens even though its length does 
 | A shot's hand-placed position | Drag the shot card on the Timeline | In the project | Timeline, and Playback's pictures |
 | Shot links to lines, actions and narrations | **Scenes › Connections**; **Analyze** | In the project | Timeline, Playback |
 | Order numbers | **Bubble**; **Analyze** | In the project | Everything |
-| **Settings › Timeline**, the **PLAYBACK ESTIMATION** card: **Words Per Minute** (80 to 260), **Comma Pause** (0.1 to 0.5 s), **Sentence Pause** (0.25 to 1.0 s), **Ellipsis Pause** (0.3 to 1.0 s), **Shortest Action** (1 to 5 s), **Sound Note Duration** (1 to 10 s) | **Settings › Timeline** | On this Mac, for every project. Not in the project. | Every screen's estimates. **Words Per Minute** is used only by a project that has no reading speed of its own. **Sound Note Duration** is the drawn length of a sound note with no line and no times. |
+| **Settings › Timeline**, the **PLAYBACK ESTIMATION** card: **Words Per Minute** (80 to 260; starts at 180), **Comma Pause** (0.05 to 0.5 s; starts at 0.15), **Sentence Pause** (0.1 to 1.0 s; starts at 0.20), **Ellipsis Pause** (0.3 to 1.0 s; starts at 0.35), **Shortest Action** (0.5 to 5 s; starts at 1.5), **Sound Note Duration** (1 to 10 s; starts at 3.0) | **Settings › Timeline** | On this Mac, for every project. Not in the project. A value you have changed stays as you set it. | Every screen's estimates. **Words Per Minute** is used only by a project that has no reading speed of its own. **Sound Note Duration** is the drawn length of a sound note with no line and no times. |
 | **Settings › Timeline**: **Default Zoom (pixels/sec)**, **Row Height**, **Row Gap**, the **DEFAULT VISIBILITY** switches and **ELEMENT COLORS** | The **LAYOUT**, **DEFAULT VISIBILITY** and **ELEMENT COLORS** cards | Kept on this Mac | **Nothing.** The Timeline opens at zoom 60 with the Action lane off whatever they say. |
 | **Zoom:**, **Tracks:** toggles, **Thumbs**, **Shots**, **Audio**, the link and flag checkboxes | Timeline, second row | Not kept. The height of the Shots lane is remembered on this Mac. | The Timeline's display |
 | A character's **Pace** | Story Design, Voice page; **Sound › Cast** | In the project | What the voice is told, and so the length of new takes; **Reset to spoken length**. No estimate. |
@@ -238,7 +246,7 @@ To read true lengths:
 |---|---|---|
 | **Tracks:** four toggles: dialogue, action, narration, sound | on or off | dialogue on, action off, narration on, sound on |
 | **‹ Marker** and **Marker ›** | Jump to the previous or next scene start, sequence start, note or flag | |
-| **WPM:** | 80 to 260 in steps of 10 | The project's reading speed: 150 unless the project, or this Mac's **Words Per Minute** setting, says otherwise |
+| **WPM:** | 80 to 260 in steps of 10 | The project's reading speed: 180 unless the project, or this Mac's **Words Per Minute** setting, says otherwise |
 | **Zoom:** | 20 to 240 pixels per second | 60 |
 | **Thumbs** | The speaker's picture inside each dialogue block | on |
 | **Shots**, with a height menu: **Compact**, **Default**, **Large**, **Extra Large** | Shows the Shots lane | on |
@@ -318,11 +326,11 @@ How the length is worked out:
 Things to know before you use it:
 
 - It does not look at the line's take. On a voiced line the number it stores overrides the take and usually cuts it off. If you did this by mistake, choose **Follow the voice take** on the same block.
-- It is a different and shorter rule than the estimate: no comma pauses, 0.3 s instead of 0.5 s per sentence, an ellipsis counted once. Resetting many lines shortens most scenes noticeably.
+- It is a different rule from the estimate: no pauses for commas, dashes or brackets, 0.3 s for each sentence where the estimate adds 0.2 s for each `.`, `!` or `?`, an ellipsis counted once, and the speaker's **Pace**. At the pauses the app starts with and a Normal pace, the two come out close: each sentence counts 0.1 s more than in the estimate, each comma 0.15 s less, and each ellipsis typed as three dots 0.65 s less (0.3 s in place of 0.95 s). Most lines change by a tenth or two of a second; a line full of commas, dashes or ellipses gets shorter.
 - It stores a number, so the line stops following later changes to **WPM:**, and stops following its take.
 - One line at a time. There is no "reset this scene" or "reset every line". Dialogue only.
 
-> **For agents:** no tool runs this command or works out the spoken length. To get the same result, work the length out from the tables above and write it with `project_put` (MCP): `kind: "dialogue"`, the line's `id`, and `value: {"manual_duration": 3.8, "manual_start_time": null}`. It changes the project at once, with no approval, and spends nothing. Several lines can go in one call as `items`.
+> **For agents:** no tool runs this command or works out the spoken length. To get the same result, work the length out from the tables above and write it with `project_put` (MCP): `kind: "dialogue"`, the line's `id`, and `value: {"manual_duration": 3.3, "manual_start_time": null}`. It changes the project at once, with no approval, and spends nothing. Several lines can go in one call as `items`.
 
 ## Match a voiced line to its take
 
@@ -333,7 +341,7 @@ A voiced line follows its take by itself, so most lines need nothing here. Use t
 To make a trimmed line follow its take again:
 
 1. On the Timeline, right-click the line's block.
-2. Choose **Follow the voice take (N.N s)**. The figure is the take's length plus 0.3 s, which is the length the line will have.
+2. Choose **Follow the voice take (N.N s)**. The figure is the take's length plus 0.15 s, to one decimal place: the length the line will have.
 3. The Timeline redraws and everything after the line moves to match. Leave Playback and open it again before you check the result: Playback builds its list of what to play when it opens.
 
 The item is shown only when the line has a take and a hand-set length. If it is not in the menu, the line already follows its take, or has no take.
@@ -343,7 +351,7 @@ To hold a line longer than its take, for a pause after it: trim the block's righ
 To change the take's length, in the waveform editor (**Sound**, select the line in **Score** or **Table Read**, click **Edit** in the side panel or double-click the take's waveform):
 
 1. Read the take's length at the right of the editor's transport, for example "0:05.900 long".
-2. **Clean up › Trim the silent ends** removes silence before and after the words.
+2. **Clean up › Trim a voice take to its words** (⌥⌘T) removes the wait before the first word and after the last, and leaves 50 ms at each end. The words and the pauses between them are not touched. A take made on this Mac is already saved this way; use this on a take made before 28 Dec 2026, or on any take that starts or ends with silence. Do not use **Trim the silent ends** for this: it cuts only what is quieter than −50 dB, and a copied voice leaves hiss about that loud around its words, so part of the wait stays.
 3. **Time › Speed and pitch…** makes the whole take faster or slower (0.50× to 2.00×) without changing its pitch.
 4. **Save**. The first version of the sound is kept beside the file. A line with no hand-set length follows the new length.
 
@@ -358,18 +366,18 @@ Limits:
 
 **What it saves:** **Follow the voice take** removes the line's hand-set length and its hand-placed start from the project, saved at once. The waveform editor changes the sound file.
 
-> **For agents:** `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null, "manual_start_time": null}` does what **Follow the voice take** does: it removes the hand-set length and the hand-placed start, at once, with no approval, and spends nothing. `project_check` (MCP, reads only) lists the lines that need it, each as "its hand-set length … is shorter than its take"; several lines can go in one `project_put` call as `items`. `sound_file_info` (MCP, reads only) with `line` gives the take's length in `seconds`; a line with no hand-set length lasts that plus 0.3 s. `sound_file_edit` (MCP) with the ops `trim_silence` and `speed` (`rate` 0.5 to 2) changes the take, and the line with it; it rewrites the sound file in the project, keeps the first version (`sound_file_restore` puts it back) and spends nothing.
+> **For agents:** `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null, "manual_start_time": null}` does what **Follow the voice take** does: it removes the hand-set length and the hand-placed start, at once, with no approval, and spends nothing. `project_check` (MCP, reads only) lists the lines that need it, each as "its hand-set length … is shorter than its take"; several lines can go in one `project_put` call as `items`. `sound_file_info` (MCP, reads only) with `line` gives the take's length in `seconds`; a line with no hand-set length lasts that plus 0.15 s. `sound_file_edit` (MCP) with `line` and a list of `edits`, here `{"op": "trim_speech"}` (cut the take down to its words, 50 ms left at each end) and `{"op": "speed", "rate": 0.9}` (`rate` 0.5 to 2), changes the take, and the line with it; it rewrites the sound file in the project, keeps the first version (`sound_file_restore` puts it back) and spends nothing.
 
 ## Set how long actions last
 
-An action that stands on its own lasts as long as its description takes to read at 180 words a minute, never less than 2.0 s and never more than 20 s. That measures the words, not the event: "She nods." and "The bridge collapses." both last 2.0 s, and a glance described in thirty words lasts 10 s. In a scene with many actions these add up to much of the scene's length, and the Timeline hides them by default.
+An action that stands on its own lasts as long as its description takes to read at 240 words a minute, never less than 1.5 s and never more than 8 s. That measures the words, not the event: "She nods." and "The bridge collapses." both last 1.5 s, and a glance described in thirty words lasts 7.5 s. In a scene with many actions these add up to much of the scene's length, and the Timeline hides them by default.
 
 **Where:** the Timeline panel for lengths; **Bubble** to attach an action to a line; **Settings › Timeline** for the shortest length.
 
 To give an action the screen time it needs:
 
 1. Turn on the Action lane (**Tracks:**, second toggle).
-2. Trim the action's block (see "Set a length by hand"): longer for a long piece of business, down to 0.5 s for a glance. A trimmed action no longer follows its description.
+2. Trim the action's block (see "Set a length by hand"): longer for a long piece of business, down to 0.5 s for a glance. A trimmed action no longer follows its description. Trimming is the only way to hold an action for more than 8 s.
 
 To make an action take no time, attach it to the line it happens during:
 
@@ -377,7 +385,7 @@ To make an action take no time, attach it to the line it happens during:
 2. Drag the action's pill onto the dialogue bubble (a green outline shows), or right-click the dialogue › **Add Connected › Action** to write a new one there.
 3. To undo, right-click the attached action › **Disconnect from Dialogue**. It lasts as long as its description again.
 
-To change the shortest length for every action: **Settings › Timeline** › **Shortest Action**, 1 to 5 s. It applies on this Mac to every project and is not saved in the project.
+To change the shortest length for every action: **Settings › Timeline** › **Shortest Action**, 0.5 to 5 s (it starts at 1.5 s). It applies on this Mac to every project and is not saved in the project.
 
 Rewriting an action's description changes its length, unless the action has a hand-set length.
 
@@ -385,7 +393,7 @@ The same steps work for narration, whose length is its estimate at the project's
 
 **What it saves:** a hand-set length on the action, or the link between the action and its line. Both are in the project.
 
-> **For agents:** `project_put` (MCP) with `kind: "action"` (or `"narration"`) and the item's `id` sets `manual_duration` (seconds; `null` removes it), and sets `parent_dialogue_id` to a line's `uuid` in the same scene to attach the item to that line, so that it takes no time (`null` detaches it). It changes the project at once, with no approval, and spends nothing. A new action, whether made with `project_put` (`scene`, and `description` in `value`) or with the Assistant's `add_scene_action` or `add_narration`, stands on its own with no hand-set length, so it adds its reading time to its scene: words ÷ 180 × 60 seconds, between 2 and 20. With `project_put`, give `manual_duration` when you create an action that needs a set screen time. The Assistant's two tools cannot set a length or attach an item. The Assistant's `analyze_timeline` may attach or detach actions as one of its four passes (see "What Analyze does and does not do").
+> **For agents:** `project_put` (MCP) with `kind: "action"` (or `"narration"`) and the item's `id` sets `manual_duration` (seconds; `null` removes it), and sets `parent_dialogue_id` to a line's `uuid` in the same scene to attach the item to that line, so that it takes no time (`null` detaches it). It changes the project at once, with no approval, and spends nothing. A new action, whether made with `project_put` (`scene`, and `description` in `value`) or with the Assistant's `add_scene_action` or `add_narration`, stands on its own with no hand-set length, so it adds its reading time to its scene: words ÷ 240 × 60 seconds, between 1.5 and 8. With `project_put`, give `manual_duration` when you create an action that needs a set screen time, and always for a hold longer than 8 s. The Assistant's two tools cannot set a length or attach an item. The Assistant's `analyze_timeline` may attach or detach actions as one of its four passes (see "What Analyze does and does not do").
 
 ## Change the reading speed (WPM)
 
@@ -397,15 +405,15 @@ The same steps work for narration, whose length is its estimate at the project's
 
 What it changes and what it does not:
 
-- It changes lines with no take and no hand-set length, and narrations with no hand-set length. Voiced lines, and lines that were trimmed or reset, keep their lengths. Actions are always read at 180 words a minute.
+- It changes lines with no take and no hand-set length, and narrations with no hand-set length. Voiced lines, and lines that were trimmed or reset, keep their lengths. Actions are always read at 240 words a minute.
 - It changes every screen: the Timeline at once, the Sound score and the scene page the next time they are drawn, Playback the next time it is opened. The shots linked to the changed lines move with them.
 - It stays with the project: it is the same at the next launch and on another Mac.
-- A project whose **WPM:** has never been changed uses this Mac's **Settings › Timeline** › **Words Per Minute**, which is 150 unless you change it. While **WPM:** equals that setting nothing is stored in the project, and the project goes on following the setting.
+- A project whose **WPM:** has never been changed uses this Mac's **Settings › Timeline** › **Words Per Minute**, which is 180 unless you change it. While **WPM:** equals that setting nothing is stored in the project, and the project goes on following the setting.
 - **Reset to spoken length** uses it, multiplied by the speaker's **Pace**.
 
 **What it saves:** the project's reading speed, saved at once.
 
-> **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"reading_speed_wpm": 160}` sets it (a whole number, 80 to 260); `null` removes it, so the project follows this Mac's setting again. It changes the project at once, with no approval, and spends nothing. `project_overview` and `project_timing` (MCP, read only) return the speed in use as `readingSpeedWPM`. `project_get` with `kind: "project"` returns the stored key, which is absent while the project follows this Mac's setting (150 unless the person changed it). The Assistant has no tool for this.
+> **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"reading_speed_wpm": 160}` sets it (a whole number, 80 to 260); `null` removes it, so the project follows this Mac's setting again. It changes the project at once, with no approval, and spends nothing. `project_overview` and `project_timing` (MCP, read only) return the speed in use as `readingSpeedWPM`. `project_get` with `kind: "project"` returns the stored key, which is absent while the project follows this Mac's setting (180 unless the person changed it). The Assistant has no tool for this.
 
 ## Move a block to a fixed time
 
@@ -530,7 +538,7 @@ You can make or hear one line's take without leaving the Timeline.
 
 Before it voices, the app gives the character a voice if they have none. If the line has no emotion, and the Sound setting that directs each line from its scene is on (it is by default), it writes one first.
 
-**What it saves:** the take as a sound file in the project folder, and its place on the line. A line with no hand-set length then lasts as long as the take plus 0.3 s; the Timeline, while it is on screen, sees the new take within about a second and redraws. The mute choice is not kept.
+**What it saves:** the take as a sound file in the project folder, and its place on the line. A line with no hand-set length then lasts as long as the take plus 0.15 s; the Timeline, while it is on screen, sees the new take within about a second and redraws. The mute choice is not kept.
 
 **Cost and plan:** uses the service chosen for dialogue voices: an online service, which spends money, or **On this Mac**, which is free. Writing a missing emotion is an online text request. Needs the Creator plan; on a lower plan, or signed out, an upgrade prompt for "AI dialogue voice" appears. See `06-sound.md` and `09-ai-services.md`.
 
@@ -594,20 +602,21 @@ What does not work:
 
 Playback is a rough "watch the film" preview. It steps through every shot of every scene in order, shows each shot's video or shot preview, plays the voice takes and the music, and shows each line as a subtitle. It makes no file and is not the Editor's cut.
 
-**Where:** toolbar › **Playback**. The picture is on the left with the transport under it; a sidebar on the right lists what is on screen now. The bottom Timeline shows a moving playhead while Playback is open.
+**Where:** toolbar › **Playback**. The picture is on the left with the transport under it; a sidebar on the right lists what is on screen now. The bottom Timeline shows the playhead moving as the film plays.
 
-1. Open **Playback**. The list of what to play is built at this moment.
+1. Open **Playback**. The list of what to play is built at this moment. It opens where the Timeline's playhead stands, and at the start when there is no playhead or it was left at the film's end.
 2. Press Space, or the round button, to play and pause.
 3. Use the transport, or click or drag the thin bar above it (white ticks mark scene starts). You can also click or drag the Timeline's ruler; Playback follows.
-4. After you change a line, a length, a take or a shot anywhere, leave Playback and open it again to see the change.
+4. After you change a line, a length, a take or a shot in another section, open Playback again to see the change. It is taken in when Playback comes back on screen, at the same moment of the film.
+5. Open another section while the film plays and it keeps playing: see "See what the playhead is over in every view".
 
 | Control | What it does |
 |---|---|
 | Go to start, go to end | Jump to the first or last moment |
 | Previous scene, next scene (⌘←, ⌘→) | More than 1 s into a scene, previous goes to its start |
 | Previous shot, next shot (←, →) | More than 1 s into a shot, previous goes to its start |
-| Play / pause (Space) | Playback stops by itself at the end |
-| Stop | Pauses and returns to 0 |
+| Play / pause (Space) | Playback stops by itself at the end. Play at the end starts the film again. |
+| Stop | Pauses and returns to 0. This is also what ends the film when it is paused part-way: until then Space resumes it from any section. |
 | Speed menu | **0.5x**, **1x**, **1.5x**, **2x** |
 | Speaker button and slider | Mute, and volume. The volume starts at a quarter. |
 | **DIALOGUE TRACKS** (the button appears once a line has a take) | Mute one character's takes and subtitles; **Unmute All** |
@@ -638,9 +647,47 @@ If the project has no shots, the picture reads "No shots to play" and Play does 
 
 > **For agents:** no tool drives Playback. The Assistant's `navigate` with `view: "playback"` opens it, runs without approval and changes nothing in the project; an outside agent runs it with `assistant_run` (MCP). `project_timing` (MCP, reads only) returns the lengths of the lines, actions and narrations that Playback plays. Its shot times are the shared rule's; Playback then counts no shot as shorter than 1.0 s and cuts a shot at the next shot's start, so a shot can differ there. An outside agent that needs a timed cut it can check and export builds one with the Editor tools (see `07-editor.md` and `11-agents-and-mcp.md`).
 
+## See what the playhead is over in every view
+
+The Timeline has one playhead for the whole app. Whatever it is over (a scene, a shot, a line or an action) is what the view on screen shows, and choosing something in a view moves the playhead to it. The playhead moves when the film plays, and when you click or drag the Timeline's ruler.
+
+**Where:** the Timeline at the bottom of the window, with any section open.
+
+| View on screen | What it shows for the playhead | What moves the playhead from here |
+|---|---|---|
+| **Shot List**, in the list and in **Storyboard** | Selects the shot on screen at that moment and scrolls to it | Selecting another shot |
+| **Sound › Score** | Selects the line being spoken, so the side panel shows it; the Score's own playhead goes to the same time | Selecting a line; the Score's ruler when the Score plays |
+| **Sound › Table Read** | Opens the scene, selects the line and scrolls to it | Selecting a line |
+| **Bubble** | Opens the scene, lights the line, action or narration and scrolls to it. It stays lit while the playhead is over it. | Selecting a dialogue line |
+| **Script** | Scrolls to the line, action or narration | Nothing: the cursor in the script does not move the playhead |
+| **Scenes**, the wall of cards | Rings the scene's card and scrolls to it. It does not open the scene's page. | Clicking a card (which opens its page) |
+| **Scenes**, a scene's page | Changes to the page of the scene the playhead is in | |
+| **Scenes › Connections** | Shows the scene, with the line and the shot marked | |
+| **Playback** | Is the film itself | The transport and the keys |
+
+The other sections (Overview, Story Design, Vision Board, Production, Curation, Editor) do not follow the playhead. The Editor has a playhead of its own for its cut.
+
+**The film keeps playing when you leave Playback.** Press Play in Playback, then open the Shot List, Sound, Bubble, Script or Scenes: the film goes on, the playhead goes on moving, and each of those views keeps showing what it is over. The same is true of the Score when you press Play in Sound. Space pauses and resumes the film from any view while no text field has focus. A film paused part-way stays where it is until you press **Stop** or it reaches its end.
+
+Rules that keep this from getting in your way:
+
+- A view follows the playhead only while it is the view on screen.
+- A view does not change what it shows while you are typing in a text field. It catches up at the next change after you stop.
+- What you click stays selected. Two shots that begin at the same moment share one place on the Timeline; clicking either one selects that one, and the playhead moving on decides again.
+- A shot that is on no part of the Timeline (linked to nothing, with no time of its own) can be selected, and the playhead stays where it was.
+- Moving the playhead while the film is paused makes no sound. Play goes on from the new place.
+- Only one thing plays at a time. Starting the Score or a table read in Sound pauses Playback's film; starting Playback's film pauses the Score and stops a table read.
+- Playback opens where the playhead stands. Double-click the ruler to remove the playhead; Playback then opens at the start.
+
+**What it saves:** nothing. The playhead's place is not kept in the project or between launches.
+
+**Why:** a film is one line of time, and each section is a different view of the same moment. Following the playhead answers "which shot is this line under?" or "what is said over this shot?" without searching (owner's request, 28 Dec 2026).
+
+> **For agents:** no tool moves this playhead or reads where it is. `playhead_set` (MCP) moves the Editor's playhead, which is a different one. To find what plays at a moment, read `project_timing` (MCP): it returns the start and length of every line, action, narration and shot.
+
 ## Voice all dialogue from Playback
 
-This gives every line of the film a take in one run, each in its character's voice, so that Playback has sound. Each voiced line with no hand-set length then lasts as long as its take plus 0.3 s, so the run changes the length of the film.
+This gives every line of the film a take in one run, each in its character's voice, so that Playback has sound. Each voiced line with no hand-set length then lasts as long as its take plus 0.15 s, so the run changes the length of the film.
 
 **Where:** **Playback**, the transport: the waveform-with-plus button (tooltip begins **Voice all dialogue**).
 
@@ -691,17 +738,17 @@ Timing in this mode:
 Work through these in order. Each step is something the app does today.
 
 1. **See the truth.** On the Timeline, turn on the Action lane and zoom in until dialogue blocks stop stacking, so that widths are lengths.
-2. **Find the cause.** A voice cut off or followed by silence: the line has a hand-set length that does not fit its take (step 3). Long dead stretches between lines: free-standing actions with long descriptions, up to 20 s each (step 4). A beat that passes too quickly: a short action at 2.0 s (step 4). Pictures out of step with the script: shots that are not linked, or unlinked shots with no room (step 5). One block in the wrong place with a hole beside it: a pinned block (step 6). Unvoiced lines that read too fast or too slow: the reading speed (step 7).
-3. **Let voiced lines follow their takes.** On each voiced line that was trimmed or reset, choose **Follow the voice take**: see "Match a voiced line to its take".
+2. **Find the cause.** A voice cut off or followed by silence: the line has a hand-set length that does not fit its take (step 3). Replies that come late after every line: takes that carry silence at their ends, as those made on this Mac before 28 Dec 2026 do (step 3). Long dead stretches between lines: free-standing actions with long descriptions, up to 8 s each, or actions held longer by hand (step 4). A beat that passes too quickly: a short action at 1.5 s (step 4). Pictures out of step with the script: shots that are not linked, or unlinked shots with no room (step 5). One block in the wrong place with a hole beside it: a pinned block (step 6). Unvoiced lines that read too fast or too slow: the reading speed (step 7).
+3. **Let voiced lines follow their takes.** On each voiced line that was trimmed or reset, choose **Follow the voice take**: see "Match a voiced line to its take". Where an older take starts or ends with silence, voice the line again or trim the take to its words (same section).
 4. **Deal with the actions.** Trim each action that needs a particular screen time to that time, and attach to its line any action that happens during a line: see "Set how long actions last".
 5. **Link shots to what they cover**, lines and actions alike, and give the shots you leave unlinked a duration each: see "Link shots to the lines they cover" and "Set the length of an unlinked shot".
 6. **Un-pin drifted lines.** On a voiced line with a hand-set length, **Follow the voice take** un-pins it; on a line with no take, **Reset to spoken length** does, and you can trim it again afterwards. Do not drag blocks sideways unless you mean to pin them.
-7. **Time the lines that are not voiced.** Set **WPM:** if the estimates read too fast or too slow for the film, and mind the punctuation: each `.`, `!` or `?` adds 0.5 s, each comma 0.25 s, each ellipsis 2.1 s. Rewriting "Wait... no... stop." changes the clock by seconds.
+7. **Time the lines that are not voiced.** Set **WPM:** if the estimates read too fast or too slow for the film, and mind the punctuation: each `.`, `!` or `?` adds 0.2 s, each comma 0.15 s, each ellipsis typed as three dots 0.95 s. "Wait... no... stop." is 1.0 s of words at 180 words a minute and 2.1 s of pauses.
 8. **Check in Playback.** Leave Playback and open it again after every round of changes.
 
 What you cannot do in the app: trim, reset or un-trim many lines at once, set a reading speed per scene or per character, or type a length as a number. Do not expect **Analyze** to fix pacing: it sets no lengths.
 
-> **For agents:** an outside agent can do steps 2 to 7 over MCP. Find the cause with `project_timing` (the film, then one `scene` at a time) and `project_check`. Then write with `project_put`, which changes the project at once, with no approval, and spends nothing: step 3, `manual_duration: null` on the line (`kind: "dialogue"`); step 4, `manual_duration` or `parent_dialogue_id` on the action (`kind: "action"`); step 5, `linked_dialogue_ids`, `linked_action_ids`, `linked_narration_ids` and `duration` on the shot (`kind: "shot"`); step 6, `manual_start_time: null` on the pinned item; step 7, `reading_speed_wpm` with `kind: "project"`. Several changes go in one call as `items` and are applied all or none. To change a take's length, use the sound tools: `sound_lines_voice` with `regenerate`, or `sound_file_edit`. Call `project_timing` again to confirm, and `project_save` to write the file at once. No tool plays the film or turns on a lane, so steps 1 and 8 are for a person: ask them to open Playback again and listen. The Assistant has no tool that sets a length or the reading speed.
+> **For agents:** an outside agent can do steps 2 to 7 over MCP. Find the cause with `project_timing` (the film, then one `scene` at a time) and `project_check`. Then write with `project_put`, which changes the project at once, with no approval, and spends nothing: step 3, `manual_duration: null` on the line (`kind: "dialogue"`); step 4, `manual_duration` or `parent_dialogue_id` on the action (`kind: "action"`); step 5, `linked_dialogue_ids`, `linked_action_ids`, `linked_narration_ids` and `duration` on the shot (`kind: "shot"`); step 6, `manual_start_time: null` on the pinned item; step 7, `reading_speed_wpm` with `kind: "project"`. Several changes go in one call as `items` and are applied all or none. To change a take's length, use the sound tools: `sound_lines_voice` with `regenerate`, or `sound_file_edit` (`edits: [{"op": "trim_speech"}]` cuts an older take down to its words). Call `project_timing` again to confirm, and `project_save` to write the file at once. No tool plays the film or turns on a lane, so steps 1 and 8 are for a person: ask them to open Playback again and listen. The Assistant has no tool that sets a length or the reading speed.
 
 ## Known limits
 
@@ -710,16 +757,19 @@ What you cannot do in the app: trim, reset or un-trim many lines at once, set a 
 - A hand-set length wins over a take. A line that was trimmed or reset before it was voiced keeps that length afterwards, so its take is cut off or followed by silence until you choose **Follow the voice take**. Nothing warns you, and no screen lists or marks the lines that have a hand-set length.
 - **Follow the voice take** works on one dialogue line at a time. There is no "follow every take".
 - No command removes a hand-set length from a line with no take, an action, a narration or a sound note. Trim again, or for a line use **Reset to spoken length**, which stores another number.
-- An action's length comes from the number of words in its description, between 2.0 s and 20 s. It says nothing about how long the event takes on screen; set that by hand.
-- The 0.3 s after a take cannot be changed.
+- An action's length comes from the number of words in its description, between 1.5 s and 8 s. It says nothing about how long the event takes on screen; set that by hand.
+- An action's length is still an estimate from its words. In a film of still pictures, a silent action longer than a few seconds feels slow, which is why an action with no hand-set length stops at 8 s. Set long holds by hand, and only where you want them.
+- The 0.15 s after a take cannot be changed.
+- Only takes made on this Mac are saved without their silent ends. A take made on this Mac before 28 Dec 2026, and any take from an online service that starts or ends with silence, keeps it: its line is longer and the next line comes later. Nothing marks such takes, and nothing trims every take at once: voice the line again, or trim one take at a time (**Trim a voice take to its words** in the waveform editor, or `sound_file_edit` with the `trim_speech` edit over MCP).
 - If a take's sound file is missing or cannot be read, the line is timed from its words, and nothing says so.
 - After a take is made again or edited, the Timeline shows the new length within about a second while it is on screen. Playback shows it when it is next opened.
 - The pauses, **Shortest Action** and **Sound Note Duration** in **Settings › Timeline** belong to this Mac, not to the project. The same project can have a different length on a Mac where they differ. Only the reading speed set with **WPM:** travels with the project, and a project that has none follows each Mac's **Words Per Minute**.
-- An ellipsis typed as three dots is counted as three sentence ends and one ellipsis: 2.1 s of pause.
+- An ellipsis typed as three dots is counted as three sentence ends and one ellipsis: 0.95 s of pause.
 - How words are counted in scripts that do not use spaces and Latin letters the way English does (Malayalam and other Indic scripts, for example) is not confirmed. Check a few lines on the Timeline.
 - There is no reading speed per scene or per character, no number field for a line's length, and no way to change many lines at once.
 - The scene page figure in **Scenes** never reads less than "~5.0s", even for a scene whose items add up to less.
 - A project made before the app timed films this way is longer when you open it now, wherever its action descriptions are long (an action used to last a flat 2 s), and its voiced lines change to the lengths of their takes. Music, flags, cues and pinned blocks placed against the old lengths stay at their old seconds. Lines that already had a hand-set length keep it.
+- The numbers the app starts with changed on 28 Dec 2026 (see "Why these numbers" in "How long everything lasts"). A project opened now is shorter than it was before that day: by 0.15 s for each voiced line; in lines timed from their words, by the smaller pauses, and by the faster reading speed when the project has none of its own; and in actions with no hand-set length. A value that had been changed in **Settings › Timeline** stays as it was set on that Mac. Music, flags, cues and pinned blocks placed against the old lengths stay at their old seconds.
 
 **Settings that do nothing or are not kept**
 

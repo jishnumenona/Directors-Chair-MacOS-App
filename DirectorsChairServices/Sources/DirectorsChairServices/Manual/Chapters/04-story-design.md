@@ -768,7 +768,7 @@ On the built-in picture model an edit repaints only inside the marked spots and 
 
 **What it saves:** the kept picture, as in the table, and the Studio's own working document (strokes, notes, placed elements) for that picture, in the project's `assets/studio/` folder. Renaming the character, costume or location starts a new, empty working document.
 
-**Cost and plan:** opening the Studio needs the Creator plan on character and location pictures, floor plans and angles. It has no lock on costume and prop pictures. It uses the Image Generation service you chose.
+**Cost and plan:** opening the Studio needs the Creator plan on character and location pictures, floor plans and angles. It has no lock on costume and prop pictures. It uses the project's picture service: the one the project's look decides, otherwise the Image Generation service you chose in Settings (see "How each image service draws Story Design pictures").
 
 > **For agents:** no tool opens the Studio, sketches, places elements or edits an existing picture; a person must do it in the app.
 
@@ -849,9 +849,9 @@ To see the exact words before they are sent, turn on **Review each picture promp
 
 ## How each image service draws Story Design pictures
 
-One app-wide setting decides who draws every generated picture. Each button in Story Design uses whatever is chosen at the moment you click; there is no choice per picture or per project.
+Two settings decide who draws every generated picture. The project's own look comes first: a project set to **Sketch** or **Comic** is drawn by the built-in picture model, and a project set to **Realistic** by your own ComfyUI, whatever the app-wide setting says. A project with no look of its own (**Same as the app**) is drawn by the service chosen app-wide. Each button in Story Design uses whatever applies at the moment you click; there is no choice per picture.
 
-**Where:** **Settings › AI Services › TASKS**, the **Image Generation** row. Setting up each service is covered in [AI services](09-ai-services.md).
+**Where:** the project's look, **Project Settings › Cinematography › GENERATED PREVIEWS** (see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)); the app-wide service, **Settings › AI Services › TASKS**, the **Image Generation** row. Setting up each service is covered in [AI services](09-ai-services.md).
 
 | | Online (**Google Imagen**, **Stability AI**) | Built-in picture model (**On-device**) | **ComfyUI** |
 |---|---|---|---|
@@ -867,13 +867,13 @@ What this means in practice:
 
 - **On this Mac the Look sets the style of only three kinds of picture:** a character's base picture, a location's primary picture and a prop's concept picture. Angles, costume pictures and location variations are drawn with a reference and take its style. If the reference is black and white, the result is kept in black ink; otherwise it is kept in the reference's own medium.
 - **A character's IMAGE STYLE does nothing on this Mac.** There are exactly two looks there, Sketch and Comic.
-- **Mixing services mixes looks.** A character base drawn online as a photo and its angles drawn on this Mac will follow the photo. A location drawn on this Mac in Sketch beside a photo character will not match it. Choose one service and one Look for a project and keep them.
-- **The service and the model belong to this Mac, not to the project.** The same project opened on another Mac draws with that Mac's service and model. The Look travels with the project only when the project has been given its own in Project Settings (see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)); otherwise it is that Mac's.
+- **Mixing services mixes looks.** A character base drawn online as a photo and its angles drawn on this Mac will follow the photo. A location drawn on this Mac in Sketch beside a photo character will not match it. Choose one service and one Look for a project and keep them. Giving the project a look of its own in Project Settings fixes both at once.
+- **The service belongs to this Mac unless the project has a look of its own.** A project left on **Same as the app** draws with whichever service, model and Look each Mac has chosen. A project given a look in Project Settings carries it to every Mac (see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)): **Sketch** and **Comic** are drawn by the built-in picture model there, **Realistic** by that Mac's ComfyUI with that Mac's workflows and models. On a Mac where no ComfyUI workflows folder is chosen, a Realistic project is drawn by that Mac's service instead, and nothing says so.
 - **With ComfyUI and no editing workflow, references are not used at all,** and nothing tells you. Angles, costume pictures and variations are then drawn from words alone and will not match the base picture.
-- **If On-device is chosen and the model is not downloaded,** generation fails with a message; the app does not fall back to an online service.
+- **If On-device is chosen and the model is not downloaded,** generation fails with a message; the app does not fall back to an online service. The same is true of a project whose own look is Sketch or Comic.
 - **An online service is tested first.** If the server cannot be reached the alert is "AI Service Unavailable". With On-device or ComfyUI the test is skipped, so generation works with no network.
 
-> **For agents:** no tool reads or changes the image service or the app-wide Look; a person must do it in the app. `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "sketch"}` or `"comic"` gives the project its own Look at once; `null` removes it. The Assistant's picture tools use the service chosen in Settings and show an online price on their approval card even when the picture will be drawn free on this Mac.
+> **For agents:** no tool reads or changes the app-wide image service or the app-wide Look; a person must do it in the app. `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "sketch"}`, `"comic"` or `"realistic"` gives the project its own Look at once; `null` removes it. The look also decides who draws the open project's pictures: `sketch` and `comic` the built-in picture model, `realistic` the person's own ComfyUI (on this Mac and free, but minutes a picture; where no ComfyUI workflows folder is chosen, the service chosen in Settings). The Assistant's picture tools and `project_reference_pictures` (MCP) use that service, or the one chosen in Settings when the project has no look of its own. The Assistant's tools show an online price on their approval card even when the picture will be drawn free on this Mac.
 
 ## Reference pictures that make shots consistent
 
@@ -1616,7 +1616,7 @@ Pictures:
 - **Before that, a shot's pictures are cut to the first eight,** for every service, with props last in the list. Online a crowded shot loses its props first.
 - **The film's look does not reach a shot preview's words.** The look part of those words is fixed by the app; the chosen look is used by video requests.
 - **With ComfyUI and no editing workflow, reference pictures are not used,** without a message.
-- **The image service and the model belong to this Mac,** not to the project. So does the Look, unless the project has been given its own in Project Settings.
+- **The image service, the model and the Look belong to this Mac** unless the project has been given a look of its own in Project Settings. That look travels with the project and also decides the service: the built-in picture model for Sketch and Comic, your ComfyUI for Realistic.
 - **Square pictures have no fixed size.** The same slot can hold a 640×640 picture from this Mac and a much larger one from an online service.
 - **Mentions typed in Story Design text boxes are text only,** and the symbol is sent to an online service as typed.
 - **Names tie almost everything together:** mentions, wardrobe assignments, prop placement, relationships and picture folders. No rename updates all of them.

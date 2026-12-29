@@ -149,18 +149,45 @@ public enum StoryboardSubjects {
         return trimmed.caseInsensitiveCompare(placeholder) == .orderedSame ? "" : trimmed
     }
 
+    /// The shot-type chips are a crew's abbreviations ("ECU", "2S"). Sent as
+    /// they are ("ecu shot", "2s shot") they told the picture model nothing:
+    /// on Echoes of Tomorrow, 28 Dec 2026, every shot of a scene came out as
+    /// the same medium-wide view of the room, close-ups included. So each
+    /// chip is said in words, with what fills the frame.
+    static let framingWords: [String: String] = [
+        "ecu": "extreme close-up, one feature fills the frame",
+        "cu": "close-up, the face fills the frame",
+        "mcu": "medium close-up, framed from the chest up",
+        "ms": "medium shot, framed from the waist up",
+        "mws": "medium wide shot, framed from the knees up",
+        "ws": "wide shot, the whole figure with the place around it",
+        "ews": "extreme wide shot, the place fills the frame and any figure is small",
+        "ots": "over-the-shoulder shot, seen from behind one person's shoulder",
+        "2s": "two-shot, two people in the frame",
+        "3s": "three-shot, three people in the frame",
+        "group": "group shot",
+        "insert": "insert, a close view of the detail, which fills the frame",
+        "cutaway": "cutaway shot",
+        "pov": "point-of-view shot, seen through the person's own eyes",
+        "reaction": "reaction shot, close on the face"
+    ]
+
     public static func notes(for shot: Shot) -> String? {
         var terms: [String] = []
         // DC-0173: a new shot starts as "Standard" / "Medium", which are not
         // choices anybody made and are not real framings: "standard shot,
         // from a medium angle" told the model nothing true.
         let type = Self.chosen(shot.shotType, unless: "Standard")
-        if !type.isEmpty {
+        if let framing = Self.framingWords[type.lowercased()] {
+            terms.append(framing)
+        } else if !type.isEmpty {
             terms.append(type.lowercased().hasSuffix("shot") ? type.lowercased() : "\(type.lowercased()) shot")
         }
         let angle = Self.chosen(shot.cameraAngle, unless: "Medium")
         if !angle.isEmpty && angle.lowercased() != "eye level" {
-            terms.append("from a \(angle.lowercased()) angle")
+            // "Low Angle" (as a screenplay import writes it) must not become "a low angle angle".
+            let words = angle.lowercased()
+            terms.append(words.hasSuffix("angle") ? "from a \(words)" : "from a \(words) angle")
         } else if !angle.isEmpty {
             terms.append("at eye level")
         }

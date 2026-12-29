@@ -185,7 +185,22 @@ class PlaybackViewModel: ObservableObject {
         narrationPlayer.volumeProvider = { [weak self] in self?.effectiveVolume ?? 1.0 }
         narrationPlayer.onStoryFinished = { [weak self] in self?.storytellerStoryFinished() }
         narrationPlayer.onChunksChanged = { [weak self] in self?.retimeStorytellerPlaylist() }
+        // N-047: Playback and Sound each play the film with a player of
+        // their own, and both now move the one playhead in the timeline.
+        // When one starts, the other stops.
+        yielding = NotificationCenter.default.addObserver(forName: .filmPlayerDidStart, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, (note.object as AnyObject?) !== self else { return }
+                self.yielded = true
+                if self.isPlaying { self.pause() }
+            }
+        }
     }
+
+    private var yielding: NSObjectProtocol?
+    /// Another player of the film started after this one. Until this one
+    /// plays again it is not "the film that is on", however far in it is.
+    private(set) var yielded = false
 
     // MARK: - Playlist Building
 
@@ -409,6 +424,8 @@ class PlaybackViewModel: ObservableObject {
         if storytellerActive {
             // The narration is the player — the normal dialogue/soundtrack
             // engines must never start while the mode is active.
+            NotificationCenter.default.post(name: .filmPlayerDidStart, object: self)
+            yielded = false
             isPlaying = true
             narrationPlayer.rate = Float(playbackSpeed)
             // Pressing play at the story's end restarts the telling.
@@ -424,6 +441,11 @@ class PlaybackViewModel: ObservableObject {
             return
         }
         guard !playlistItems.isEmpty else { return }
+        NotificationCenter.default.post(name: .filmPlayerDidStart, object: self)
+        yielded = false
+        // Pressing play at the film's end starts it again (it used to do
+        // nothing: the first tick found the end and paused).
+        if totalDuration > 0, internalTime >= totalDuration - 0.01 { seekTo(time: 0) }
         isPlaying = true
         audioEngine.resumeAll(speed: playbackSpeed)
         audioEngine.resumeAllSoundtracks(speed: playbackSpeed)
@@ -476,6 +498,16 @@ class PlaybackViewModel: ObservableObject {
             // Use seek (stop-then-restart) only on explicit user scrub
             audioEngine.seek(to: t, speed: playbackSpeed, volume: effectiveVolume)
             audioEngine.seekSoundtracks(to: t, speed: playbackSpeed, volume: effectiveVolume)
+            // N-047: moving the playhead while paused is silent. The players
+            // are left paused at the new place, so Play goes on from there.
+            // (It used to start the line under the playhead, which then ran
+            // to its end with the film standing still; now that choosing a
+            // shot or a line in any view moves the playhead, that would
+            // speak on every click.)
+            if !isPlaying {
+                audioEngine.pauseAll()
+                audioEngine.pauseAllSoundtracks()
+            }
         }
         refreshDerivedState()
         // Scroll timeline to keep playhead visible
@@ -988,5 +1020,11 @@ class PlaybackViewModel: ObservableObject {
 
     deinit {
         timer?.invalidate()
+        if let yielding { NotificationCenter.default.removeObserver(yielding) }
     }
+}
+
+extension Notification.Name {
+    /// N-047: a player of the film started (the object is its PlaybackViewModel).
+    static let filmPlayerDidStart = Notification.Name("filmPlayerDidStart")
 }

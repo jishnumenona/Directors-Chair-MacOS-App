@@ -85,6 +85,25 @@ final class SoundBufferTests: XCTestCase {
         XCTAssertEqual(nothing.frames, 300, "a wholly silent sound is not emptied")
     }
 
+    /// N-044: "Trim the silent ends" stops at the hiss a copied voice leaves
+    /// around its words; "trim to the words" does not.
+    func testAVoiceTakeIsTrimmedToItsWords() {
+        let rate = 24_000.0
+        func tone(_ seconds: Double) -> [Float] { (0..<Int(seconds * rate)).map { sin(Float($0) * 0.05) * 0.4 } }
+        func hiss(_ seconds: Double) -> [Float] { [Float](repeating: 0.004, count: Int(seconds * rate)) }   // -48 dB
+        let take = SoundBuffer(sampleRate: rate, channels: [hiss(0.6) + tone(1.0) + hiss(0.5) + tone(0.4) + hiss(0.3)])
+        var plain = take
+        plain.trimSilentEnds()
+        XCTAssertEqual(plain.seconds, take.seconds, accuracy: 0.001, "the hiss is over -50 dB, so nothing is cut")
+        var words = take
+        words.trimToSpeech()
+        XCTAssertEqual(words.seconds, 1.0 + 0.5 + 0.4 + 0.1, accuracy: 0.03, "the words, the pause between them, 50 ms each side")
+        XCTAssertEqual(SoundEdit.trimToSpeech.label(rate: rate), "Trimmed to the words")
+        var silent = SoundBuffer(sampleRate: rate, channels: [hiss(1)])
+        silent.trimToSpeech()
+        XCTAssertEqual(silent.seconds, 1, accuracy: 0.001, "a take with no words in it is left alone")
+    }
+
     func testOutlineForDrawing() {
         let sound = SoundBuffer(sampleRate: 10, channels: [[0.1, -0.4, 0.9, 0.2], [0, 0.5, -1, 0]])
         let outline = sound.outline(buckets: 2)

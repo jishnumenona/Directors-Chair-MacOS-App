@@ -9,7 +9,7 @@ order: 90
 
 Every button in DirectorsChair that writes text, draws a picture, makes a video clip or speaks a line hands the work to an AI service. For each kind of work you choose whether it runs online, through the DirectorsChair server and your plan's allowance, or **On this Mac**, on a model you download once and then use free and offline. Set this up before you start generating pictures and voices, and come back to it when you want to work offline or stop spending.
 
-All choices in this chapter belong to the app on this Mac. None is saved in a project, so a project opened on another Mac uses that Mac's choices.
+The choices in this chapter belong to the app on this Mac, with one exception: a project can keep a look of its own for its pictures, and that look also decides who draws them (see [Per-project AI settings](#per-project-ai-settings)). Nothing else here is saved in a project, so a project opened on another Mac uses that Mac's choices.
 
 ## At a glance
 
@@ -29,7 +29,7 @@ All choices in this chapter belong to the app on this Mac. None is saved in a pr
 | See each picture prompt before it is sent; set the Assistant's temperature | [Review picture prompts and set the temperature](#review-picture-prompts-and-set-the-temperature) |
 | Know what still uses the network after you move to this Mac | [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac) |
 | See what you have spent | [See what AI has cost](#see-what-ai-has-cost) |
-| Look at a project's AI page, and give a project its own picture look | [Per-project AI settings](#per-project-ai-settings) |
+| Look at a project's AI page, and give a project its own picture look, which decides who draws its pictures | [Per-project AI settings](#per-project-ai-settings) |
 
 ## Every AI task, its services and its price
 
@@ -50,7 +50,7 @@ Anything made on this Mac costs nothing, is not counted in the usage figures, an
 
 Some jobs ignore these choices and always use one fixed online service. They are listed in [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac).
 
-> **For agents:** no tool reads or changes the service for the Assistant, text, pictures, video or voice replies; a person must do it in the app. Dialogue Voices is the exception: `sound_voice_engine` (MCP) reads which service voices dialogue, and `sound_voice_engine_set` (MCP) changes it with `service` = `google`, `elevenlabs` or `device`. That changes the app-wide setting, not only the open project, and spends nothing. There is no Assistant tool for any AI setting.
+> **For agents:** no tool reads or changes the app's service for the Assistant, text, pictures, video or voice replies; a person must do it in the app. For the open project's pictures alone, `project_put` (MCP) can set the project's `picture_look`, and the look decides who draws them (see [Per-project AI settings](#per-project-ai-settings)). Dialogue Voices is the other exception: `sound_voice_engine` (MCP) reads which service voices dialogue, and `sound_voice_engine_set` (MCP) changes it with `service` = `google`, `elevenlabs` or `device`. That changes the app-wide setting, not only the open project, and spends nothing. There is no Assistant tool for any AI setting.
 
 ## Choose a service for a task
 
@@ -76,7 +76,7 @@ What a row can show:
 
 The reasons a service cannot be used are: "your ComfyUI and workflows folders are not chosen yet", "the built-in picture model is not downloaded yet", "the built-in text model is not downloaded yet", "no voice model is downloaded yet", and "it is not enabled on the server right now".
 
-**What it saves:** the choice for that task, in the app's preferences on this Mac. It applies to every project at once. If a saved choice is no longer offered (after an update, for example), the app quietly uses the task's first online service.
+**What it saves:** the choice for that task, in the app's preferences on this Mac. It applies to every project at once, with one exception: a project that has a look of its own has its pictures drawn by the service the look decides, whatever the Image Generation row says (see [Per-project AI settings](#per-project-ai-settings)). If a saved choice is no longer offered (after an update, for example), the app quietly uses the task's first online service.
 
 **Cost and plan:** choosing costs nothing. An online service spends from your plan's allowance each time it is used; an engine on this Mac is free on every plan.
 
@@ -136,8 +136,8 @@ The card starts with a line about this Mac, for example "Apple M3 Max · 36 GB m
 | Engine | What it does | Download | Serves |
 |---|---|---|---|
 | **Built-in text model** | Writes text and answers questions | 1.0, 1.9 or 4.4 GB, by size chosen | Text Generation, the Assistant's chat on this Mac, the Overview's insights |
-| **Built-in picture model** | Draws sketch and comic frames, edits pictures and uses references | 4.62 GB | Image Generation set to **On-device** |
-| **Your ComfyUI** | Makes pictures with the models and workflows you installed yourself | None; the app downloads nothing | Image Generation set to **ComfyUI** |
+| **Built-in picture model** | Draws sketch and comic frames, edits pictures and uses references | 4.62 GB | Image Generation set to **On-device**, and any project whose own look is **Sketch** or **Comic** |
+| **Your ComfyUI** | Makes pictures with the models and workflows you installed yourself | None; the app downloads nothing | Image Generation set to **ComfyUI**, and any project whose own look is **Realistic** |
 | **Dialogue voices** | Speaks dialogue in each character's voice, with the line's emotion | 3.08 GB, 3.10 GB and 3.61 GB, one per model | Dialogue Voices set to **On this Mac** |
 | **System voice** | Reads the Assistant's replies aloud | None; it is part of macOS | Voice Replies set to **On-device (free)** |
 
@@ -213,11 +213,11 @@ To download it:
 | **Sketch** (the default) | "Pencil & ink linework on white paper — the classic storyboard look" |
 | **Comic** | "Bold inks, flat printed colour and halftone — costume and character ideas in colour" |
 
-The look chosen here is the app's: it applies to every picture drawn on this Mac, in every project that has not been given a look of its own. A project can keep its own look in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Same as the app**, **Sketch** or **Comic** (see "Set the look of pictures drawn on this Mac" in [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)). While that project is open, its look is the one drawn. A picture already made keeps the look it was made in.
+The look chosen here is the app's: it applies to every picture this model draws, in every project that has not been given a look of its own. A project can keep its own look in **Project Settings › Cinematography › GENERATED PREVIEWS**: **Same as the app**, **Sketch**, **Comic** or **Realistic** (see "Set the look of pictures drawn on this Mac" in [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)). While that project is open, its look is the one drawn, and the look also decides who draws: a project set to **Sketch** or **Comic** is drawn by this model even when Image Generation is set to an online service or to ComfyUI, and a project set to **Realistic** is drawn by your ComfyUI even when Image Generation is set to **On-device**. A picture already made keeps the look it was made in.
 
 | Good at | Weak at |
 |---|---|
-| Storyboard frames, free and offline | Any look other than Sketch or Comic. For those, use an online service or your ComfyUI |
+| Storyboard frames, free and offline | Any look other than Sketch or Comic. For those, use an online service or your ComfyUI; a project asks for ComfyUI by taking the **Realistic** look |
 | Editing a picture you already have, the whole of it or a marked part | Large pictures. It draws small and resamples to the size asked for (see below) |
 | Keeping people and places consistent: it takes up to four reference pictures | More than four references. The rest are left out |
 | Empty places and props: a location or prop drawing in which a figure is found is redrawn, up to three attempts | Batches: it draws one picture at a time |
@@ -244,7 +244,7 @@ Messages you may see: "The local image model isn't downloaded yet — get it in 
 
 **Cost and plan:** free on every plan and not counted in the usage figures.
 
-> **For agents:** no tool downloads or removes the picture model or sets the app's look; a person must do it in the app. A project's own look is its `picture_look` key: `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`, or `null` to follow the app) sets it at once and spends nothing. `picture_generate` (MCP) can ask for this engine by name with `service` = `device`; it makes a loose picture in the edit's sources and does not attach it to a shot, character or location. See [Agents and MCP](11-agents-and-mcp.md).
+> **For agents:** no tool downloads or removes the picture model or sets the app's look; a person must do it in the app. A project's own look is its `picture_look` key: `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "comic"}` (or `"sketch"`, `"realistic"`, or `null` to follow the app) sets it at once and spends nothing. `sketch` and `comic` also make this engine the picture service of the open project, whatever Settings says; `realistic` makes it the person's ComfyUI. `picture_generate` (MCP) can ask for this engine by name with `service` = `device`; it makes a loose picture in the edit's sources and does not attach it to a shot, character or location. See [Agents and MCP](11-agents-and-mcp.md).
 
 ## Your ComfyUI
 
@@ -257,6 +257,8 @@ If you already run ComfyUI on this Mac, DirectorsChair can send its picture requ
 3. Under **New pictures**, pick the workflow that draws a picture from text. Under **Edits and reference pictures**, pick the workflow that changes an existing picture.
 4. Click **Check** to see whether ComfyUI is running, or **Start** to start it from here.
 5. In the **TASKS** card, set Image Generation to **On this Mac** and choose **ComfyUI**.
+
+**One project can ask for it by its look.** Step 5 sends to ComfyUI the pictures of every project that has no look of its own. To send only one project's, leave the **TASKS** card as it is and give that project the **Realistic** look in **Project Settings › Cinematography › GENERATED PREVIEWS**. Its pictures are then drawn by your ComfyUI, with the workflows chosen here, whatever the Image Generation row says. Photographs take minutes a picture. The **Realistic** button can be chosen only when a workflows folder is chosen and one of its workflows can draw a new picture. With no workflow picked under **New pictures**, the app takes a FLUX 2 workflow first, then a FLUX 3 one, then the rest. See "Set the look of pictures drawn on this Mac" in [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac).
 
 The engine becomes usable once both folders are chosen and at least one usable workflow is found. This step is fiddly because the workflows must be in ComfyUI's API format, and every model file a workflow names must be present in the ComfyUI folder.
 
@@ -285,7 +287,7 @@ Buttons: **Start**, **Stop**, **Open in Browser**, **Check**. **Workflows not us
 
 **Cost and plan:** free on every plan.
 
-> **For agents:** no tool sets up ComfyUI; a person must do it in the app. `picture_generate` (MCP) can ask for it with `service` = `comfyui`.
+> **For agents:** no tool sets up ComfyUI; a person must do it in the app. `picture_generate` (MCP) can ask for it with `service` = `comfyui`. `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "realistic"}` makes it the picture service of the open project: `project_shot_pictures`, `project_reference_pictures` and `picture_generate` with `service` = `default` then draw through ComfyUI, on this Mac and free, but minutes a picture. Where no ComfyUI workflows folder is chosen the look is stored and the project goes on using the service chosen in Settings.
 
 ## Dialogue voices on this Mac
 
@@ -330,6 +332,7 @@ Things to know before voicing on this Mac:
 
 - **Set each character's gender.** The models need "male" or "female". When it is neither, a warning says a man's or woman's voice was "guessed from the online voice", or that "the model chooses the voice itself (svara-TTS uses the woman's). Set it on the character's Voice page."
 - **Quiet takes are lifted.** A take quieter than −26 dB on average is raised to that level and no further, so a whispered line stays the quiet one but can be heard.
+- **Silent ends are cut.** The silence the models put before the first word and after the last is cut off before the take is saved, leaving 50 ms at each end, so a line lasts as long as its speech. The words and the pauses between them are not touched. See `03-timing.md`, "A voice take sets a line's length".
 - **One line at a time.** Lines are voiced one after another, and only one voice model is kept in memory at a time.
 - **Some buttons still ask for a plan.** Voicing on this Mac is free, but the batch voicing buttons need the Creator plan all the same: see [Sound](06-sound.md).
 
@@ -451,19 +454,29 @@ The **AI Usage** sheet shows today's use, an estimated cost, and under **QUOTA**
 
 ## Per-project AI settings
 
-A project has one AI setting of its own: the look of pictures drawn on this Mac (**Project Settings › Cinematography › GENERATED PREVIEWS**; see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)). Which service does which task is never a project setting. **Project Settings** also has an **AI** tab, and everything on it is for information.
+A project has one AI setting of its own: the look of its pictures (**Project Settings › Cinematography › GENERATED PREVIEWS**; see [Getting started](01-getting-started.md#set-the-look-of-pictures-drawn-on-this-mac)). The look also decides who draws the project's pictures while it is open, whatever the Image Generation row in **Settings › AI Services** says:
+
+| The project's look | Who draws its pictures |
+|---|---|
+| **Same as the app** (nothing stored) | The service chosen in **Settings › AI Services**; the built-in picture model draws in the app's **Look** |
+| **Sketch** or **Comic** | The built-in picture model (**On-device**), in that look. It must be downloaded |
+| **Realistic** | Your own ComfyUI, with the workflows chosen in its settings. It must be set up: a workflows folder chosen, and a workflow that can draw a new picture. On a Mac where no workflows folder is chosen, the project follows the service chosen in Settings instead |
+
+Only pictures follow the look. For text, the Assistant, voices and video, which service does the work is never a project setting. The look does not change the app's own choice: the Image Generation row keeps what you chose there, and another project uses it. Why the look decides the service (owner, 28 Dec 2026): the built-in model draws only the two drawn looks, and a film that should look like photographs needs the model in your ComfyUI.
+
+**Project Settings** also has an **AI** tab, and everything on it is for information.
 
 **Where:** **Project Settings** (⌘9) › **AI**.
 
 | Card | Shows |
 |---|---|
 | **AI SERVER** | The server's address, a status of Checking, Connected or Offline, and **Test Connection** |
-| **PROVIDERS** | The service now chosen for Text Generation, Image Generation, Video Generation, AI Chat and Dialogue Voices, and two fixed lines: "Character Analysis — Google Gemini (pinned)" and "Screenplay Import — Google Gemini (pinned)". After a successful test it lists the services the server offers. **Change services in Settings → AI Services…** opens the app-wide page |
+| **PROVIDERS** | The service now chosen for Text Generation, Image Generation, Video Generation, AI Chat and Dialogue Voices, and two fixed lines: "Character Analysis — Google Gemini (pinned)" and "Screenplay Import — Google Gemini (pinned)". After a successful test it lists the services the server offers. **Change services in Settings → AI Services…** opens the app-wide page. The Image Generation line names the app's choice even when the project's look sends its pictures to another service |
 | **USAGE & COSTS** | This session's text calls, pictures, videos, cost, tokens in and out, video seconds, and a **Pricing Reference** |
 
 **What it saves:** the AI tab saves nothing. The AI data kept for a project is its picture look, each character's chosen voice (see [Story Design](04-story-design.md#choose-a-voice-for-a-character)), its usage total (above) and the Editor's conversation with an outside agent (see [Agents and MCP](11-agents-and-mcp.md)).
 
-> **For agents:** no tool reads the AI tab. `project_get` (MCP) with `kind: "project"` returns `picture_look` when the project has a look of its own.
+> **For agents:** no tool reads the AI tab. `project_get` (MCP) with `kind: "project"` returns `picture_look` when the project has a look of its own: `sketch`, `comic` or `realistic`. `project_put` (MCP) with `kind: "project"` and `value: {"picture_look": "realistic"}` (or `"sketch"`, `"comic"`, or `null` to follow the app) sets it at once and spends nothing, and with it the service that draws the open project's pictures. The picture tools then use that service: with `realistic` they draw through the person's ComfyUI, on this Mac and free, but minutes a picture. To learn which service will draw before anything is made, call `project_reference_pictures` (MCP) with `list: true`: it reports `service` and `onThisMac` and makes nothing.
 
 ## Known limits
 
@@ -489,7 +502,9 @@ On this Mac:
 - **The text and picture models cannot be removed from Settings.** Only voice models have **Remove**. Delete the folders by hand, as described in their sections.
 - **Text-model sizes pile up.** Choosing another size keeps the earlier download on disk.
 - **Qwen3-TTS Voice Copy does nothing until a character has a chosen voice.** It speaks only the lines of a character whose voice was chosen on the character's Voice page or with `sound_voice_choose` (MCP). Download it (3.10 GB) when you choose voices.
-- **A project's own look is used only while that project is open,** and only by the built-in picture model. The Storyboard sketch and every other picture drawn on this Mac follow it.
+- **A project's own look is used only while that project is open.** With **Sketch** or **Comic**, the Storyboard sketch and every other picture of the project are drawn by the built-in picture model in that look. With **Realistic**, the project's pictures are drawn by your ComfyUI; the Storyboard sketch is still drawn by the built-in model, in the app's Look.
+- **Nothing on screen says that a look has changed the service.** **Settings › AI Services** and the **AI** tab of Project Settings show the app's choice for Image Generation. The project's look is shown only in **Project Settings › Cinematography › GENERATED PREVIEWS**.
+- **A Realistic project falls back without a message.** On a Mac where no ComfyUI workflows folder is chosen, its pictures are drawn by the service chosen in Settings.
 - **Writing line emotions spends online even when Text Generation is set to this Mac.** The AI Services page does not say so. The switch in Sound and in Playback does: "The text model on this Mac is not used for this."
 - **Two text jobs follow the Dialogue Voices choice, not Text Generation:** the emotion tags suggested for a line in the Bubble view, and **Auto-Detect from Script** on a character's Voice page. With Dialogue Voices on Google Gemini they go to Gemini. With **On this Mac** they go to the built-in text model, which must be downloaded. With ElevenLabs the text request is addressed to ElevenLabs, which the app does not offer as a text service.
 - **Receipt Analyze, reading a character's reference picture and describing a camera position cannot work with the built-in text model.** The picture is dropped without a message, and anything the model answers was not read from it. Receipt Analyze also checks the server first, so it fails offline with "Could not reach the AI server."
@@ -505,7 +520,7 @@ Project Settings:
 
 Other:
 
-- **Choices do not travel.** Services, models, looks and downloads belong to this Mac. A project synced to another Mac uses that Mac's settings.
+- **Choices do not travel, except a project's own picture look.** Services, models, the app's look and downloads belong to this Mac. A project synced to another Mac uses that Mac's settings. Its own look, if it has one, is saved in the project and decides who draws its pictures there too; the built-in picture model, or ComfyUI, must be ready on that Mac.
 - **The usage total is kept by project name**, on this Mac only.
 - **Each plan's allowance is not shown anywhere except the AI Usage sheet**, and only for the plan you are on.
 
