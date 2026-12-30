@@ -167,6 +167,20 @@ public struct TimelineLayoutConstants {
         return min(maxShotLaneHeight, max(minShotLaneHeight, height))
     }
 
+    // MARK: - Track Heights
+
+    /// Smallest height the user can drag one row of a track to
+    public static let minTrackRowHeight: CGFloat = 40
+
+    /// Largest height the user can drag one row of a track to
+    public static let maxTrackRowHeight: CGFloat = 240
+
+    /// Height of the drag strip in the gap under each track
+    public static let trackResizeHandleHeight: CGFloat = 8
+
+    /// A row at least this tall shows its text on more than one line
+    public static let wrappedTextRowHeight: CGFloat = 72
+
     // MARK: - Trim Handles
 
     /// Half-width of the edge zone that starts a trim drag on any block

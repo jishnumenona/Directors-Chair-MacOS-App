@@ -75,6 +75,13 @@ public struct TimelineCanvas: View {
     /// Effective total duration (includes cue extents beyond last dialogue), or nil to auto-compute from segments
     public var effectiveDuration: CGFloat? = nil
 
+    /// Heights the user dragged tracks to, by track name (one row of the track, in points)
+    public var trackHeights: [String: CGFloat] = [:]
+
+    /// Callback when the strip under a track is dragged (track name, new row height) or
+    /// double-clicked (nil = back to the default)
+    public var onTrackHeightChanged: ((String, CGFloat?) -> Void)?
+
     /// Currently selected segment IDs (supports multi-select with Command+click)
     @Binding public var selectedSegmentIds: Set<UUID>
 
@@ -176,6 +183,11 @@ public struct TimelineCanvas: View {
         Dictionary(uniqueKeysWithValues: charactersInOrder.enumerated().map { ($1, $0) })
     }
 
+    /// Height of one row of a track: the default, or what the user dragged it to
+    func rowHeight(for character: String) -> CGFloat {
+        TimelineTrackHeights.rowHeight(of: character, in: trackHeights)
+    }
+
     /// Lane heights per character (collapsed for hidden tracks, expanded for sub-lanes)
     var laneHeights: [CGFloat] {
         charactersInOrder.map { character in
@@ -183,8 +195,13 @@ public struct TimelineCanvas: View {
                 return TimelineLayoutConstants.collapsedRowHeight
             }
             let subLaneCount = laneSubLaneCounts[character] ?? 1
-            return CGFloat(subLaneCount) * TimelineLayoutConstants.subLaneHeight
+            return CGFloat(subLaneCount) * rowHeight(for: character)
         }
+    }
+
+    /// Height the canvas is drawn at
+    var canvasHeight: CGFloat {
+        min(availableHeight > 0 ? availableHeight : totalHeight, maxRenderHeight)
     }
 
     /// Total timeline duration in seconds
@@ -307,7 +324,7 @@ public struct TimelineCanvas: View {
             drawScrollIndicator(context: context, size: size)
 
         }
-        .frame(width: totalWidth, height: min(availableHeight > 0 ? availableHeight : totalHeight, maxRenderHeight))
+        .frame(width: totalWidth, height: canvasHeight)
         // WS9.6 — expose the drawn timeline to VoiceOver: a summary on the
         // canvas plus one child element per segment (its speaker and text).
         .accessibilityLabel("Timeline content")
@@ -455,6 +472,63 @@ public struct TimelineCanvas: View {
             // Trim handles of the selected blocks, exposed for UI automation
             trimHandleAccessibilityOverlay.allowsHitTesting(false)
         }
+        .overlay(alignment: .topLeading) {
+            // Drag strips in the gap under each track (taller track = more of its text)
+            trackResizeHandles
+        }
+    }
+
+    /// One track's drag strip: which track, how tall one of its rows is, how
+    /// many rows it has, and where the strip sits in the canvas
+    struct TrackResizeStrip: Identifiable, Equatable {
+        let name: String
+        let rowHeight: CGFloat
+        let rows: Int
+        let y: CGFloat
+        var id: String { name }
+    }
+
+    /// The drag strips of the tracks on screen. A strip sits in the gap under
+    /// its track, clear of the blocks above and below; hidden tracks have none.
+    func trackResizeStrips() -> [TrackResizeStrip] {
+        var strips: [TrackResizeStrip] = []
+        var yCursor: CGFloat = -verticalOffset
+        let stripHeight = TimelineLayoutConstants.trackResizeHandleHeight
+        let inset = (TimelineLayoutConstants.rowGap - stripHeight) / 2
+        for (index, character) in charactersInOrder.enumerated() {
+            let laneHeight = laneHeights[index]
+            let y = yCursor + laneHeight + inset
+            if !hiddenTracks.contains(character), y >= 0, y + stripHeight <= canvasHeight {
+                strips.append(TrackResizeStrip(
+                    name: character,
+                    rowHeight: rowHeight(for: character),
+                    rows: max(1, laneSubLaneCounts[character] ?? 1),
+                    y: y
+                ))
+            }
+            yCursor += laneHeight + TimelineLayoutConstants.rowGap
+        }
+        return strips
+    }
+
+    @ViewBuilder
+    var trackResizeHandles: some View {
+        if let onTrackHeightChanged {
+            ZStack(alignment: .topLeading) {
+                ForEach(trackResizeStrips()) { strip in
+                    TrackResizeHandle(
+                        track: strip.name,
+                        rowHeight: strip.rowHeight,
+                        rows: strip.rows,
+                        onChanged: { onTrackHeightChanged(strip.name, $0) },
+                        onReset: { onTrackHeightChanged(strip.name, nil) }
+                    )
+                    .frame(width: totalWidth, height: TimelineLayoutConstants.trackResizeHandleHeight)
+                    .offset(y: strip.y)
+                }
+            }
+            .frame(width: totalWidth, height: canvasHeight, alignment: .topLeading)
+        }
     }
 
     /// Invisible, non-interactive elements at the trim handles of the selected
@@ -511,6 +585,7 @@ extension TimelineCanvas: Equatable {
         l.allCharacterNames == r.allCharacterNames &&
         l.verticalOffset == r.verticalOffset &&
         l.availableHeight == r.availableHeight &&
+        l.trackHeights == r.trackHeights &&
         l.effectiveDuration == r.effectiveDuration &&
         l.selectedSegmentIds == r.selectedSegmentIds &&
         l.viewportOffset == r.viewportOffset &&

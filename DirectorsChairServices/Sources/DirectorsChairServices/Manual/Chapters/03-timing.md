@@ -227,6 +227,7 @@ To read true lengths:
 | ⌥-click a block or a shot card | Jumps to it in Script. |
 | Click empty space or the ruler | Places the playhead there. |
 | Click a lane's name | Collapses or expands the lane. |
+| Drag the strip under a lane (a short grey bar under the lane's name; the pointer becomes an up-down arrow) | Makes that lane taller or shorter: the Shots lane from 64 to 220 points for each of its rows, any character lane, **Action**, **Narration** or **Sound** from 40 to 240. A lane of 72 points or more shows each block's text on several lines. Double-click the strip to put the lane back. |
 | Drag a block's edge | Trims it (see "Set a length by hand"). |
 | Drag a block's body | Pins it to a new time (see "Move a block to a fixed time"). |
 | Right-click a dialogue block | Voice items, **Reset to spoken length** and, on a voiced line with a hand-set length, **Follow the voice take**. |
@@ -255,7 +256,11 @@ To read true lengths:
 | Flag checkbox | Shows your flags | on |
 | **Analyze** | See "What Analyze does and does not do" | |
 
-**What it saves:** looking saves nothing. Of these controls only **WPM:** is stored in the project.
+**When the panel is short**
+
+The ruler with its time readings is always on screen. As the panel gets shorter, the parts give way in this order: the character lanes shrink to about 100 points; the Shots lane shrinks to its smallest height; the character lanes shrink to one row; the Shots, music and cue lanes are cut from the bottom; last, the band of sequence and scene names above the ruler goes. At the starting size (20 % of the window) you see the ruler and one row of the character lanes. Drag the bar above the panel up to see more. The strip under the Shots lane is on screen only while the whole Shots lane is; the height menu beside **Shots** works at any size.
+
+**What it saves:** looking saves nothing. Of these controls only **WPM:** is stored in the project. Lane heights are remembered on this Mac, by lane name, for every project.
 
 > **For agents:** no tool opens or drives the Timeline panel, and none reads its zoom, lanes or checkboxes. The lengths the panel draws are returned by `project_timing` (MCP, reads only). The MCP tools named `timeline_…` act on the Editor's own timeline, which is a different thing (see `07-editor.md`).
 
@@ -492,7 +497,7 @@ What to expect:
 - For a linked shot, the number is stored but the card goes back to the span of what it covers the next time the Timeline redraws.
 - In Playback a shot stays up until the next shot starts, and no shot is counted as shorter than 1.0 s.
 
-Other things you can do on a shot card: click to select it and place the playhead; double-click to open the shot in the Shot List; ⌥-click to jump to Script; hold ⌘ to see text-only cards; drag the lane's bottom edge to resize it.
+Other things you can do on a shot card: click to select it and place the playhead; double-click to open the shot in the Shot List; ⌥-click to jump to Script; hold ⌘ to see text-only cards; drag the lane's bottom edge to resize it. The lane will not grow past the point where the character lanes under it would have less than about 100 points.
 
 **What it saves:** the shot's duration, and its hand-placed position if you moved it, in the project.
 

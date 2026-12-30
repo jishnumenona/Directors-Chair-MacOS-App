@@ -14,7 +14,7 @@ extension TimelineView {
     // MARK: - Helpers
 
     /// Extracted to reduce body expression complexity for the Swift type-checker
-    func makeHeaderCanvas(geometry: GeometryProxy) -> TimelineHeaderCanvas {
+    func makeHeaderCanvas(geometry: GeometryProxy, split: TimelinePanelSplit) -> TimelineHeaderCanvas {
         var header = TimelineHeaderCanvas(
             segments: viewModel.visibleSegments,
             sceneBoundaries: viewModel.sceneBoundaries,
@@ -208,10 +208,17 @@ extension TimelineView {
                 viewModel.addUserMarker(at: time, label: label, icon: icon, color: color)
             }
         )
-        header.shotLaneHeight = shotLaneHeight
+        // The height drawn is the one the panel has room for; a drag stops
+        // where the tracks would go under their 100 points.
+        header.shotLaneHeight = split.shotLaneHeight
         header.selectedShotLabelId = viewModel.selectedShotLabelId
+        let tallest = TimelinePanelSplit.tallestShotLane(
+            available: geometry.size.height,
+            shotRows: viewModel.shotLaneSubLaneCount,
+            otherLanes: otherHeaderLanesHeight
+        )
         header.onShotLaneHeightChanged = { newHeight in
-            shotsTrackHeight = Double(TimelineLayoutConstants.clampedShotLaneHeight(newHeight))
+            shotsTrackHeight = Double(TimelineLayoutConstants.clampedShotLaneHeight(min(newHeight, tallest)))
         }
         header.onShotLabelTrimmed = { shotId, sceneName, newTime, newDuration in
             viewModel.trimShotLabel(shotId: shotId, sceneName: sceneName, newTime: newTime, newDuration: newDuration)
@@ -221,12 +228,10 @@ extension TimelineView {
     }
 
     /// Extracted to reduce body expression complexity for the Swift type-checker
-    func makeTimelineCanvas(geometry: GeometryProxy) -> some View {
-        let minTrackHeight: CGFloat = 100
-        let naturalHeaderHeight = headerHeight
-        let computedTrackHeight: CGFloat = geometry.size.height >= naturalHeaderHeight + minTrackHeight
-            ? geometry.size.height - naturalHeaderHeight
-            : min(minTrackHeight, geometry.size.height)
+    func makeTimelineCanvas(geometry: GeometryProxy, tracksHeight: CGFloat) -> some View {
+        // Zero would make the canvas fall back to its full content height
+        let computedTrackHeight = max(1, tracksHeight)
+        let rowHeights = trackHeights
 
         var canvas = TimelineCanvas(
             segments: viewModel.visibleSegments,
@@ -273,6 +278,12 @@ extension TimelineView {
             }
         )
         canvas.effectiveDuration = viewModel.totalDuration
+        canvas.trackHeights = rowHeights
+        canvas.onTrackHeightChanged = { track, newHeight in
+            trackHeightsText = TimelineTrackHeights.encode(
+                TimelineTrackHeights.setting(newHeight, for: track, in: rowHeights)
+            )
+        }
         canvas.generatingAudioSourceIds = viewModel.generatingAudioSourceIds
         canvas.playingAudioSourceId = viewModel.playingAudioSourceId
         canvas.onEmptySpaceClicked = { x in

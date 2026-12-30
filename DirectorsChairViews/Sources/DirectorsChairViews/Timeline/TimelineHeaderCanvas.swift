@@ -1467,6 +1467,12 @@ struct ShotLaneResizeHandle: View {
                     .frame(width: 36, height: 3)
                     .padding(.leading, (TimelineLayoutConstants.rowLabelWidth - 36) / 2)
             }
+            .overlay {
+                // A hairline across the track's edge while it is being aimed at or dragged
+                if isHovering || dragStartHeight != nil {
+                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
+                }
+            }
             .contentShape(Rectangle())
             .onHover { hovering in
                 isHovering = hovering
