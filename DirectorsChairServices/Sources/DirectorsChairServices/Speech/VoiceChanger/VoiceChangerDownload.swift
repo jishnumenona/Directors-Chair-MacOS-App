@@ -379,6 +379,22 @@ public actor VoiceChangerDownload {
     /// What each step did and how long it took, for whoever has to find out why one failed.
     public nonisolated var log: URL { root.appendingPathComponent("download.log") }
 
+    /// The `seed-vc` folder is already here and this download did not make
+    /// it: a Seed-VC the person set up themselves. It is never written into
+    /// and never removed. (The download's own folder carries its marks from
+    /// the moment it is made.)
+    public nonisolated var holdsAnotherSeedVC: Bool {
+        let files = FileManager.default
+        guard files.fileExists(atPath: seedVC.path) else { return false }
+        if files.fileExists(atPath: VoiceChangerInstall.marks(in: seedVC).path) { return false }
+        return ((try? files.contentsOfDirectory(atPath: seedVC.path)) ?? []).contains { $0 != ".DS_Store" }
+    }
+
+    /// What is said when that is so.
+    nonisolated var anotherSeedVCWords: String {
+        "\(seedVC.path) holds a Seed-VC that Directors Chair did not download, so nothing is downloaded over it and it is never removed. It can be used as the Seed-VC folder; move it away to download a new copy."
+    }
+
     private nonisolated func record(_ words: String) {
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(words)\n"
         guard let data = line.data(using: .utf8) else { return }
@@ -446,6 +462,8 @@ public actor VoiceChangerDownload {
             let fraction = min(0.999, before + (step.map { share(of: $0) } ?? 0) * min(1, max(0, within)))
             return VoiceChangerDownloadStatus(phase: .running, step: step, fraction: fraction, detail: detail, folder: folder)
         }
+        // Somebody else's Seed-VC in the folder is no download of ours, however much of it is there.
+        if holdsAnotherSeedVC { return VoiceChangerDownloadStatus(phase: .notStarted, fraction: 0, folder: folder) }
         let done = VoiceChangerDownloadStep.allCases.filter(isFinished)
         if done.count == VoiceChangerDownloadStep.allCases.count {
             let lines = ((try? String(contentsOf: mark(.test).file, encoding: .utf8)) ?? "").components(separatedBy: "\n")
@@ -472,6 +490,7 @@ public actor VoiceChangerDownload {
             return "The voice changer needs a Mac with Apple silicon. Seed-VC's packages are not made for Intel Macs."
         }
         guard files() != nil else { return "The files the download works from are missing from this copy of Directors Chair." }
+        if holdsAnotherSeedVC { return anotherSeedVCWords }
         if VoiceChangerDownloadStep.allCases.allSatisfy(isFinished) { return nil }
         let here = Self.size(of: root)
         let needed = max(Self.headroomBytes, recipe.peakBytes - here + Self.headroomBytes)
@@ -534,13 +553,16 @@ public actor VoiceChangerDownload {
     /// elsewhere is never touched.
     public func remove() async throws {
         if task != nil { throw VoiceChangerDownloadError.refused("The voice changer is being downloaded. Stop the download before removing it.") }
-        if VoiceChangerInstall.chosen().folder?.standardizedFileURL.path == seedVC.path { await choose(nil) }
+        // A Seed-VC the download did not make stays, and stays chosen.
+        let another = holdsAnotherSeedVC
+        if !another, VoiceChangerInstall.chosen().folder?.standardizedFileURL.path == seedVC.path { await choose(nil) }
         failure = nil
         wasStopped = false
         let files = FileManager.default
         guard files.fileExists(atPath: root.path) else { return }
         // Only what the download itself made is removed, whatever else the folder holds.
         for own in [seedVC, tools, downloads, work, packageCache, pythons, hubHome, log] where files.fileExists(atPath: own.path) {
+            if another, own == seedVC { continue }
             do {
                 try files.removeItem(at: own)
             } catch {
@@ -726,8 +748,14 @@ public actor VoiceChangerDownload {
             }
         }
         // Into place, beside an environment and weights that may already be there.
+        guard !holdsAnotherSeedVC else {
+            try? FileManager.default.removeItem(at: fresh)
+            try? FileManager.default.removeItem(at: archive)
+            throw VoiceChangerDownloadError.failed(anotherSeedVCWords)
+        }
         let manager = FileManager.default
-        try manager.createDirectory(at: seedVC, withIntermediateDirectories: true)
+        // The marks come first, so the folder is known as this download's own from here on.
+        try manager.createDirectory(at: VoiceChangerInstall.marks(in: seedVC), withIntermediateDirectories: true)
         for name in try manager.contentsOfDirectory(atPath: fresh.path) {
             let target = seedVC.appendingPathComponent(name)
             try? manager.removeItem(at: target)

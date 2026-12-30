@@ -627,6 +627,54 @@ final class VoiceChangerDownloadTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["my notes.txt"], "only what the download made is removed")
     }
 
+    /// The download's folder can be pointed anywhere, so it can be pointed at
+    /// a place where the person's own Seed-VC already is.
+    func testASeedVCTheDownloadDidNotMakeIsNeverWrittenOverOrRemoved() async throws {
+        let theirs = root.appendingPathComponent("seed-vc", isDirectory: true)
+        try FileManager.default.createDirectory(at: theirs.appendingPathComponent("checkpoints"), withIntermediateDirectories: true)
+        try "mine".write(to: theirs.appendingPathComponent("inference.py"), atomically: true, encoding: .utf8)
+        try "weights".write(to: theirs.appendingPathComponent("checkpoints/model.pth"), atomically: true, encoding: .utf8)
+        VoiceChangerInstall.choose(theirs)
+        let download = download()
+        let isTheirs = download.holdsAnotherSeedVC
+        XCTAssertTrue(isTheirs)
+
+        // It is not a download that was stopped part of the way, and none can be started over it.
+        var status = await download.status()
+        XCTAssertEqual(status.phase, .notStarted)
+        XCTAssertEqual(status.fraction, 0)
+        let refusal = await download.refusal()
+        XCTAssertEqual(refusal, "\(theirs.path) holds a Seed-VC that Directors Chair did not download, so nothing is downloaded over it and it is never removed. It can be used as the Seed-VC folder; move it away to download a new copy.")
+        do {
+            try await download.start()
+            XCTFail("should have been refused")
+        } catch let error as VoiceChangerDownloadError {
+            XCTAssertEqual(error, .refused(refusal ?? ""))
+        }
+        XCTAssertFalse(exists("tools"), "nothing was fetched")
+
+        // Removing leaves it whole and leaves it chosen.
+        try await download.remove()
+        XCTAssertEqual(try String(contentsOf: theirs.appendingPathComponent("inference.py"), encoding: .utf8), "mine")
+        XCTAssertEqual(try String(contentsOf: theirs.appendingPathComponent("checkpoints/model.pth"), encoding: .utf8), "weights")
+        XCTAssertEqual(VoiceChangerInstall.chosen().folder?.path, theirs.standardizedFileURL.path)
+
+        // The download's own folder is its own from the moment it is made, finished or not.
+        try FileManager.default.removeItem(at: theirs)
+        VoiceChangerInstall.choose(nil)
+        runner.hold()
+        try await download.start()
+        await download.cancel()
+        await download.wait()
+        runner.release()
+        let isStillTheirs = download.holdsAnotherSeedVC
+        XCTAssertFalse(isStillTheirs)
+        status = await download.status()
+        XCTAssertEqual(status.phase, .stopped)
+        try await download.remove()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    }
+
     func testEachStepIsWrittenDownWithItsTime() async throws {
         fetcher.fail(recipe.sourceArchive, saying: "offline")
         let download = download()
