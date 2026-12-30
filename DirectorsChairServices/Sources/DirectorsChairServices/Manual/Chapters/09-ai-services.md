@@ -154,12 +154,12 @@ The card starts with a line about this Mac, for example "Apple M3 Max · 36 GB m
 | **Built-in picture model** | Draws sketch and comic frames, edits pictures and uses references | 4.62 GB | Image Generation set to **On-device**, and any project whose own look is **Sketch** or **Comic** |
 | **Your ComfyUI** | Makes pictures with the models and workflows you installed yourself | None; the app downloads nothing | Image Generation set to **ComfyUI**, and any project whose own look is **Realistic** |
 | **Dialogue voices** | Speaks dialogue in each character's voice, with the line's emotion | 3.08 GB, 3.10 GB and 3.61 GB, one per model | Dialogue Voices set to **On this Mac** |
-| **Voice changer** | Changes a take that is already voiced into the voice of a recording, keeping its words and timing | None; the app downloads nothing. You install Seed-VC yourself | **Sound › Cast**, under **Takes in this voice**, and agents. No task in the list above is set to it |
+| **Voice changer** | Changes a take that is already voiced into the voice of a recording, keeping its words and timing | 2.82 GB, which takes 3.71 GB on disk; or none, if you choose a Seed-VC you installed yourself | **Sound › Cast**, under **Takes in this voice**, and agents. No task in the list above is set to it |
 | **System voice** | Reads the Assistant's replies aloud | None; it is part of macOS | Voice Replies set to **On-device (free)** |
 
 Each engine's row shows:
 
-- A state: **Ready**, **Not downloaded · <size>**, **Downloading NN%**, **Not available on this Mac** or **Checking…**. Your ComfyUI shows **Not set up**, **Running**, **Ready · starts when needed** or **Not running**. The voice changer shows **Not set up**, **Folder incomplete**, **Ready · starts when needed**, **Running** or **Changing a take**.
+- A state: **Ready**, **Not downloaded · <size>**, **Downloading NN%**, **Not available on this Mac** or **Checking…**. Your ComfyUI shows **Not set up**, **Running**, **Ready · starts when needed** or **Not running**. The voice changer shows **Not downloaded · 2.82 GB**, **Downloading NN%**, **Download stopped**, **Download failed**, **Not set up**, **Folder incomplete**, **Ready · starts when needed**, **Running** or **Changing a take**.
 - **Used for:** and the tasks now set to this engine, or **Not used by any task**. The voice changer's row reads "Used from Sound › Cast, and by agents".
 - A button that opens its details: **Set Up**, **Settings**, **Details** or **Why**. **Hide** closes them. The system voice has no button.
 - A progress bar while a download runs.
@@ -367,11 +367,76 @@ Things to know before voicing on this Mac:
 
 ## Voice changer (Seed-VC)
 
-A voice changer does not read text. It takes a take that is already voiced, by any model or service, and gives it back in the voice of a recording: the same words and timing, in any language. The app uses Seed-VC for this, a separate program that you install yourself.
+A voice changer does not read text. It takes a take that is already voiced, by any model or service, and gives it back in the voice of a recording: the same words and timing, in any language. The app uses Seed-VC for this, a separate program. The app can download it for you, or run a copy you installed yourself.
 
 **Where:** **Settings › AI Services › ON THIS MAC › Voice changer › Set Up**. You use it in **Sound › Cast**: see "Change takes into a recorded voice" in [Sound](06-sound.md#change-takes-into-a-recorded-voice).
 
-Before you start: Seed-VC must already work in a folder on this Mac. The app does not download or install it. The folder holds Seed-VC's program (`inference.py`), its own Python environment (`.venv`) and its weights (`checkpoints`). Seed-VC fetches its weights the first time its own `inference.py` is run with the 44.1 kHz settings.
+### Download Seed-VC
+
+Before you start: a Mac with Apple silicon, a network connection, and 4.75 GB of free disk space.
+
+1. Open the row's details with **Set Up**.
+2. Read what it costs: "2.82 GB comes over the network and it takes 3.71 GB on this Mac (4.75 GB free while it works)."
+3. Press **Download Seed-VC · 2.82 GB**.
+4. Wait. The details show "Step N of 5", what is being done and how far it is. The row's state reads **Downloading NN%**. You can close Settings and go on working: the download runs in the app.
+5. When it has finished, the app's own folder stands beside **Seed-VC folder**, the row's state reads **Ready · starts when needed**, and the details read "Downloaded by Directors Chair: 3.71 GB on this Mac."
+
+The download does five things, in this order. The times are from one real download on 30 December 2026, on an M3 Max with a connection of about 45 MB a second (about 400 megabits):
+
+| Step | What it does | Where the files come from | Size fetched | Time |
+|---|---|---|---|---|
+| 1 | Fetches the installer, a single program named `uv`, version 0.13.13 | `github.com`, the releases of `astral-sh/uv` | 14.8 MB | 1 s |
+| 2 | Fetches Seed-VC's program at one fixed version (commit `51383ef`), checks every one of its 112 files and that there is no other, and applies two corrections for Apple silicon | `github.com`, the repository `Plachtaa/seed-vc` | 49 MB | 4 s |
+| 3 | Sets up a Python of Seed-VC's own (3.10.22) and installs 100 packages at fixed versions, PyTorch 2.6.0 among them | `releases.astral.sh` for the Python; `pypi.org` and `files.pythonhosted.org` for the packages | about 270 MB | 46 s |
+| 4 | Downloads the weights of Seed-VC's 44.1 kHz model, nine files from five repositories, and checks each | `huggingface.co` and its file servers: `Plachta/Seed-VC`, `lj1995/VoiceConversionWebUI`, `funasr/campplus`, `nvidia/bigvgan_v2_44khz_128band_512x`, `openai/whisper-small` | 2.49 GB | 55 s |
+| 5 | Starts the program once and changes a two-second test take, spoken by this Mac's own voice, into the voice of a second sentence. Then makes the folder the one the voice changer runs from | Nothing is fetched | — | 61 s |
+
+The whole download took 2 minutes 52 seconds. Steps 1 to 4 depend on your connection; step 5 does not. On a slower connection expect the 2.82 GB to take longer in step with its size: by arithmetic, not by measurement, about 8 minutes of fetching at 50 megabits a second and about 40 minutes at 10.
+
+What is checked before it is used:
+
+- The installer, every file of Seed-VC's program, each of the two corrected files and each of the nine weight files are compared with SHA-256 checksums that ship with the app. A file that differs is not used, and the download stops with a message that names it.
+- Each of the 100 packages is installed only if it matches a checksum in the list that ships with the app.
+- The Python is fetched by the installer, which checks it against its own list. The app has no checksum of its own for it.
+- A correction that does not fit stops the download. Seed-VC is never left where it could run without its corrections.
+
+Controls while and after it runs:
+
+| Button | When it is shown | What it does |
+|---|---|---|
+| **Download Seed-VC · 2.82 GB** | Nothing is downloaded yet | Starts the download |
+| **Stop** | While it runs | Stops it. What is finished is kept |
+| **Carry On** | After **Stop**, or after the app was quit during a download | Carries on from the step it had reached. Finished steps and finished weight files are not fetched again |
+| **Try Again** | After a failure | The same as **Carry On** |
+| **Use It** | The download is finished but another folder is in use | Makes the downloaded copy the folder the voice changer runs from |
+| **Remove** | Once anything of it is on this Mac | Asks first, then deletes what the download put on this Mac. A folder you chose yourself is never touched, and takes that were already changed are kept |
+
+| The details say | Meaning and what to do |
+|---|---|
+| "Directors Chair can download Seed-VC and set it up for you. 2.82 GB comes over the network and it takes 3.71 GB on this Mac (4.75 GB free while it works). …" | Nothing is downloaded yet. With a folder of your own already chosen, the sentence starts "Directors Chair can also download its own copy of Seed-VC, which then becomes the folder in use." |
+| "Step 4 of 5 · Downloading its weights · 1.02 GB of 2.49 GB" | It is running |
+| "The download was stopped at NN%. What has arrived is kept, and carrying on starts from there." | You pressed **Stop**, or the app was quit. Press **Carry On** |
+| "There is not enough free space for the voice changer: it needs <size> free and this Mac has <size>. Nothing was downloaded." | Free the space; the details notice within about ten seconds. The app asks for what is still to arrive plus 1 GB |
+| "The voice changer needs a Mac with Apple silicon. Seed-VC's packages are not made for Intel Macs." | It cannot be downloaded on this Mac |
+| "The download stopped at NN%. Fetching … did not finish: <reason> Check the connection and download again; what is finished is kept." | The network failed in step 1 or 2. Press **Try Again** |
+| "… The installer that arrived is not the one this version of Directors Chair expects (its checksum differs), so it was not used. …" | The file at its source is not the one the app was made for. Press **Try Again**; if it repeats, the source has changed and this version of the app cannot download it |
+| "… The Seed-VC program that arrived is not the version this copy of Directors Chair was made for (<files> differ), so nothing of it was installed. …" | The same, for Seed-VC's program |
+| "… The Seed-VC program that arrived holds files that are not part of the version this copy of Directors Chair was made for (<files>), so nothing of it was installed. …" | The same: the program is used only when it holds its 112 files and nothing else |
+| "… Seed-VC's program could not be made ready for this Mac: A correction for this Mac no longer fits <file>. Nothing was installed." | A correction did not fit. Nothing was installed; report it |
+| "… Seed-VC's own Python could not be set up. It said: …" or "… Seed-VC's packages could not be installed. It said: …" | Step 3 failed; the installer's own last lines follow. Usually the network. Press **Try Again** |
+| "… The weights did not finish downloading. <reason> Check the connection and download again; what has arrived is kept." | The network failed in step 4. Press **Try Again** |
+| "… <file> is not the file this copy of Directors Chair was made for (its checksum differs), so the voice changer was not set up with it. …" | A weight file has changed at its source, or arrived damaged. Press **Remove**, then download again |
+| "… Seed-VC is downloaded, but its test take failed: <reason> Download again to repeat the test." | Everything arrived but the program could not change the test take. Press **Try Again**: only the test is repeated |
+| "Downloaded by Directors Chair: 3.71 GB on this Mac. Removing it gives that back; it can be downloaded again." | It is finished and in use |
+| "Directors Chair's own copy of Seed-VC is downloaded (3.71 GB), but another folder is in use." | Press **Use It** to switch to it, or leave it |
+
+**What it saves:** everything goes into `~/Library/Application Support/DirectorsChair/VoiceChanger` on this Mac, 3.71 GB in all: `seed-vc` (Seed-VC's program, its Python environment `.venv` with 1.03 GB of packages, and `checkpoints` with 2.52 GB of weights), `python` (73 MB), `tools` (the installer, 29 MB) and `download.log`, which lists each step with the time it took and, for a step that failed, why. Nothing is written into a project.
+
+**The licence.** Seed-VC is free software under the GNU General Public License, version 3. The app does not contain it: the download fetches it from its authors' public repository onto your Mac, and the app then starts it as a separate program. The two corrections are small patch files that ship with the app under the same licence; Seed-VC's `LICENSE` file and the corrected files are in the downloaded `seed-vc` folder for you to read. The weights belong to their publishers and come under each repository's own terms: read them at the five repositories named above before you use the results commercially.
+
+### Use a Seed-VC you installed yourself
+
+Before you start: Seed-VC must already work in a folder on this Mac. The folder holds Seed-VC's program (`inference.py`), its own Python environment (`.venv`) and its weights (`checkpoints`). Seed-VC fetches its weights the first time its own `inference.py` is run with the 44.1 kHz settings.
 
 1. Open the row's details with **Set Up**.
 2. Beside **Seed-VC folder**, press **Choose…** and choose the folder.
@@ -379,7 +444,7 @@ Before you start: Seed-VC must already work in a folder on this Mac. The app doe
 
 | The details say | Meaning |
 |---|---|
-| "Directors Chair does not download Seed-VC yet. Choose a folder where it already works: its program (inference.py), its own Python environment (.venv) and its weights (checkpoints)." | No folder is chosen |
+| "Download Seed-VC below, or choose a folder where it already works: its program (inference.py), its own Python environment (.venv) and its weights (checkpoints)." | No folder is chosen |
 | "<folder> is not a working Seed-VC folder. It lacks …" | Something the program needs is not in the folder. The message names each missing part |
 | "The voice changer's folder is gone: there is no folder at <path>. Choose it again in Settings › AI Services." | The folder was moved or deleted |
 | "Ready. Its program is started and holds its models in memory; it stops by itself after a few idle minutes." | A take was changed in the last five minutes |
@@ -388,21 +453,33 @@ Before you start: Seed-VC must already work in a folder on this Mac. The app doe
 
 Other controls: **Change…** names another folder. **Forget** makes the app forget the folder; nothing in the folder is removed. **Stop Its Program**, shown while the program is started, frees 4 to 7 GB of memory; the program starts again with the next take.
 
-How it runs:
+### How it runs
 
 - The app starts the folder's own Python as a separate program and passes it one take at a time. Seed-VC is under the GPL-3.0 licence; the app starts it and does not contain it.
 - The program starts with the first take and stops by itself five minutes after the last one. It also stops when you quit the app.
+- A copy the app downloaded is run with the network switched off for it: it is complete, so it fetches nothing and sends nothing. A folder you chose yourself is run as Seed-VC runs by itself, which can fetch a missing weight file.
 - A dialogue voice model that is in memory is let go before the program starts, and the program is stopped before a dialogue voice model loads, unless it is changing a take at that moment. The two do not hold memory together.
 - Speed: about 4 times a take's length plus about 6 seconds for each take on an M3 Max with 36 GB of memory (a 3-second line takes about 20 seconds), and about 15 seconds more when the program starts.
 - Memory: the program holds 4 to 7 GB while it is started.
 
 **What it saves:** the folder's path, in the app's preferences on this Mac. It applies to every project.
 
-**Cost and plan:** free on every plan and not counted in the usage figures. Nothing leaves this Mac.
+**Cost and plan:** free on every plan and not counted in the usage figures. The download uses the network; after it, nothing leaves this Mac.
 
 Use a voice only when you have the right to: your own, or one whose owner has agreed.
 
-> **For agents:** `sound_voice_changer` (MCP) reads the state, the folder, what the folder lacks (`lacks`) and, with a project open, each character's takes. `sound_voice_changer_set` with `folder` names the folder (it is refused, with what is lacking, when the folder cannot run), and with `stop: true` stops the program. Both are app-wide, and an outside agent can reach them only while a saved project is open in the app. No tool installs Seed-VC.
+Known limits of the download:
+
+- **Apple silicon only.** PyTorch 2.6.0 has no build for Intel Macs.
+- **The files come from their public sources, not from the DirectorsChair server.** GitHub, the Python package index and Hugging Face must all be reachable. If a source removes a file, the download fails at that step and says so; if a source changes one, the checksum stops it.
+- **Quitting the app stops the download.** It does not carry on by itself at the next launch: press **Carry On**.
+- **A weight file that was part-way through when the download stopped may be fetched again from its start.** Finished files are kept.
+- **Two of the 100 packages are built on this Mac** (`argbind` and `randomname`, both small and written in Python only). The tools that build them are fetched at their current versions and have no checksum in the app.
+- **It has been run on one Mac and one connection:** an M3 Max with macOS 15.0, twice on 30 December 2026. It has not been tried behind a proxy, on a metered connection or on another Mac.
+- **It does not update.** This version of the app always fetches the same versions of everything.
+- **The test take proves the program runs, not how it sounds.** Nobody listens to it; it is deleted when the download ends.
+
+> **For agents:** `sound_voice_changer` (MCP) reads the state, the folder, what the folder lacks (`lacks`), the download (`download`: its `state`, `percent`, `step`, `detail`, `error`) and, with a project open, each character's takes. `sound_voice_changer_download` starts the download and answers at once; read `sound_voice_changer` until `download.state` is `done`. Its `action` also takes `cancel` and `remove`. `sound_voice_changer_set` with `folder` names a folder that is already on this Mac (it is refused, with what is lacking, when the folder cannot run), and with `stop: true` stops the program. All three are app-wide, and an outside agent can reach them only while a saved project is open in the app.
 
 ## System voice
 
@@ -482,7 +559,7 @@ Turn the review on when you want to see what the built-in picture model is reall
 | Reading a character's reference picture | Story Design, when you add a picture to a character's Physical page | The Text Generation service, with the picture | The same: on this Mac the picture is not passed, so whatever is filled in was not read from the picture |
 | Describing a camera position on a location | Story Design, placing a camera on a location | The Text Generation service, with the marked picture | The same: on this Mac the picture is not passed, so the description was not read from it. When no usable description comes back, the app works from the positions alone |
 | Voice replies | The Assistant's voice conversation | Gemini, if Voice Replies is set to it | **Use this Mac where it can** moves this to the system voice; listed here because it is online until you do |
-| Downloading an engine | The **ON THIS MAC** card | The model's download | One download per model; nothing after that |
+| Downloading an engine | The **ON THIS MAC** card | The model's download. The voice changer's comes from GitHub, the Python package index and Hugging Face | One download per model; nothing after that |
 
 Signing in, syncing a project and the check on the **ONLINE** card also use the network. They are not AI jobs and spend nothing.
 

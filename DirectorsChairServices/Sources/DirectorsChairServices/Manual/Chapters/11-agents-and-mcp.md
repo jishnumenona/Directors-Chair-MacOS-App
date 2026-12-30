@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 134 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 135 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 134 tools with a JSON Schema each. 33 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 135 tools with a JSON Schema each. 33 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -179,7 +179,7 @@ Prices are the app's own estimates, read from the app on 2026-12-27. The server'
 | `project_shot_pictures` | Pictures are drawn by an online image service | About $0.04 a picture, at most `limit` pictures a call (default 4, at most 12) | The answer reports `service`, `onThisMac` and `estimatedCost`, afterwards. To read the image service beforehand, call `project_reference_pictures` with `list: true`: it reports `service` and `onThisMac` and makes nothing | As for `project_reference_pictures` |
 | `assistant_run` | The Assistant tool you run is one that spends (`does: "spends"` in `assistant_tools`): pictures, voices, video, screenplay import, the AI passes | The tool's own price: about $0.04 a picture, $0.40 a second of video, about $0.05 for a screenplay import (see `10-assistant.md`, "Tool reference") | `assistant_tools` marks each tool `reads`, `changes` or `spends`. Nothing shows an estimate before the tool runs | Picture and voice tools are free when that task is set to this Mac. Video and the AI passes are always online |
 
-Nothing else on this server spends money: the other nine `project_*` tools, `assistant_tools` and the three `manual_*` tools are free. `sound_takes_export` is free: it writes out takes that exist. `project_reference_pictures` with `list: true` is free. `sound_voice_candidates` makes its takes on this Mac and is free. `sound_voice_model_download` costs disk space (about 3.1 to 3.6 GB a model) and minutes of time. Rendering, stabilising and exporting cost computer time only.
+Nothing else on this server spends money: the other nine `project_*` tools, `assistant_tools` and the three `manual_*` tools are free. `sound_takes_export` is free: it writes out takes that exist. `project_reference_pictures` with `list: true` is free. `sound_voice_candidates` makes its takes on this Mac and is free. `sound_voice_model_download` costs disk space (about 3.1 to 3.6 GB a model) and minutes of time. `sound_voice_changer_download` costs 3.71 GB of disk space, 2.82 GB of network traffic and minutes of time. Rendering, stabilising and exporting cost computer time only.
 
 ### What can and cannot be undone
 
@@ -221,6 +221,7 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | `sound_voice_change` | A new take in each line's takes folder, the line's own sound file and its `takes.json`. The project's own data changes only for a line whose file had another name | The files at once; the project as for the project tools |
 | `sound_voice_change_file` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
 | `sound_voice_changer_set` | The Seed-VC folder, in the app's preferences on this Mac, for every project | At once |
+| `sound_voice_changer_download` | Seed-VC, its Python and its weights in `~/Library/Application Support/DirectorsChair/VoiceChanger` on this Mac (3.71 GB), and at its end the Seed-VC folder in the app's preferences. No project is changed | It answers at once and goes on in the app; `sound_voice_changer` says when it is done |
 
 Files the tools write inside the project folder:
 
@@ -275,7 +276,7 @@ Files the tools write inside the project folder:
 | Sound | Cast voices; choose the voice service, and which of Google's voice models speaks online; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Sound | For dialogue voiced on this Mac: make a few voices from a character's description, make one of them the character's voice so that every line copies it, or let it go | `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release` |
 | Sound | Make a recording of an actor speaking the character's voice reference. With its words, every line voiced on this Mac copies the actor; with or without them, the voice changer can use it | `sound_voice_sample` |
-| Sound | Change takes that are already voiced into a character's reference voice, in any language, keeping words and timing; put the originals back; read and set up the voice changer (Seed-VC) | `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_changer`, `sound_voice_changer_set` |
+| Sound | Change takes that are already voiced into a character's reference voice, in any language, keeping words and timing; put the originals back; read, download and set up the voice changer (Seed-VC) | `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_changer`, `sound_voice_changer_download`, `sound_voice_changer_set` |
 | Sound | Change any sound file of speech into the voice of any reference recording, for sound that is not a line of the open project | `sound_voice_change_file` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Sound | Add, change and remove music tracks (from files on this Mac): where each starts, its level and its fades | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
@@ -326,7 +327,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 134 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 42 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 135 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 43 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -345,7 +346,7 @@ The server has 134 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: sources and pictures | `agents#tools-sources-and-pictures` | `sources_list`, `source_get`, `source_view`, `source_import`, `sources_rescan`, `picture_generate` |
 | Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_reference_pictures`, `project_shot_pictures`, `assistant_tools`, `assistant_run`, `project_save` |
 | Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_film_mix`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
-| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`, `sound_speak`, `sound_voice_changer`, `sound_voice_changer_set`, `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_change_file` |
+| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`, `sound_speak`, `sound_voice_changer`, `sound_voice_changer_set`, `sound_voice_changer_download`, `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_change_file` |
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -1743,7 +1744,7 @@ No parameters.
 
 ## Tools: sound overview and lines
 
-The `sound_*` tools act on the open project, on the same rules as the **Sound** section of the app (`06-sound.md`). With no project open they are refused, except five tools that read nothing from a project: the four voice-engine tools (`sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`) and `sound_speak`. An outside agent still reaches those five only while a saved project is open, because the server runs only then. A scene is named by its name or its id; a dialogue line by its id from `sound_lines_list`.
+The `sound_*` tools act on the open project, on the same rules as the **Sound** section of the app (`06-sound.md`). With no project open they are refused, except nine tools that need no project: the four voice-engine tools (`sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`), `sound_speak`, and four of the voice changer's (`sound_voice_changer`, `sound_voice_changer_set`, `sound_voice_changer_download`, `sound_voice_change_file`). An outside agent still reaches those nine only while a saved project is open, because the server runs only then. A scene is named by its name or its id; a dialogue line by its id from `sound_lines_list`.
 
 ### `sound_overview`
 
@@ -2041,6 +2042,8 @@ Reads the voice changer on this Mac (Seed-VC). A voice changer does not read tex
 
 It answers with `model` ("Seed-VC"), `setUp`, `state` (`not set up`, `ready`, `running` while a take is being changed, or `failed`), `folder`, `lacks` (what the folder is missing, when it cannot run), `programStarted` (whether its program is in memory), `perTakeSeconds` (6) and `measuredSpeed` (4): a take needs about 6 seconds plus 4 times its length, measured on an M3 Max, `loadingSeconds` (15), `licence`, `about` and a `note`. After a take it adds `device` and `lastSpeed`.
 
+Its `download` entry is the app's own download of Seed-VC: `state` (`none`, `running`, `stopped`, `failed` or `done`), `percent` (0 to 100), `folder` (the folder it makes), `inUse` (whether that folder is the one the voice changer runs from), `downloadBytes` (what comes over the network), `diskBytes` (what it takes on disk) and a `note`. While it runs, and after a failure, it adds `step` (`installer`, `program`, `environment`, `weights` or `test`), `stepNumber` and `steps` (5); while it runs, `detail` ("Downloading its weights · 1.02 GB of 2.49 GB"); after a failure, `error` with the reason; when finished, `remark` if the test take could not be made.
+
 With a project open it adds `characters`, one entry for each: `character`, `hasReference`, `reference` (the recording's name), `lines`, `takes` (lines with a take), `changed` (takes in the reference voice as it is now), `changedToAnEarlierReference`, `toChange` and `secondsToChange` (the length of the takes still to change; multiply by `measuredSpeed` for the time).
 
 It reads nothing from the project when none is open and is not refused for lack of one; an outside agent can still call it only while a saved project is open, because the server runs only then.
@@ -2051,7 +2054,7 @@ No parameters.
 
 ### `sound_voice_changer_set`
 
-Names the folder where Seed-VC is installed on this Mac, or stops its program. The app does not download or install Seed-VC: the folder must already work by itself, holding `inference.py`, its own Python environment (`.venv/bin/python`) and its weights (`checkpoints`). The app starts the folder's own Python as a separate program (Seed-VC is under the GPL-3.0 licence).
+Names the folder where Seed-VC is installed on this Mac, or stops its program. It is for a Seed-VC that is already on this Mac; `sound_voice_changer_download` fetches one. The folder must already work by itself, holding `inference.py`, its own Python environment (`.venv/bin/python`) and its weights (`checkpoints`). The app starts the folder's own Python as a separate program (Seed-VC is under the GPL-3.0 licence).
 
 Give `folder`, `stop`, or both. A folder that cannot run is refused with what it lacks, and the folder chosen before is kept. An empty `folder` forgets the folder. The answer is that of `sound_voice_changer`.
 
@@ -2061,6 +2064,26 @@ Read-only: no · Changes the project: no (app-wide: a setting of the app on this
 |---|---|---|---|---|
 | `folder` | string | no | — | The Seed-VC folder, as an absolute path. `~` is expanded. An empty string forgets the folder |
 | `stop` | boolean | no | default `false` | Stop the changer's program and free its memory, 4 to 7 GB. It starts again with the next take |
+
+### `sound_voice_changer_download`
+
+Downloads Seed-VC onto this Mac so the voice changer works without anything being installed by hand, stops a running download, or removes what was downloaded.
+
+With `action` `start` (the default) it begins the download, or carries on with one that was stopped or failed, and answers at once; the download goes on in the app. Read `sound_voice_changer` every 10 to 20 seconds until `download.state` is `done`, or `failed` with the reason in `download.error`. It does five steps: an installer (`uv` 0.13.13), Seed-VC's program at commit `51383ef` with two corrections for Apple silicon, a Python 3.10.22 of its own with 100 packages at fixed versions (PyTorch 2.6.0), the weights of the 44.1 kHz model (2.49 GB), and a test take. 2.82 GB comes over the network, from GitHub, the Python package index and Hugging Face, and it takes 3.71 GB on disk in `~/Library/Application Support/DirectorsChair/VoiceChanger`. One real download took 2 minutes 52 seconds on a connection of about 45 MB a second; a slower connection takes longer in step with the size. The installer, every file of the program, every package and every weight file is checked against a checksum that ships with the app, and a file that differs is not used. At its end the downloaded folder becomes the one the voice changer runs from, replacing a folder named with `sound_voice_changer_set`.
+
+With `cancel` it stops a running download and keeps what is finished; `start` then carries on from the step it had reached. With `remove` it deletes everything the download put on this Mac. It never deletes a folder named with `sound_voice_changer_set`; if the downloaded folder was the one in use, the voice changer is not set up afterwards.
+
+The answer is that of `sound_voice_changer`, with `said`: one sentence on what was done. `start` answers "Seed-VC is already downloaded. Nothing was fetched." when it is, and "A download is already running. Read sound_voice_changer for how far it is." when one is. `remove` answers "Nothing of the download was on this Mac, so nothing was removed." when there was nothing.
+
+It is refused, and nothing is fetched, on an Intel Mac ("The voice changer needs a Mac with Apple silicon. Seed-VC's packages are not made for Intel Macs."), and when the disk has less free than what is still to arrive plus 1 GB ("There is not enough free space for the voice changer: it needs <size> free and this Mac has <size>. Nothing was downloaded."). `cancel` is refused when no download is running. `remove` is refused while one is running: cancel it first.
+
+Seed-VC is a GPL-3.0 program. The app does not contain it: it is fetched from its public source and run as a separate program. Ask the person before you start: it uses their network and 3.71 GB of their disk.
+
+Read-only: no · Changes the project: no (app-wide: files and a setting of the app on this Mac) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `action` | choice | no | `start`, `cancel`, `remove`; default `start` | `start` begins or carries on, `cancel` stops a running download, `remove` deletes the download from this Mac |
 
 ### `sound_voice_change`
 
@@ -2478,7 +2501,7 @@ No parameters.
 
 ### `tools_list`
 
-Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 134 tools: `tools/list` in the protocol does that.
+Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 135 tools: `tools/list` in the protocol does that.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2587,7 +2610,7 @@ What makes this fiddly: a `marked` text must hold the line's words letter for le
 
 The voice changer changes takes that exist. So the lines are voiced first, by whichever service speaks their language, and their takes are then changed into the actor's voice. It is free and slow: about 6 seconds a take plus 4 times its length on an M3 Max, so about 20 seconds for a 3-second line. Use a voice only with its owner's permission, and ask the person before you start.
 
-1. `sound_voice_changer`. If `setUp` is false, read `lacks` and `note` and tell the person: Seed-VC has to be installed by them, and `sound_voice_changer_set` with `{"folder": "<path>"}` names its folder. Stop here until it is set up.
+1. `sound_voice_changer`. If `setUp` is false, read `lacks`, `note` and `download`, and ask the person which they want: the app downloads Seed-VC (`sound_voice_changer_download`: 2.82 GB over the network, 3.71 GB on disk, about 3 minutes on a fast connection; then read `sound_voice_changer` every 10 to 20 seconds until `download.state` is `done`), or they name the folder of a copy they installed (`sound_voice_changer_set` with `{"folder": "<path>"}`). Stop here until `setUp` is true.
 2. `sound_voice_sample` with `{"character": "<name>", "path": "<the recording>"}`. Leave `words` out unless the person gave you the words spoken in it.
 3. `sound_voice_changer` again. In `characters`, read the character's `takes` and `toChange`. If `takes` is 0, voice the lines first (`sound_lines_voice` with `character`): for Malayalam, with svara-TTS on this Mac or a Gemini 3.8 voice.
 4. Tell the person how long it will take: `secondsToChange` times `measuredSpeed`, plus `loadingSeconds`.
@@ -2697,7 +2720,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **`sound_file_restore` works for WAV files only.** An edit to a sound in another format is written to a new WAV file, and no first version is kept for it.
 - **The voice-copying model speaks only for characters with a chosen voice.** Download `copy` when you use `sound_voice_choose` or `sound_voice_sample`; for every other character it changes nothing.
 - **A recording copies a voice only for lines the copying model can speak.** For lines in an Indian script `sound_voice_sample` changes nothing about how they are spoken: svara-TTS speaks those in a voice of its own. `sound_voice_change` can change their takes afterwards.
-- **The voice changer is not installed by any tool.** `sound_voice_changer_set` names a Seed-VC folder that already works; the person installs Seed-VC.
+- **`sound_voice_changer_download` answers before the download has finished.** It takes minutes: read `sound_voice_changer` until `download.state` is `done`. Quitting the app stops it, and it does not carry on by itself at the next launch: call it again. It works on Apple silicon only, and fetches from GitHub, the Python package index and Hugging Face, not from the DirectorsChair server.
 - **`sound_voice_change` is slow and changes at most 12 takes a call.** About 6 seconds a take plus 4 times its length, measured on one Mac (an M3 Max with 36 GB). Call again while `remaining` is above 0.
 - **A changed take keeps the timing and performance of the take it was made from**, and is at 44.1 kHz where voiced takes are at 24 kHz. `sound_take_use` with a `phrase` refuses to join sound at two rates.
 - **Nothing checks that a changed take sounds like the reference.** The tools check only that sound came back. A person has to listen.

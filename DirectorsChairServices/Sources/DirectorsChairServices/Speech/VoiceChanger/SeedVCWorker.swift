@@ -321,6 +321,15 @@ public actor SeedVCWorker: VoiceChanging {
         // The folder's own Python and packages, whatever the app was started with.
         environment.removeValue(forKey: "PYTHONHOME")
         environment.removeValue(forKey: "PYTHONPATH")
+        if install.isDownloadedByApp {
+            // A folder the app downloaded is complete and each of its weights
+            // was checked. Its program is kept off the network, so it can
+            // neither fetch weights that have changed since nor send anything.
+            environment["HF_HUB_OFFLINE"] = "1"
+            environment["TRANSFORMERS_OFFLINE"] = "1"
+            environment["HF_HUB_DISABLE_TELEMETRY"] = "1"
+            environment["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+        }
         launched.environment = environment
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         launched.standardInput = stdin

@@ -375,14 +375,19 @@ public enum SoundTools {
                      ], symbol: "waveform.badge.mic"),
 
         EditToolSpec(id: "sound_voice_changer", category: category, title: "Read the voice changer",
-                     summary: "The voice changer on this Mac (Seed-VC): whether it is set up, the folder it runs from and exactly what that folder lacks if it cannot run, whether its program is started, and what is known about it. A voice changer does not read text: it takes a take that is already voiced and a short recording of another voice, and gives the take back in that voice with the same words and timing, in any language. With a project open it also lists each character: whether they have a voice reference, how many of their lines have takes, and how many of those are already changed. Free; nothing leaves this Mac.",
+                     summary: "The voice changer on this Mac (Seed-VC): whether it is set up, the folder it runs from and exactly what that folder lacks if it cannot run, whether its program is started, and what is known about it. A voice changer does not read text: it takes a take that is already voiced and a short recording of another voice, and gives the take back in that voice with the same words and timing, in any language. With a project open it also lists each character: whether they have a voice reference, how many of their lines have takes, and how many of those are already changed. Its download entry says whether the app has downloaded Seed-VC, how far a running download is and why one failed. Free; nothing leaves this Mac.",
                      symbol: "person.wave.2", readOnly: true),
         EditToolSpec(id: "sound_voice_changer_set", category: category, title: "Set up the voice changer",
-                     summary: "Tell the app where Seed-VC is installed on this Mac, or stop its program. The folder must already work by itself: it holds Seed-VC's inference.py, its own Python environment (.venv/bin/python) and its weights (checkpoints). The app does not download or install Seed-VC; it starts the folder's own Python as a separate program (Seed-VC is GPL-3.0). The answer says what a folder lacks. Give folder or stop.",
+                     summary: "Tell the app where Seed-VC is installed on this Mac, or stop its program. For a Seed-VC that is already on this Mac; on a Mac without one, sound_voice_changer_download fetches it. The folder must already work by itself: it holds Seed-VC's inference.py, its own Python environment (.venv/bin/python) and its weights (checkpoints). The app starts the folder's own Python as a separate program (Seed-VC is GPL-3.0). The answer says what a folder lacks. Give folder or stop.",
                      params: [
                         EditParamSpec("folder", .string, "The Seed-VC folder, as an absolute path. ~ is expanded. An empty string forgets the folder."),
-                        EditParamSpec("stop", .boolean, "Stop the changer's program and free its memory (about 2.4 GB). It starts again with the next take.", default: false)
+                        EditParamSpec("stop", .boolean, "Stop the changer's program and free its memory (\(VoiceChanger.memoryWords)). It starts again with the next take.", default: false)
                      ], symbol: "folder.badge.gearshape"),
+        EditToolSpec(id: "sound_voice_changer_download", category: category, title: "Download the voice changer",
+                     summary: "Downloads Seed-VC onto this Mac so the voice changer works without anything being installed by hand: an installer, Seed-VC's program at one fixed version, a Python of its own with its packages, and the weights of its 44.1 kHz model. About \(VoiceChangerDownload.size(SeedVCRecipe.shipped.downloadBytes)) comes over the network and it takes about \(VoiceChangerDownload.size(SeedVCRecipe.shipped.diskBytes)) on disk, in the app's own folder; every piece is checked against a known checksum before it is used. start answers at once and the download goes on in the app: read sound_voice_changer for how far it is (download.state, download.percent, download.detail) and wait until download.state is done. It ends by changing one test take and making the downloaded folder the one the changer runs from. A download that was stopped or failed carries on from the step it had reached. cancel stops it and keeps what is finished. remove deletes everything the download put on this Mac, never a folder chosen with sound_voice_changer_set. Needs Apple silicon and the network; Seed-VC is a GPL-3.0 program fetched from its public source and run separately, and the app does not contain it.",
+                     params: [
+                        EditParamSpec("action", .choice, "start begins or carries on, cancel stops a running download, remove deletes the download from this Mac.", default: "start", options: ["start", "cancel", "remove"])
+                     ], symbol: "arrow.down.circle"),
         EditToolSpec(id: "sound_voice_change", category: category, title: "Change takes to a character's reference voice",
                      summary: "Changes takes that are already voiced into their character's reference voice (the recording or chosen voice from sound_voice_sample or sound_voice_choose): the same words and timing, the reference's voice. Works on any language, Malayalam included, because no text is read. The take it was made from is kept and sound_voice_change_undo puts it back. Give a character (all their voiced lines not yet in the reference voice) or line ids. SLOW: \(VoiceChanger.speedWords) on an M3 Max (a 3-second line takes about 20 seconds), plus about \(Int(VoiceChanger.loadingSeconds)) seconds once to load; at most \(voiceChangeLimit) takes a call, and the answer says how many remain, so call again until remaining is 0. Free. Nobody has checked the result by ear until a person listens: change three lines first and have them heard. Use a voice only with its owner's permission.",
                      params: [
@@ -522,6 +527,45 @@ public enum SoundTools {
         return whole >= 60 ? "\(whole / 60) min \(whole % 60) s" : "\(whole) s"
     }
 
+    /// The app's own download of Seed-VC, as an agent reads it.
+    static func voiceChangerDownload(_ status: VoiceChangerDownloadStatus, inUse folder: String) -> EditValue {
+        let recipe = VoiceChangerDownload.shared.recipe
+        let state: String
+        var fields: [String: EditValue] = [:]
+        switch status.phase {
+        case .notStarted: state = "none"
+        case .running: state = "running"
+        case .stopped: state = "stopped"
+        case .failed(let why):
+            state = "failed"
+            fields["error"] = .string(why)
+        case .done: state = "done"
+        }
+        fields["state"] = .string(state)
+        fields["percent"] = .number((status.fraction * 100).rounded())
+        fields["folder"] = .string(status.folder)
+        fields["inUse"] = .bool(!folder.isEmpty && URL(fileURLWithPath: folder).standardizedFileURL.path == status.folder)
+        fields["downloadBytes"] = .number(Double(recipe.downloadBytes))
+        fields["diskBytes"] = .number(Double(status.bytesOnDisk ?? recipe.diskBytes))
+        if let step = status.step {
+            fields["step"] = .string(step.rawValue)
+            fields["stepNumber"] = .number(Double(step.number))
+            fields["steps"] = .number(Double(VoiceChangerDownloadStep.allCases.count))
+        }
+        if !status.detail.isEmpty { fields["detail"] = .string(status.detail) }
+        if let remark = status.remark { fields["remark"] = .string(remark) }
+        let words: String
+        switch status.phase {
+        case .notStarted: words = "Seed-VC has not been downloaded by the app. sound_voice_changer_download fetches about \(VoiceChangerDownload.size(recipe.downloadBytes))."
+        case .running: words = "Downloading: \(status.detail.isEmpty ? "starting" : status.detail)."
+        case .stopped: words = "Part of the download is here. sound_voice_changer_download carries on from where it stopped."
+        case .failed(let why): words = "The download failed: \(why)"
+        case .done: words = "Downloaded by the app, \(VoiceChangerDownload.size(status.bytesOnDisk ?? recipe.diskBytes)) on this Mac."
+        }
+        fields["note"] = .string(words)
+        return .object(fields)
+    }
+
     /// Where the voice changer stands, and with a project open, where each character's takes stand.
     static func voiceChangerState(project: Project?, folder: URL?) async -> EditValue {
         func count(_ value: Int) -> EditValue { .number(Double(value)) }
@@ -537,7 +581,11 @@ public enum SoundTools {
         case .failed: state = "failed"
         }
         var note = VoiceChanger.words(for: status)
-        if !status.isSetUp { note += " Set the folder with sound_voice_changer_set. The app does not download Seed-VC yet." }
+        let download = await VoiceChangerDownload.shared.status()
+        if !status.isSetUp {
+            note += download.isRunning ? " It is being downloaded: read this again until download.state is done."
+                : " Download it with sound_voice_changer_download, or name a Seed-VC folder that is already on this Mac with sound_voice_changer_set."
+        }
         var answer: [String: EditValue] = [
             "model": .string(VoiceChanger.modelName), "setUp": .bool(status.isSetUp), "state": .string(state),
             "folder": .string(status.folder), "lacks": .array(lacks), "programStarted": .bool(status.loaded),
@@ -548,6 +596,7 @@ public enum SoundTools {
             "note": .string(note)]
         if let device = status.device { answer["device"] = .string(device) }
         if let speed = status.lastSpeed { answer["lastSpeed"] = .number((speed * 100).rounded() / 100) }
+        answer["download"] = SoundTools.voiceChangerDownload(download, inUse: status.folder)
         if let project, let folder {
             answer["characters"] = .array(project.characters.map { person -> EditValue in
                 let standing = VoiceChangerTakes.standing(of: person, in: project, projectFolder: folder)
@@ -840,6 +889,51 @@ extension EditorToolHost {
             }
             if args.bool("stop") == true { await VoiceChanger.shared.stop() }
             return await SoundTools.voiceChangerState(project: sound?.project, folder: sound?.projectFolder)
+
+        case "sound_voice_changer_download":
+            let download = VoiceChangerDownload.shared
+            let action = args.string("action") ?? "start"
+            var said = ""
+            switch action {
+            case "start":
+                do {
+                    let started = try await download.start()
+                    if started {
+                        said = "The download has started and goes on in the app. Read sound_voice_changer until download.state is done; it then changes one test take and becomes the folder the voice changer runs from."
+                    } else if await download.status().isDone {
+                        said = "Seed-VC is already downloaded. Nothing was fetched."
+                    } else {
+                        said = "A download is already running. Read sound_voice_changer for how far it is."
+                    }
+                } catch {
+                    let why = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+                    throw EditError.conflict("sound_voice_changer_download: \(why)")
+                }
+            case "cancel":
+                guard await download.status().isRunning else {
+                    throw EditError.conflict("sound_voice_changer_download: no download is running, so there is nothing to stop.")
+                }
+                await download.cancel()
+                await download.wait()
+                said = "The download was stopped. What is finished is kept, and start carries on from there."
+            case "remove":
+                let before = await download.status()
+                do { try await download.remove() } catch {
+                    let why = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+                    throw EditError.conflict("sound_voice_changer_download: \(why)")
+                }
+                said = before.phase == .notStarted
+                    ? "Nothing of the download was on this Mac, so nothing was removed."
+                    : "Everything the download had put on this Mac was removed. A Seed-VC folder chosen elsewhere is untouched."
+            default:
+                throw EditError.invalid("sound_voice_changer_download: action is start, cancel or remove.")
+            }
+            var answer = await SoundTools.voiceChangerState(project: sound?.project, folder: sound?.projectFolder)
+            if case .object(var fields) = answer {
+                fields["said"] = .string(said)
+                answer = .object(fields)
+            }
+            return answer
 
         case "sound_voice_change_file":
             let source = URL(fileURLWithPath: (try args.requireString("source") as NSString).expandingTildeInPath)

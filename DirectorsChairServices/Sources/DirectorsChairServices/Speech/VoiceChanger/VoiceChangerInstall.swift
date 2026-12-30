@@ -1,10 +1,11 @@
 // DirectorsChairServices/Speech/VoiceChanger/VoiceChangerInstall.swift
 //
-// DC-0196: the Seed-VC folder on this Mac. The app does not download
-// Seed-VC yet: the person points it at a folder where Seed-VC already
-// works (its program, its own Python environment and its weights), the way
-// they point it at their ComfyUI. The check below says exactly what a
-// folder lacks, so "not set up" is never a guess.
+// DC-0196: the Seed-VC folder on this Mac. It is either a folder the
+// person points the app at, where Seed-VC already works (its program, its
+// own Python environment and its weights), the way they point it at their
+// ComfyUI; or the folder the app downloads itself (VoiceChangerDownload).
+// The check below says exactly what a folder lacks, so "not set up" is
+// never a guess.
 
 import Foundation
 
@@ -48,6 +49,21 @@ public struct VoiceChangerInstall: Equatable, Sendable {
         ("the speech model", "checkpoints/hf_cache/models--openai--whisper-small", "model.safetensors")
     ]
 
+    // MARK: - A folder the app downloaded itself
+
+    /// Where the app's own download keeps its marks inside a Seed-VC folder.
+    public static func marks(in folder: URL) -> URL { folder.appendingPathComponent(".directorschair", isDirectory: true) }
+    /// The mark left once the weights are all here and each has been checked.
+    public static let weightsMark = "weights"
+
+    /// Whether this folder was downloaded by the app and its weights were
+    /// checked. Such a folder is complete, so its program is run without
+    /// the network: it cannot fetch anything else, and nothing leaves this Mac.
+    public var isDownloadedByApp: Bool {
+        guard let folder else { return false }
+        return FileManager.default.fileExists(atPath: Self.marks(in: folder).appendingPathComponent(Self.weightsMark).path)
+    }
+
     /// Seed-VC's own Python, when the folder has one.
     public var python: URL? {
         guard let folder else { return nil }
@@ -87,14 +103,14 @@ public struct VoiceChangerInstall: Equatable, Sendable {
     /// One sentence saying why the voice changer cannot run, or nil when it can.
     public var problem: String? {
         guard let folder else {
-            return "The voice changer is not set up. Choose the folder where Seed-VC is installed in Settings › AI Services, under On this Mac."
+            return "The voice changer is not set up. Download it, or choose the folder where Seed-VC is installed, in Settings › AI Services, under On this Mac."
         }
         let lacks = missing
         guard !lacks.isEmpty else { return nil }
         if lacks.count == 1, lacks[0].hasPrefix("the folder itself") {
             return "The voice changer's folder is gone: there is no folder at \(folder.path). Choose it again in Settings › AI Services."
         }
-        // Weights are fetched by Seed-VC itself; the app does not download them yet.
+        // In a folder of the person's own, the weights are fetched by Seed-VC itself.
         let weights = Self.weights.contains { weight in lacks.contains { $0.contains(weight.file) } }
         return "\(folder.path) is not a working Seed-VC folder. It lacks \(Self.list(lacks))."
             + (weights ? " Seed-VC fetches its weights the first time its own \(Self.program) is run with the 44.1 kHz settings." : "")

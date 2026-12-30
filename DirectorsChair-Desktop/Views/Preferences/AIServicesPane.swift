@@ -30,6 +30,11 @@ struct AIServicesPane: View {
     /// The Seed-VC folder (DC-0196): the same storage VoiceChangerInstall reads.
     @AppStorage(VoiceChangerInstall.folderKey) private var changerFolder = ""
     @State private var changerStatus: VoiceChangerStatus?
+    /// The app's own download of Seed-VC (DC-0196 phase 2): where it stands,
+    /// why it cannot start if it cannot, and what the last press was told.
+    @State private var changerDownload: VoiceChangerDownloadStatus?
+    @State private var changerRefusal: String?
+    @State private var changerDownloadError: String?
 
     private var readiness: AILocalReadiness {
         AILocalReadiness(localText: health.insightsAvailability == .ready,
@@ -77,6 +82,79 @@ struct AIServicesPane: View {
             await health.refreshIfNeeded()
             await comfy.refresh()
             facts = MacFacts.current
+        }
+        .task { await followChangerDownload() }
+    }
+
+    /// Keeps the voice changer's row true while this pane is open: a
+    /// download goes on in the app whether or not anyone is looking.
+    private func followChangerDownload() async {
+        var last: VoiceChangerDownloadStatus.Phase?
+        var sinceCheck = 0
+        while !Task.isCancelled {
+            let download = VoiceChangerDownload.shared
+            let status = await download.status()
+            if status != changerDownload { changerDownload = status }
+            sinceCheck += 1
+            if status.phase != last || (sinceCheck >= 5 && !status.isRunning && !status.isDone) {
+                // The disk check walks the folder, so it is asked when the state changes and now and then while idle.
+                let refusal = (status.isRunning || status.isDone) ? nil : await download.refusal()
+                if refusal != changerRefusal { changerRefusal = refusal }
+                if status.phase != last {
+                    changerStatus = await VoiceChanger.shared.status()
+                    facts = MacFacts.current
+                }
+                last = status.phase
+                sinceCheck = 0
+            }
+            try? await Task.sleep(nanoseconds: status.isRunning ? 700_000_000 : 2_000_000_000)
+        }
+    }
+
+    private var changerRow: VoiceChangerDownloadRow? {
+        changerDownload.map { VoiceChangerDownload.row(for: $0, chosenFolder: changerFolder, refusal: changerRefusal) }
+    }
+
+    private func changerPressed(_ action: VoiceChangerDownloadRow.Action) {
+        changerDownloadError = nil
+        let download = VoiceChangerDownload.shared
+        switch action {
+        case .download, .carryOn, .tryAgain:
+            Task {
+                do { try await download.start() } catch {
+                    changerDownloadError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                }
+                changerDownload = await download.status()
+            }
+        case .stop:
+            Task {
+                await download.cancel()
+                await download.wait()
+                changerDownload = await download.status()
+            }
+        case .use:
+            guard let folder = changerDownload?.folder, !folder.isEmpty else { return }
+            Task {
+                // A program started from the folder before is let go.
+                await VoiceChanger.shared.stop()
+                VoiceChangerInstall.choose(URL(fileURLWithPath: folder, isDirectory: true))
+                changerStatus = await VoiceChanger.shared.status()
+            }
+        case .remove:
+            let alert = NSAlert()
+            alert.messageText = "Remove the downloaded voice changer?"
+            alert.informativeText = "Seed-VC, its Python and its weights are deleted from this Mac. Takes that were already changed are kept. It can be downloaded again."
+            alert.addButton(withTitle: "Remove")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            Task {
+                await VoiceChanger.shared.stop()
+                do { try await download.remove() } catch {
+                    changerDownloadError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                }
+                changerDownload = await download.status()
+                changerStatus = await VoiceChanger.shared.status()
+            }
         }
     }
 
@@ -188,6 +266,9 @@ struct AIServicesPane: View {
             if case .downloading(let progress) = engineAvailability(engine) {
                 ProgressView(value: progress).progressViewStyle(.linear).controlSize(.small)
             }
+            if engine == .voiceChanger, !open, let fraction = changerRow?.fraction {
+                ProgressView(value: fraction).progressViewStyle(.linear).controlSize(.small)
+            }
             if open {
                 Group {
                     switch engine {
@@ -255,6 +336,10 @@ struct AIServicesPane: View {
             return (comfy.settings.startWhenNeeded ? "Ready · starts when needed" : "Not running", .good, "Settings")
         case .voiceChanger:
             let install = VoiceChangerInstall(folder: changerFolder.isEmpty ? nil : URL(fileURLWithPath: changerFolder, isDirectory: true))
+            if let row = changerRow, let pill = row.pill {
+                if row.fraction != nil { return (pill, .busy, "Details") }
+                return (pill, row.isProblem ? .warning : .idle, row.isProblem ? "Why" : "Set Up")
+            }
             if install.folder == nil { return ("Not set up", .idle, "Set Up") }
             if !install.isReady { return ("Folder incomplete", .warning, "Why") }
             if case .running? = changerStatus?.state { return ("Changing a take", .busy, "Settings") }
@@ -371,7 +456,7 @@ struct AIServicesPane: View {
                 }
             }
             if install.folder == nil {
-                Text("Directors Chair does not download Seed-VC yet. Choose a folder where it already works: its program (inference.py), its own Python environment (.venv) and its weights (checkpoints).")
+                Text("Download Seed-VC below, or choose a folder where it already works: its program (inference.py), its own Python environment (.venv) and its weights (checkpoints).")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -402,6 +487,7 @@ struct AIServicesPane: View {
                     }
                 }
             }
+            if let row = changerRow { changerDownloadBlock(row) }
             Text("On an M3 Max, \(VoiceChanger.speedWords): a 3-second line takes about 20 seconds. About \(Int(VoiceChanger.loadingSeconds)) seconds more when its program starts. Free; nothing leaves this Mac. Seed-VC is a separate program under the \(VoiceChanger.licence) licence: Directors Chair starts it and does not contain it. Use a voice only with its owner's permission.")
                 .font(.system(size: 9))
                 .foregroundColor(.secondary)
@@ -413,6 +499,68 @@ struct AIServicesPane: View {
     private var changerFailed: Bool {
         if case .failed? = changerStatus?.state { return true }
         return false
+    }
+
+    /// The app's own download of Seed-VC: what it costs before it starts,
+    /// how far it is while it runs, why it stopped, and its removal.
+    private func changerDownloadBlock(_ row: VoiceChangerDownloadRow) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: row.isProblem ? "exclamationmark.triangle" : "arrow.down.circle")
+                    .font(.system(size: 10))
+                    .foregroundColor(row.isProblem ? .orange : .secondary)
+                Text(row.text)
+                    .font(.system(size: 10))
+                    .foregroundColor(row.isProblem ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("voice-changer-download-text")
+            }
+            if let fraction = row.fraction {
+                HStack(spacing: 8) {
+                    ProgressView(value: fraction).progressViewStyle(.linear).controlSize(.small)
+                    Text("\(Int((fraction * 100).rounded(.down)))%").font(.system(size: 9).monospacedDigit()).foregroundColor(.secondary)
+                }
+                .accessibilityIdentifier("voice-changer-download-progress")
+            }
+            if let error = changerDownloadError {
+                Label(error, systemImage: "externaldrive.badge.exclamationmark")
+                    .font(.system(size: 10)).foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("voice-changer-download-error")
+            }
+            if !row.actions.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(row.actions, id: \.rawValue) { action in
+                        Button { changerPressed(action) } label: {
+                            if action == .download {
+                                Label(VoiceChangerDownload.title(of: action), systemImage: "arrow.down.circle").font(.system(size: 10))
+                            } else {
+                                Text(VoiceChangerDownload.title(of: action)).font(.system(size: 10))
+                            }
+                        }
+                        .controlSize(.small)
+                        .help(Self.changerHelp(action))
+                        .accessibilityIdentifier("voice-changer-download-\(action.rawValue)")
+                    }
+                    Spacer()
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .quaternarySystemFill).opacity(0.6)))
+        .accessibilityIdentifier("voice-changer-download")
+    }
+
+    private static func changerHelp(_ action: VoiceChangerDownloadRow.Action) -> String {
+        switch action {
+        case .download: return "Fetches Seed-VC's program from its public source, a Python of its own, its packages and its weights, checks each, and changes one test take."
+        case .carryOn, .tryAgain: return "Carries on from the step it had reached. What is finished is not fetched again."
+        case .stop: return "Stop the download. What has arrived is kept, so starting again carries on."
+        case .use: return "Make the downloaded copy the folder the voice changer runs from."
+        case .remove: return "Delete what the download put on this Mac. A folder you chose yourself is never touched."
+        }
     }
 
     /// The dialogue voice models (DC-0158): each one's languages, its

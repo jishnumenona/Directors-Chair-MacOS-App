@@ -63,9 +63,12 @@ final class VoiceChangerTests: XCTestCase {
         defaults = UserDefaults(suiteName: suite)
         VoiceChangerInstall.defaults = defaults
         VoiceChanger.makeRoom = {}
+        // What the app may have downloaded on this Mac is not this test's business.
+        VoiceChangerDownload.shared = VoiceChangerDownload(root: outside.appendingPathComponent("no-download"))
     }
 
     override func tearDown() {
+        VoiceChangerDownload.shared = VoiceChangerDownload()
         VoiceChanger.shared = SeedVCWorker.shared
         VoiceChanger.makeRoom = { await LocalVoiceEngine.shared.release() }
         VoiceChangerInstall.defaults = .standard
@@ -210,7 +213,7 @@ final class VoiceChangerTests: XCTestCase {
     func testTheFolderCheckSaysExactlyWhatIsMissing() throws {
         XCTAssertEqual(VoiceChangerInstall.chosen().folder, nil)
         XCTAssertEqual(VoiceChangerInstall.chosen().problem,
-                       "The voice changer is not set up. Choose the folder where Seed-VC is installed in Settings › AI Services, under On this Mac.")
+                       "The voice changer is not set up. Download it, or choose the folder where Seed-VC is installed, in Settings › AI Services, under On this Mac.")
 
         let gone = VoiceChangerInstall(folder: outside.appendingPathComponent("nowhere"))
         XCTAssertEqual(gone.problem, "The voice changer's folder is gone: there is no folder at \(outside.path)/nowhere. Choose it again in Settings › AI Services.")
@@ -451,6 +454,43 @@ final class VoiceChangerTests: XCTestCase {
         await worker.stop()
         status = await worker.status()
         XCTAssertFalse(status.loaded)
+    }
+
+    /// A folder the app downloaded is complete, so its program is kept off
+    /// the network; a folder of the person's own runs as it always has.
+    func testADownloadedFolderRunsWithoutTheNetworkAndAChosenOneAsBefore() async throws {
+        try needPython()
+        let telling = Self.standIn.replacingOccurrences(of: "    print(\"RTF: 1.0\")\n", with: """
+            print("RTF: 1.0")
+            with open(os.path.join(os.getcwd(), "network.json"), "w") as record:
+                json.dump({name: os.environ.get(name) for name in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_HUB_DISABLE_IMPLICIT_TOKEN")}, record)
+
+        """)
+        XCTAssertNotEqual(telling, Self.standIn)
+        let take = try sound("take.wav", seconds: 1), actor = try sound("actor.wav", seconds: 3, hz: 240)
+        func told(_ home: URL) async throws -> [String: String?] {
+            let worker = SeedVCWorker(install: { VoiceChangerInstall(folder: home) }, idleSeconds: 0, startSeconds: 60, jobSeconds: { _ in 30 })
+            _ = try await worker.change(source: take, reference: actor, options: VoiceChangeOptions())
+            await worker.stop()
+            let data = try Data(contentsOf: home.appendingPathComponent("network.json"))
+            return try JSONDecoder().decode([String: String?].self, from: data)
+        }
+
+        let own = try seedVC(program: telling, named: "own")
+        XCTAssertFalse(VoiceChangerInstall(folder: own).isDownloadedByApp)
+        let before = try await told(own)
+        XCTAssertEqual(before["HF_HUB_OFFLINE"] ?? nil, ProcessInfo.processInfo.environment["HF_HUB_OFFLINE"], "a chosen folder is given the app's own environment, unchanged")
+        XCTAssertEqual(before["TRANSFORMERS_OFFLINE"] ?? nil, ProcessInfo.processInfo.environment["TRANSFORMERS_OFFLINE"])
+
+        let downloaded = try seedVC(program: telling, named: "downloaded")
+        let marks = VoiceChangerInstall.marks(in: downloaded)
+        try FileManager.default.createDirectory(at: marks, withIntermediateDirectories: true)
+        try "1".write(to: marks.appendingPathComponent(VoiceChangerInstall.weightsMark), atomically: true, encoding: .utf8)
+        XCTAssertTrue(VoiceChangerInstall(folder: downloaded).isDownloadedByApp)
+        let after = try await told(downloaded)
+        XCTAssertEqual(after["HF_HUB_OFFLINE"] ?? nil, "1")
+        XCTAssertEqual(after["TRANSFORMERS_OFFLINE"] ?? nil, "1")
+        XCTAssertEqual(after["HF_HUB_DISABLE_IMPLICIT_TOKEN"] ?? nil, "1")
     }
 
     func testAProgramThatDiesOrHangsIsReportedAndStartedAgain() async throws {

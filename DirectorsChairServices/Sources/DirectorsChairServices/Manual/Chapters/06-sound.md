@@ -296,7 +296,7 @@ The voice changer gives takes that are already voiced the voice of the character
 
 Before you start:
 
-- The voice changer is a separate program, Seed-VC, which the app does not install. Name its folder once in **Settings › AI Services**: see "Voice changer (Seed-VC)" in [AI Services](09-ai-services.md#voice-changer-seed-vc).
+- The voice changer is a separate program, Seed-VC. Download it once (2.82 GB, about 3 minutes on a fast connection), or name the folder of a copy you installed yourself, in **Settings › AI Services**: see "Voice changer (Seed-VC)" in [AI Services](09-ai-services.md#voice-changer-seed-vc).
 - The character's lines must have takes. Voice them first: see [Voice lines](#voice-lines).
 
 1. Give the character a recording: see [An actor's recording as the voice](#an-actors-recording-as-the-voice).
@@ -319,7 +319,7 @@ What this part can say:
 
 | It says | Meaning |
 |---|---|
-| "The voice changer gives takes that are already made this voice: the same words and timing, in any language. It is not set up on this Mac. Choose the Seed-VC folder in Settings › AI Services, under On this Mac." | No Seed-VC folder is chosen, or the chosen folder cannot run |
+| "The voice changer gives takes that are already made this voice: the same words and timing, in any language. It is not set up on this Mac. Download Seed-VC, or choose its folder, in Settings › AI Services, under On this Mac." | Seed-VC is not downloaded and no folder is chosen, or the chosen folder cannot run |
 | "None of <Name>'s lines has a take yet. Voice them first; the voice changer then gives the takes this voice." | There is nothing to change |
 | "All N of <Name>'s takes are in this voice." | Nothing is left to change |
 | "The last change failed: …" | The program's own message follows. Takes changed before it stay changed |
@@ -334,7 +334,7 @@ A run ends by itself when three takes in a row fail.
 
 Use a voice only when you have the right to: your own, or one whose owner has agreed.
 
-> **For agents:** `sound_voice_changer` (MCP) reports whether the voice changer is set up and, for each character, how many takes are changed and how many are left. `sound_voice_change` with `character` (or `lines`) changes at most 12 takes a call and answers with `remaining`: call it again until that is 0. `sound_voice_change_undo` puts the originals back. `sound_voice_change_file` changes any sound file into the voice of any reference recording, with no project involved. `sound_voice_changer_set` names the Seed-VC folder. You cannot hear the result: change three takes, ask the person to listen, then go on. Parameters are in [Agents and MCP](11-agents-and-mcp.md#tools-voices-and-voice-engine).
+> **For agents:** `sound_voice_changer` (MCP) reports whether the voice changer is set up and, for each character, how many takes are changed and how many are left. `sound_voice_change` with `character` (or `lines`) changes at most 12 takes a call and answers with `remaining`: call it again until that is 0. `sound_voice_change_undo` puts the originals back. `sound_voice_change_file` changes any sound file into the voice of any reference recording, with no project involved. `sound_voice_changer_download` downloads Seed-VC (2.82 GB; it answers at once, and `sound_voice_changer` says how far it is), and `sound_voice_changer_set` names the folder of a copy that is already on this Mac. You cannot hear the result: change three takes, ask the person to listen, then go on. Parameters are in [Agents and MCP](11-agents-and-mcp.md#tools-voices-and-voice-engine).
 
 ## Choose the dialogue voice service
 
@@ -972,7 +972,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **A recording of a person copies their voice only on this Mac, and not for lines in an Indian script.** It needs Qwen3-TTS Voice Copy downloaded and dialogue voiced on this Mac. svara-TTS, which speaks Malayalam, Hindi and the other Indian languages, cannot copy a voice, so those lines do not sound like the recording. The voice changer can give those lines' takes the recording's voice afterwards: see [Change takes into a recorded voice](#change-takes-into-a-recorded-voice).
 - **At most 15 seconds of a recording are used, and Qwen3-TTS Voice Copy needs its words typed.** The app does not write the words down for you. A recording kept without its words serves the voice changer only.
 - **A take longer than 15 seconds cannot be chosen as a voice.**
-- **The voice changer needs Seed-VC, which you install yourself.** The app does not download or install it yet; it runs the folder you name in Settings › AI Services. Until then **Takes in this voice** only says what is missing.
+- **The voice changer needs Seed-VC on this Mac.** The app downloads it when you ask (2.82 GB over the network, 3.71 GB on disk, Apple silicon only, from GitHub, the Python package index and Hugging Face), or runs a copy you installed yourself. Until one of the two is done **Takes in this voice** only says what is missing. Seed-VC is a GPL-3.0 program fetched from its public source and run separately; the app does not contain it.
 - **The voice changer is slow, and slowest on short lines.** About 4 times a take's length plus 4 to 12 seconds for each take, measured twice on six takes of 1.5 to 20 seconds on an M3 Max with 36 GB of memory and macOS 15.0. A busy Mac is slower. No other Mac has been measured.
 - **The voice changer keeps a take's timing and performance.** It cannot change the pace, lift a flat reading or add an emotion. A slow take stays slow in the new voice.
 - **Whether a changed take sounds like the reference is for you to hear.** The app checks only that sound came back, and sets its loudness. Change a few takes and listen before you change a film.

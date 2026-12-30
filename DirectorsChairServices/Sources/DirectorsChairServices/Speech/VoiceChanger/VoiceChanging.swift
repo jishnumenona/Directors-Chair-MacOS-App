@@ -158,6 +158,17 @@ public enum VoiceChanger {
         "about \(Int(perTakeSeconds)) seconds a take plus \(String(format: "%g", measuredSpeed)) times its length"
     }
 
+    /// Lets go of the changer's program once it is not in the middle of a
+    /// take, so that stopping it never costs a take. It waits up to `seconds`.
+    public static func stopWhenIdle(within seconds: Double = 600) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            guard case .running = await shared.status().state else { break }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        await shared.stop()
+    }
+
     /// About how long changing this many takes of this total length takes, in seconds.
     public static func estimate(seconds: Double, takes: Int, loaded: Bool) -> Double {
         Double(max(0, takes)) * perTakeSeconds + seconds * measuredSpeed + (loaded ? 0 : loadingSeconds)

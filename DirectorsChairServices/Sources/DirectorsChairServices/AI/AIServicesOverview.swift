@@ -74,7 +74,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .storyboard: return "Draws sketch and comic frames, edits pictures and uses references. Downloaded once, then works offline."
         case .comfyUI: return "Makes pictures with the models and workflows you installed yourself."
         case .localVoice: return "Speaks dialogue in each character's voice, with the line's emotion. Downloaded once, then works offline and costs nothing per line."
-        case .voiceChanger: return "Changes takes that are already voiced into the voice of a character's recording: the same words and timing, in any language. Runs the Seed-VC you installed yourself, as a separate program."
+        case .voiceChanger: return "Changes takes that are already voiced into the voice of a character's recording: the same words and timing, in any language. Runs Seed-VC, downloaded here or installed by you, as a separate program."
         case .systemVoice: return "Reads the assistant's replies aloud. Built into macOS."
         }
     }

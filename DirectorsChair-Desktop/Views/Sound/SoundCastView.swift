@@ -523,7 +523,7 @@ struct SoundCastView: View {
                     }
                     .accessibilityIdentifier("sound-cast-changing")
                 } else if let status = changerStatus, !status.isSetUp {
-                    castNote("The voice changer gives takes that are already made this voice: the same words and timing, in any language. It is not set up on this Mac. Choose the Seed-VC folder in Settings › AI Services, under On this Mac.")
+                    castNote("The voice changer gives takes that are already made this voice: the same words and timing, in any language. It is not set up on this Mac. Download Seed-VC, or choose its folder, in Settings › AI Services, under On this Mac.")
                 } else if let takes {
                     if takes.voiced == 0 {
                         castNote("None of \(person.name)'s lines has a take yet. Voice them first; the voice changer then gives the takes this voice.")

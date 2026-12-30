@@ -266,6 +266,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ComfyServer.shared.stopAtQuit()
         // DC-0196: the voice changer's program (Seed-VC) goes with the app too.
         SeedVCWorker.shared.stopAtQuit()
+        VoiceChangerProcessRunner.stopAtQuit()
         // DC-0137: do not leave a Claude Code child process or an open port behind.
         MainActor.assumeIsolated { EditorWorkspaceHolder.shared.shutdown() }
     }

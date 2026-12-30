@@ -32,7 +32,7 @@ let package = Package(
             ],
             // DC-0168: the user manual, shown in Help, handed to agents over
             // MCP and published on the website from these same files.
-            resources: [.copy("Manual/Chapters"), .copy("Speech/VoiceChanger/seedvc_worker.py")]
+            resources: [.copy("Manual/Chapters"), .copy("Speech/VoiceChanger/seedvc_worker.py"), .copy("Speech/VoiceChanger/Setup")]
         ),
         .testTarget(
             name: "DirectorsChairServicesTests",

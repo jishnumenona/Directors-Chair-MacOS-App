@@ -1,0 +1,41 @@
+A correction to Seed-VC (https://github.com/Plachtaa/seed-vc, commit
+51383efd921027683c89e5348211d93ff12ac2a8) for Apple silicon Macs.
+The Mac's graphics processor (before macOS 15.1) refuses the vocoder's
+convolutions on any take longer than about three seconds. The vocoder runs
+on the processor instead and hands its sound back.
+
+Seed-VC is free software under the GNU General Public License, version 3.
+This correction is a change to it and is distributed under the same licence:
+you may redistribute and change it under the terms of the GNU General Public
+License as published by the Free Software Foundation, version 3. It is
+distributed WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+<https://www.gnu.org/licenses/gpl-3.0.html>.
+
+Directors Chair applies it to its own downloaded copy of Seed-VC, which it
+runs as a separate program. It can also be applied by hand, from the Seed-VC
+folder:  patch -p1 < this-file
+
+diff --git a/modules/bigvgan/bigvgan.py b/modules/bigvgan/bigvgan.py
+index 65f0cc4..83962df 100644
+--- a/modules/bigvgan/bigvgan.py
++++ b/modules/bigvgan/bigvgan.py
+@@ -358,6 +358,18 @@ class BigVGAN(
+         self.use_tanh_at_final = h.get("use_tanh_at_final", True)
+ 
+     def forward(self, x):
++        # LOCAL PATCH: MPS on macOS < 15.1 rejects conv ops on tensors with a
++        # dimension > 65536 ("Output channels > 65536 not supported"), which
++        # the vocoder hits on any clip longer than ~3 s. Run the vocoder on CPU
++        # and hand the waveform back on the caller's device.
++        if x.device.type == "mps":
++            dev = x.device
++            if next(self.parameters()).device.type != "cpu":
++                self.cpu()
++            return self._forward_impl(x.cpu()).to(dev)
++        return self._forward_impl(x)
++
++    def _forward_impl(self, x):
+         # Pre-conv
+         x = self.conv_pre(x)
+ 
