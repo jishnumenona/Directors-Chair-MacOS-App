@@ -7,6 +7,9 @@
 //  can sound like several people. Here a few voices are made once, the
 //  owner picks one, and every later line copies it.
 //
+//  DC-0191: the voice can also be a recording the owner brings in (an
+//  actor speaking), with the words spoken in it.
+//
 
 import AVFoundation
 import SwiftUI
@@ -28,9 +31,12 @@ struct ChosenVoiceBlock: View {
     @State private var problem: String?
     @State private var player: AVAudioPlayer?
     @State private var playing: String?
+    /// A recording chosen to be the voice, waiting for its words (DC-0191).
+    @StateObject private var draft = VoiceRecordingDraft()
 
     private var engine: LocalVoiceEngine { .shared }
     private var isChosen: Bool { !(character.voiceReference ?? "").isEmpty }
+    private var isRecording: Bool { VoiceChoice.isRecording(character) }
     private var canDescribe: Bool { engine.isDownloaded(LocalVoiceCatalog.qwen) && LocalVoiceEngine.canRun(LocalVoiceCatalog.qwen) }
 
     var body: some View {
@@ -48,7 +54,9 @@ struct ChosenVoiceBlock: View {
                 actions
             }
 
-            if let making {
+            if draft.isOpen {
+                recordingRows
+            } else if let making {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Making voice \(making) of \(Self.count)…")
@@ -56,8 +64,9 @@ struct ChosenVoiceBlock: View {
                         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                 }
             } else if isChosen && !choosing {
-                takeRow(character.voiceReference ?? "", name: character.name, use: false)
+                takeRow(character.voiceReference ?? "", name: isRecording ? (character.voiceReferenceRecording ?? character.name) : character.name, use: false)
                 if let words = character.voiceReferenceText, !words.isEmpty { quoted(words) }
+                if isRecording, let note = VoiceChoice.scriptNote(for: character, in: project) { small(note) }
             } else if !takes.isEmpty {
                 ForEach(Array(takes.enumerated()), id: \.element) { index, take in
                     takeRow(take, name: "Voice \(Self.letters[index % Self.letters.count])", use: true)
@@ -72,7 +81,7 @@ struct ChosenVoiceBlock: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let problem {
+            if let problem = draft.problem ?? problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(.orange)
@@ -80,26 +89,106 @@ struct ChosenVoiceBlock: View {
             }
         }
         .onAppear(perform: lookForTakes)
-        .onDisappear { player?.stop() }
+        .onDisappear {
+            player?.stop()
+            draft.stop()
+        }
+        .onChange(of: character.characterId) { _, _ in draft.cancel() }
+    }
+
+    /// A recording that has been chosen: hear the part that is kept, type its words, use it.
+    private var recordingRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button { draft.togglePlay() } label: {
+                    Image(systemName: draft.isPlaying ? "stop.fill" : "play.fill")
+                        .font(.system(size: 11))
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Color.accentColor.opacity(0.18)))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help(draft.isPlaying ? "Stop" : "Play the part that is used")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(draft.fileName).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    Text(draft.length).font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .quaternarySystemFill)))
+
+            TextField("The words spoken in the recording", text: $draft.words, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .lineLimit(2...5)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
+                .accessibilityIdentifier("chosen-voice-recording-words")
+            small(draft.guidance)
+            if let caution = draft.caution {
+                Label(caution, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = VoiceChoice.scriptNote(for: character, in: project) { small(note) }
+            HStack(spacing: 6) {
+                Button("Use this voice") { useRecording() }
+                    .disabled(!draft.canUse)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("chosen-voice-recording-use")
+                Button("Cancel") { draft.cancel() }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func small(_ words: String) -> some View {
+        Text(words)
+            .font(.system(size: 10))
+            .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var recordingButton: some View {
+        Button(isRecording ? "Use another recording…" : "Use a recording…") {
+            player?.stop()
+            playing = nil
+            problem = nil
+            draft.choose(for: character.name)
+        }
+        .help("Make a recording of an actor \(character.name)'s voice: every line voiced on this Mac then copies it.")
+        .accessibilityIdentifier("chosen-voice-recording")
+    }
+
+    private func useRecording() {
+        guard draft.use(for: &character, projectFolder: projectFolder) else { return }
+        choosing = false
+        problem = engine.copiesVoices ? nil
+            : "\(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded yet, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac."
     }
 
     private static let count = 3
     private static let letters = ["A", "B", "C", "D", "E", "F"]
 
     private var status: String {
+        if draft.isOpen { return "A recording to copy \(character.name)'s voice from" }
         if making != nil { return "Making voices to choose from" }
-        if isChosen && !choosing { return "Fixed: every line copies this take" }
+        if isChosen && !choosing { return isRecording ? "Fixed: every line copies this recording" : "Fixed: every line copies this take" }
         if !takes.isEmpty { return "Choose one" }
         return "Not fixed: re-made from the description on every line"
     }
 
     @ViewBuilder
     private var actions: some View {
-        if making != nil {
+        if making != nil || draft.isOpen {
             EmptyView()
         } else if isChosen && !choosing {
             HStack(spacing: 6) {
-                Button("Choose again") { chooseAgain() }
+                recordingButton
+                Button(isRecording ? "Make voices instead" : "Choose again") { chooseAgain() }
                     .accessibilityIdentifier("chosen-voice-again")
                 Button("Unfix") {
                     player?.stop()
@@ -112,6 +201,7 @@ struct ChosenVoiceBlock: View {
         } else if !takes.isEmpty {
             HStack(spacing: 6) {
                 Button("Make three more") { make(next: true) }.disabled(!canDescribe)
+                recordingButton
                 if isChosen { Button("Keep the voice I have") { choosing = false } }
             }
             .controlSize(.small)
@@ -120,6 +210,7 @@ struct ChosenVoiceBlock: View {
                 Button("Make three voices to choose from") { make(next: false) }
                     .disabled(!canDescribe)
                     .accessibilityIdentifier("chosen-voice-make")
+                recordingButton
                 if isChosen { Button("Keep the voice I have") { choosing = false } }
             }
             .controlSize(.small)

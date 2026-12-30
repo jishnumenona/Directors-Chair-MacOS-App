@@ -65,7 +65,9 @@ public struct CharacterVoicePlan: Equatable, Sendable {
             case .chosen:
                 return CharacterVoicePlan(
                     model: LocalVoiceCatalog.qwenCopy.displayName, detail: "on this Mac · free",
-                    told: "Every line copies \(character.name)'s chosen voice; the line's emotion is given with it. A line in an Indian script is spoken by svara-TTS instead.",
+                    told: VoiceChoice.isRecording(character)
+                        ? "Every line copies the recording “\(character.voiceReferenceRecording ?? "")”; the line's emotion is given with it. A line in an Indian script is spoken by svara-TTS instead, which cannot copy a voice."
+                        : "Every line copies \(character.name)'s chosen voice; the line's emotion is given with it. A line in an Indian script is spoken by svara-TTS instead.",
                     warning: VoiceChoice.descriptionChanged(for: character)
                         ? "The description below has changed since this voice was chosen. Choose again to hear the new description." : nil)
             case .described, .chosenWithoutModel, .fileMissing:
@@ -88,7 +90,9 @@ public struct CharacterVoicePlan: Equatable, Sendable {
             case .chosenWithoutModel:
                 warning = "A voice is chosen for \(character.name), but \(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description. Download it in Settings › AI Services."
             case .fileMissing:
-                warning = "\(character.name)'s chosen voice is missing from the project's files. Choose again."
+                warning = VoiceChoice.isRecording(character)
+                    ? "\(character.name)'s recording is missing from the project's files. Use the recording again."
+                    : "\(character.name)'s chosen voice is missing from the project's files. Choose again."
             case .described, .chosen:
                 break
             }

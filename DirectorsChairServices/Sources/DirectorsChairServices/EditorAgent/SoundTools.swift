@@ -166,6 +166,13 @@ public enum SoundTools {
                         EditParamSpec("character", .string, "The character, by name or id.", required: true),
                         EditParamSpec("candidate", .integer, "Which take, 1 for the first.", required: true, min: 1, max: 6)
                      ], symbol: "checkmark.seal"),
+        EditToolSpec(id: "sound_voice_sample", category: category, title: "Use a recording as a character's voice",
+                     summary: "Makes a recording of someone speaking (an actor) the character's voice. Up to the first 15 seconds of speech are kept in the project, cut at a pause, with the silence at both ends removed; from then on every line of that character voiced on this Mac copies that voice (the voice-copying model must be downloaded: sound_voice_model_download model copy). Give the words spoken in the kept part, exactly: the model is shown the sound and its words together. Lines in an Indian script are spoken by svara-TTS, which cannot copy a voice. Takes already made are not re-made. Use a person's voice only with their permission.",
+                     params: [
+                        EditParamSpec("character", .string, "The character, by name or id.", required: true),
+                        EditParamSpec("path", .string, "The recording, a sound file on this Mac, as an absolute path. ~ is expanded.", required: true),
+                        EditParamSpec("words", .string, "The words spoken in the recording, as they are said. When the recording is longer than 15 seconds, only the words of the part that is kept.", required: true)
+                     ], symbol: "waveform.badge.mic"),
         EditToolSpec(id: "sound_voice_release", category: category, title: "Stop copying a chosen voice",
                      summary: "The character's voice is made from their description on every line again. The chosen take's file is left in the project.",
                      params: [EditParamSpec("character", .string, "The character, by name or id.", required: true)],
@@ -675,6 +682,8 @@ extension EditorToolHost {
                      "pace": .string(person.voicePace ?? ""), "accent": .string(person.voiceAccent ?? ""),
                      "voiceAge": .string(person.voiceAge ?? ""), "style": .string(person.voiceStyle ?? ""),
                      "chosenVoice": .string(person.voiceReference ?? ""),
+                     "chosenVoiceFrom": .string((person.voiceReference ?? "").isEmpty ? "" : (VoiceChoice.isRecording(person) ? "recording" : "made")),
+                     "recording": .string(VoiceChoice.isRecording(person) ? (person.voiceReferenceRecording ?? "") : ""),
                      "lines": Self.number(counts[person.name.lowercased()] ?? 0)]
                 }),
                 "voices": [
@@ -742,6 +751,46 @@ extension EditorToolHost {
                     "copied": .bool(copies),
                     "note": .string(copies ? "\(person.name)'s lines now copy this voice. Voice them again (sound_lines_voice with regenerate) to hear it."
                                     : "Chosen, but the voice-copying model is not downloaded, so lines are still made from the description: call sound_voice_model_download with model copy.")]
+
+        case "sound_voice_sample":
+            let wanted = try args.requireString("character")
+            guard let index = SoundDesk.characterIndex(wanted, in: project), let folder = bridge.projectFolder else {
+                throw EditError.notFound("sound_voice_sample: there is no character called “\(wanted)”.")
+            }
+            let person = project.characters[index]
+            let file = URL(fileURLWithPath: (try args.requireString("path") as NSString).expandingTildeInPath)
+            guard FileManager.default.fileExists(atPath: file.path) else {
+                throw EditError.notFound("sound_voice_sample: there is no file at \(file.path).")
+            }
+            let words = try args.requireString("words")
+            var kept: VoiceChoice.Recording?
+            do {
+                try change(bridge) { kept = try VoiceChoice.use(recording: file, words: words, for: person.characterId, in: &$0, projectFolder: folder) }
+            } catch let problem as VoiceChoice.Problem {
+                throw EditError.invalid("sound_voice_sample: \(problem.message)")
+            }
+            let copies = SoundTools.voiceEngine.copiesVoices
+            let lines = VoiceChoice.lines(of: person, in: project)
+            var notes: [String] = []
+            if let kept, kept.wasCut {
+                notes.append(String(format: "The recording is %.1f s long; its first %.1f s are kept, so the words must be the words of that part only.", kept.fileSeconds, kept.seconds))
+            }
+            notes.append(copies ? "\(person.name)'s lines now copy this voice. Voice them again (sound_lines_voice with regenerate) to hear it."
+                                : "Kept, but the voice-copying model is not downloaded, so lines are still made from the description: call sound_voice_model_download with model copy.")
+            if lines.indianScript > 0 {
+                notes.append("\(lines.indianScript) of \(person.name)'s \(lines.all) lines are in an Indian script: those are spoken by svara-TTS, which cannot copy a voice.")
+            }
+            if let caution = VoiceChoice.wordsCaution(words) { notes.append(caution) }
+            if SoundTools.voiceService != "device" {
+                notes.append("Dialogue is not voiced on this Mac at the moment, so the recording is not used until it is (sound_voice_engine_set).")
+            }
+            return ["ok": true, "character": .string(person.name), "voice": .string(VoiceChoice.chosenPath(of: person)),
+                    "recording": .string(file.lastPathComponent),
+                    "seconds": .number(((kept?.seconds ?? 0) * 100).rounded() / 100),
+                    "fileSeconds": .number(((kept?.fileSeconds ?? 0) * 100).rounded() / 100),
+                    "cut": .bool(kept?.wasCut ?? false), "copied": .bool(copies),
+                    "linesInAnIndianScript": .number(Double(lines.indianScript)), "lines": .number(Double(lines.all)),
+                    "note": .string(notes.joined(separator: " "))]
 
         case "sound_voice_release":
             let wanted = try args.requireString("character")

@@ -228,6 +228,89 @@ final class LocalVoiceLiveCheck: XCTestCase {
                              "a chosen voice should hold better than one made afresh on every line")
     }
 
+    /// DC-0191: a recording of someone speaking becomes a character's
+    /// voice, with the real copying model, through the app's own route.
+    /// For each case in `<folder>/cases.json` (name, recording, words,
+    /// other: a different person's recording, gender) it keeps the
+    /// recording as the app does, speaks three lines copied from it and
+    /// the same three made from the description, writes every take, and
+    /// prints how alike each is to the recording and to the other person.
+    ///
+    ///   TEST_RUNNER_DC_VOICE_RECORDING=<folder>
+    func testARecordingIsTheVoiceOfEveryLine() async throws {
+        guard let outPath = ProcessInfo.processInfo.environment["DC_VOICE_RECORDING"] else {
+            throw XCTSkip("Set TEST_RUNNER_DC_VOICE_RECORDING to run the live check.")
+        }
+        struct Case: Decodable { let name, recording, words, other, gender: String }
+        let out = URL(fileURLWithPath: outPath)
+        let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: out.appendingPathComponent("cases.json")))
+        let engine = LocalVoiceEngine.shared
+        XCTAssertTrue(engine.copiesVoices, "the voice-copying model is not downloaded")
+        let saved = AIServiceClient.onDeviceSpeechEngine
+        AIServiceClient.onDeviceSpeechEngine = engine
+        defer { AIServiceClient.onDeviceSpeechEngine = saved }
+        let lines: [(name: String, text: String, emotion: String?)] = [
+            ("1 plain", "The second reel is in the tin by the door. Bring it up when you come.", nil),
+            ("2 furious", "Get out. I mean it. Take the reels and get out of my booth.", "furious, spitting the words"),
+            ("3 close to tears", "Forty years I kept this place running. Forty years, and they send a letter.", "quiet, close to tears")
+        ]
+        let core = QwenVoiceCore()
+        let directory = engine.directory(of: LocalVoiceCatalog.qwenCopy.id)
+        for one in cases {
+            let folder = out.appendingPathComponent("project \(one.name)")
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var person = Character(name: one.name, gender: one.gender)
+            person.age = 40
+            let kept = try VoiceChoice.use(recording: URL(fileURLWithPath: one.recording), words: one.words, for: &person, projectFolder: folder)
+            print("VOICE-RECORDING \(one.name): kept \(String(format: "%.2f", kept.seconds)) s of \(String(format: "%.2f", kept.fileSeconds)) s\(kept.wasCut ? " (cut)" : "")")
+            var described = person
+            VoiceChoice.letGo(of: &described)
+
+            var made: [(way: String, name: String, file: URL)] = []
+            for (way, who) in [("copied", person), ("described", described)] {
+                for line in lines {
+                    let request = SpeechGenerationRequest.line(text: line.text, characterName: one.name, character: who,
+                                                               delivery: line.emotion, provider: .onDevice, projectFolder: folder)
+                    XCTAssertEqual(request.voiceReference != nil, way == "copied")
+                    let started = Date()
+                    let sound = try await engine.speak(request)
+                    let file = out.appendingPathComponent("\(one.name) \(way) \(line.name).wav")
+                    try sound.write(to: file)
+                    let take = try LocalVoiceSound.read(file)
+                    let seconds = Double(take.samples.count) / Double(take.sampleRate)
+                    XCTAssertGreaterThan(seconds, 0.5, "\(one.name) \(way) \(line.name)")
+                    XCTAssertLessThan(seconds, 20, "\(one.name) \(way) \(line.name)")
+                    print("VOICE-RECORDING \(one.name) \(way) \(line.name): \(String(format: "%.1f", seconds)) s of speech, made in \(Int(Date().timeIntervalSince(started))) s")
+                    made.append((way, line.name, file))
+                }
+            }
+
+            let own = try LocalVoiceSound.read(folder.appendingPathComponent(VoiceChoice.chosenPath(of: person)))
+            let other = try LocalVoiceSound.read(URL(fileURLWithPath: one.other))
+            var toOwn: [String: [Float]] = [:], toOther: [String: [Float]] = [:]
+            for take in made {
+                let sound = try LocalVoiceSound.read(take.file)
+                let near = try await core.likeness(of: own.samples, sampleRate: own.sampleRate,
+                                                   to: sound.samples, sampleRate: sound.sampleRate, modelDirectory: directory)
+                let far = try await core.likeness(of: other.samples, sampleRate: other.sampleRate,
+                                                  to: sound.samples, sampleRate: sound.sampleRate, modelDirectory: directory)
+                toOwn[take.way, default: []].append(near)
+                toOther[take.way, default: []].append(far)
+                print("VOICE-RECORDING \(one.name) \(take.way) \(take.name): likeness to the recording \(String(format: "%.2f", near)), to the other person \(String(format: "%.2f", far))")
+            }
+            let between = try await core.likeness(of: own.samples, sampleRate: own.sampleRate,
+                                                  to: other.samples, sampleRate: other.sampleRate, modelDirectory: directory)
+            let mean: ([Float]) -> Float = { $0.isEmpty ? 0 : $0.reduce(0, +) / Float($0.count) }
+            print("VOICE-RECORDING \(one.name) MEAN: copied→recording \(String(format: "%.2f", mean(toOwn["copied"] ?? []))), copied→other \(String(format: "%.2f", mean(toOther["copied"] ?? []))), described→recording \(String(format: "%.2f", mean(toOwn["described"] ?? []))), recording↔other \(String(format: "%.2f", between))")
+            XCTAssertGreaterThan(mean(toOwn["copied"] ?? []), mean(toOwn["described"] ?? []),
+                                 "\(one.name): lines copied from the recording should sound more like it than lines made from the description")
+            XCTAssertGreaterThan(mean(toOwn["copied"] ?? []), mean(toOther["copied"] ?? []),
+                                 "\(one.name): lines copied from the recording should sound more like it than like someone else")
+        }
+        await core.unload()
+    }
+
     /// How alike the voices in some takes are to the first of them, by the
     /// copying model's measure (for reading the numbers the check above prints).
     ///

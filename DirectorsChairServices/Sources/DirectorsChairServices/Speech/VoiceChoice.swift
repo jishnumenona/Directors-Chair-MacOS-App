@@ -174,6 +174,118 @@ public enum VoiceChoice {
         character.voiceReference = chosenPath(of: character)
         character.voiceReferenceText = line.trimmingCharacters(in: .whitespacesAndNewlines)
         character.voiceReferenceDescription = description(of: character)
+        character.voiceReferenceRecording = nil
+    }
+
+    // MARK: - A recording as the voice (DC-0191)
+
+    /// The part of a recording a voice is copied from.
+    public struct Recording: Equatable, Sendable {
+        /// Mono samples between -1 and 1, silence at both ends removed.
+        public var samples: [Float]
+        public var sampleRate: Int
+        /// How long the file given is.
+        public var fileSeconds: Double
+        /// True when the file held more speech than can be copied, so only its start is kept.
+        public var wasCut: Bool
+
+        /// How much is kept.
+        public var seconds: Double { Double(samples.count) / Double(max(1, sampleRate)) }
+        /// The kept part as a sound file.
+        public var wav: Data { LocalVoiceSound.wav(samples: samples, sampleRate: sampleRate) }
+    }
+
+    /// Less speech than this says too little about a voice to copy it.
+    public static let shortestRecordingSeconds: Double = 2
+
+    /// Whether the character's voice is a recording the owner brought in, not a take made from the description.
+    public static func isRecording(_ character: Character) -> Bool {
+        !(character.voiceReference ?? "").isEmpty && !(character.voiceReferenceRecording ?? "").isEmpty
+    }
+
+    /// Reads a recording of someone speaking and keeps the part a voice can
+    /// be copied from: the silence at both ends is removed, and when more
+    /// than `LocalVoiceReference.longestSeconds` is left, only the start is
+    /// kept, cut at the last pause before that length when there is one
+    /// (so the words typed for it end on a whole word).
+    public static func prepared(recording file: URL) throws -> Recording {
+        let name = file.lastPathComponent
+        let take: LocalVoiceAudio
+        do { take = try LocalVoiceSound.read(file) } catch {
+            throw Problem("“\(name)” cannot be read as sound. Use a WAV, AIFF, MP3 or M4A file.")
+        }
+        guard take.sampleRate > 0, take.samples.contains(where: { abs($0) > 0.003 }) else {
+            throw Problem("“\(name)” is silent.")
+        }
+        let rate = take.sampleRate
+        var kept = LocalVoiceSound.trimmed(take.samples.map { $0.isFinite ? $0 : 0 }, sampleRate: rate)
+        let limit = Int(LocalVoiceReference.longestSeconds * Double(rate))
+        var cut = false
+        if kept.count > limit {
+            cut = true
+            // The last pause that starts after five seconds and before the limit.
+            let pauses = SoundBuffer(sampleRate: Double(rate), channels: [kept]).quietStretches(below: -40, atLeast: 0.15)
+            let at = pauses.last { $0.lowerBound >= 5 * rate && $0.lowerBound <= limit }
+                .map { min(limit, $0.lowerBound + min($0.count / 2, rate / 10)) } ?? limit
+            kept = Array(kept.prefix(at))
+            // A cut in the middle of a sound would click.
+            let fade = min(kept.count, rate / 50)
+            for step in 0..<fade { kept[kept.count - 1 - step] *= Float(step) / Float(max(1, fade)) }
+        }
+        let seconds = Double(kept.count) / Double(rate)
+        guard seconds >= shortestRecordingSeconds else {
+            throw Problem("“\(name)” holds \(String(format: "%.1f", seconds)) seconds of speech. Use a recording with 3 to \(Int(LocalVoiceReference.longestSeconds)) seconds of the actor speaking.")
+        }
+        return Recording(samples: kept, sampleRate: rate,
+                         fileSeconds: Double(take.samples.count) / Double(rate), wasCut: cut)
+    }
+
+    /// Makes a recording the character's voice. The kept part is written to
+    /// the character's own file in the project, with the words spoken in
+    /// it; from then on every line of theirs voiced on this Mac copies it.
+    /// `words` are the words spoken in the kept part: the copying model is
+    /// shown the sound and its words together.
+    @discardableResult
+    public static func use(recording file: URL, words: String, for character: inout Character, projectFolder: URL) throws -> Recording {
+        let spoken = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !spoken.isEmpty else {
+            throw Problem("Type the words spoken in the recording. The voice is copied from the sound and its words together.")
+        }
+        let recording = try prepared(recording: file)
+        let target = projectFolder.appendingPathComponent(chosenPath(of: character))
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try recording.wav.write(to: target, options: .atomic)
+        character.voiceReference = chosenPath(of: character)
+        character.voiceReferenceText = spoken
+        // A recording is not made from the description, so there is nothing to compare it with later.
+        character.voiceReferenceDescription = nil
+        character.voiceReferenceRecording = file.lastPathComponent
+        return recording
+    }
+
+    @discardableResult
+    public static func use(recording file: URL, words: String, for characterId: String, in project: inout Project, projectFolder: URL) throws -> Recording {
+        guard let index = project.characters.firstIndex(where: { $0.characterId == characterId }) else {
+            throw Problem("There is no such character.")
+        }
+        return try use(recording: file, words: words, for: &project.characters[index], projectFolder: projectFolder)
+    }
+
+    /// A caution about the words typed for a recording, or nil. Measured
+    /// 2026-12-30 with a Malayalam recording: the voice was copied (0.98
+    /// alike) but English lines came out about twice as long as with an
+    /// English recording.
+    public static func wordsCaution(_ words: String) -> String? {
+        guard let language = LocalVoiceScript.indianLanguage(of: words) else { return nil }
+        return "These words are in \(language) script, which the copying model does not speak. In a trial the voice was still copied, but lines came out about twice as long. A recording of the actor speaking English copies more reliably."
+    }
+
+    /// How many of a character's lines a chosen voice cannot reach: those
+    /// written in an Indian script, which the model that copies does not speak.
+    public static func lines(of character: Character, in project: Project) -> (all: Int, indianScript: Int) {
+        let own = project.sequences.flatMap(\.scenes).flatMap(\.dialogues)
+            .filter { $0.character.caseInsensitiveCompare(character.name) == .orderedSame }
+        return (own.count, own.filter { LocalVoiceScript.indianLanguage(of: FilmClock.plainText($0.text)) != nil }.count)
     }
 
     /// The takes to choose from that are in the project now, in order.
@@ -186,6 +298,7 @@ public enum VoiceChoice {
         character.voiceReference = nil
         character.voiceReferenceText = nil
         character.voiceReferenceDescription = nil
+        character.voiceReferenceRecording = nil
     }
 
     /// Goes back to a voice made from the description on every line. The chosen take's file is left on disk.

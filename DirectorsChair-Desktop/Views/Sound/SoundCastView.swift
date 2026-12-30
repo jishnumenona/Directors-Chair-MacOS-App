@@ -10,12 +10,15 @@
 import SwiftUI
 import DirectorsChairCore
 import DirectorsChairServices
+import DirectorsChairViews
 
 struct SoundCastView: View {
     @ObservedObject var desk: SoundDeskModel
     let project: Project
     @EnvironmentObject var coordinator: AppCoordinator
     @State private var showAllVoices = false
+    /// DC-0191: a recording chosen to be the selected character's voice, waiting for its words.
+    @StateObject private var recordingDraft = VoiceRecordingDraft()
 
     // The same lists as the character's Voice page, where a voice is defined.
     static let tones = VoiceAttributes.tones
@@ -32,9 +35,9 @@ struct SoundCastView: View {
         let (symbol, words, colour): (String, String, Color) = {
             switch state {
             case .described:
-                return ("waveform.badge.plus", "No voice chosen: made from the description on every line. Choose one in Character design.", SoundLook.soft)
+                return ("waveform.badge.plus", "No voice chosen: made from the description on every line. Choose one in Character design, or use a recording above.", SoundLook.soft)
             case .chosen:
-                return ("checkmark.seal.fill", "A voice is chosen: every line copies it.", SoundLook.soft)
+                return ("checkmark.seal.fill", VoiceChoice.isRecording(person) ? "Every line copies the recording above." : "A voice is chosen: every line copies it.", SoundLook.soft)
             case .chosenWithoutModel:
                 return ("exclamationmark.triangle.fill", "A voice is chosen, but \(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description.", SoundLook.amber)
             case .fileMissing:
@@ -223,6 +226,8 @@ struct SoundCastView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            actorsVoice(person)
+
             if SoundDesk.voicedOnThisMac {
                 VStack(alignment: .leading, spacing: 8) {
                     SoundLook.label("On this Mac")
@@ -363,6 +368,129 @@ struct SoundCastView: View {
         .onTapGesture { set(person, .init(voice: voice)) }
         .help(chosen ? "\(voice) is \(person.name)'s voice" : "Click to give \(person.name) this voice")
         .accessibilityIdentifier("sound-voice-\(voice)")
+    }
+
+    // MARK: - An actor's recording as the voice (DC-0191)
+
+    /// A recording of an actor speaking as this character's voice: every
+    /// line voiced on this Mac copies it.
+    @ViewBuilder
+    private func actorsVoice(_ person: Character) -> some View {
+        let recorded = VoiceChoice.isRecording(person)
+        VStack(alignment: .leading, spacing: 8) {
+            SoundLook.label("Actor's voice")
+            if recordingDraft.isOpen {
+                HStack(spacing: 10) {
+                    Button { recordingDraft.togglePlay() } label: {
+                        ZStack {
+                            Circle().stroke(Color.white.opacity(0.2), lineWidth: 1)
+                            Image(systemName: recordingDraft.isPlaying ? "stop.fill" : "play.fill").font(.system(size: 9))
+                                .foregroundColor(SoundLook.text)
+                        }
+                        .frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(.plain)
+                    .help(recordingDraft.isPlaying ? "Stop" : "Play the part that is used")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(recordingDraft.fileName).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(recordingDraft.length).font(.system(size: 11).monospacedDigit()).foregroundColor(SoundLook.dim)
+                    }
+                    Spacer(minLength: 8)
+                }
+                TextField("The words spoken in the recording", text: $recordingDraft.words, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13).italic())
+                    .lineLimit(2...5)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(SoundLook.stage))
+                    .accessibilityIdentifier("sound-cast-recording-words")
+                castNote(recordingDraft.guidance)
+                if let caution = recordingDraft.caution { castWarning(caution) }
+                HStack(spacing: 8) {
+                    Button("Use this voice") { useRecording(for: person) }
+                        .buttonStyle(SoundButtonStyle(kind: .tinted))
+                        .disabled(!recordingDraft.canUse)
+                        .accessibilityIdentifier("sound-cast-recording-use")
+                    Button("Cancel") { recordingDraft.cancel() }
+                        .buttonStyle(SoundButtonStyle())
+                }
+            } else {
+                if recorded {
+                    HStack(spacing: 10) {
+                        SoundPlayButton(desk: desk, path: person.voiceReference ?? "")
+                            .help("Hear the recording \(person.name)'s voice is copied from")
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(person.voiceReferenceRecording ?? "").font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1).truncationMode(.middle)
+                            if let words = person.voiceReferenceText, !words.isEmpty {
+                                Text("“\(words)”").font(.system(size: 11).italic()).foregroundColor(SoundLook.dim).lineLimit(2)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                    }
+                    .accessibilityIdentifier("sound-cast-recording")
+                } else {
+                    castNote("Choose a recording of an actor speaking, 3 to 15 seconds, and type its words. Every line of \(person.name)'s voiced on this Mac then copies that voice.")
+                }
+                HStack(spacing: 8) {
+                    Button {
+                        desk.stop()
+                        recordingDraft.choose(for: person.name)
+                    } label: {
+                        Label(recorded ? "Use another recording…" : "Use a recording…", systemImage: "waveform.badge.mic").lineLimit(1).fixedSize()
+                    }
+                    .buttonStyle(SoundButtonStyle())
+                    .accessibilityIdentifier("sound-cast-recording-choose")
+                    if recorded {
+                        Button("Stop copying") {
+                            desk.stop()
+                            desk.change { try VoiceChoice.letGo(of: person.characterId, in: &$0) }
+                        }
+                        .buttonStyle(SoundButtonStyle())
+                        .help("\(person.name)'s voice is made from the description again. The recording stays in the project's files.")
+                    }
+                }
+            }
+            if let problem = recordingDraft.problem { castWarning(problem) }
+            if recorded || recordingDraft.isOpen {
+                // What stands between the recording and a line spoken in it.
+                if !SoundDesk.voicedOnThisMac {
+                    castWarning("Dialogue is voiced by an online service, which cannot copy a voice. Set Dialogue Voices to On this Mac in Settings › AI Services to use the recording.")
+                } else if !LocalVoiceEngine.shared.copiesVoices {
+                    castWarning("\(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac.")
+                }
+                if let note = VoiceChoice.scriptNote(for: person, in: project) { castWarning(note) }
+                if recorded { castNote("Lines already voiced keep the voice they have. Voice them again to hear them in this one.") }
+            }
+        }
+        .onChange(of: person.characterId) { _, _ in recordingDraft.cancel() }
+    }
+
+    private func castNote(_ words: String) -> some View {
+        Text(words).font(.system(size: 11)).foregroundColor(SoundLook.dim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func castWarning(_ words: String) -> some View {
+        Label(words, systemImage: "exclamationmark.triangle.fill")
+            .font(.system(size: 11)).foregroundColor(SoundLook.amber)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func useRecording(for person: Character) {
+        guard let folder else {
+            recordingDraft.problem = "Save the project first: the recording is kept in the project's folder."
+            return
+        }
+        var changed = person
+        guard recordingDraft.use(for: &changed, projectFolder: folder) else { return }
+        desk.change { project in
+            guard let index = project.characters.firstIndex(where: { $0.characterId == person.characterId }) else { return }
+            project.characters[index].voiceReference = changed.voiceReference
+            project.characters[index].voiceReferenceText = changed.voiceReferenceText
+            project.characters[index].voiceReferenceDescription = changed.voiceReferenceDescription
+            project.characters[index].voiceReferenceRecording = changed.voiceReferenceRecording
+        }
     }
 
     // MARK: - Small rules

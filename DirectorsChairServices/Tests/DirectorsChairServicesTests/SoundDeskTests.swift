@@ -313,8 +313,8 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 34)
-        XCTAssertEqual(SoundTools.ids.count, 34, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 35)
+        XCTAssertEqual(SoundTools.ids.count, 35, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")

@@ -404,10 +404,12 @@ What the block shows:
 
 | Status | Meaning | Buttons |
 |---|---|---|
-| "Not fixed: re-made from the description on every line" | No voice is chosen | **Make three voices to choose from** |
+| "Not fixed: re-made from the description on every line" | No voice is chosen | **Make three voices to choose from**, **Use a recording…** |
 | "Making voices to choose from" | The voices are being made | None |
-| "Choose one" | Three takes are ready | Play, **Use this voice**, **Make three more** |
-| "Fixed: every line copies this take" | A voice is chosen | Play, **Choose again**, **Unfix** |
+| "Choose one" | Three takes are ready | Play, **Use this voice**, **Make three more**, **Use a recording…** |
+| "Fixed: every line copies this take" | A voice is chosen | Play, **Use a recording…**, **Choose again**, **Unfix** |
+| "A recording to copy <Name>'s voice from" | A recording has been chosen and waits for its words | Play, **Use this voice**, **Cancel** |
+| "Fixed: every line copies this recording" | The voice is a recording | Play, **Use another recording…**, **Make voices instead**, **Unfix** |
 
 - **Choose again** shows the three takes made last, if they are still in the project, with **Make three more** and **Keep the voice I have**. The chosen voice stays in use until you press **Use this voice** on another take.
 - **Unfix** goes back to a voice made from the description on every line. The chosen take's file stays in the project folder.
@@ -432,8 +434,41 @@ What does not work:
 
 - A take longer than 15 seconds cannot be chosen: "That take is N seconds long; a voice can be copied from at most 15. Use a shorter line."
 - A voice cannot be chosen for an online service. Google's voices are chosen by name, as before.
-- A recording of a real person cannot be brought in as a character's voice. There is no control and no tool for it.
 - Choosing a voice does not re-make takes. Voice the lines again.
+
+## Use a recording of an actor as the voice
+
+Instead of a voice the app makes, the character's voice can be a recording of a person speaking, such as the actor cast in the part. Every line of the character voiced on this Mac then copies that person's voice.
+
+**Where:** the same block, "<Name>'s voice", on **Story Design › Characters**, a character, **Voice**. The same control is in **Sound › Cast**, under **ACTOR'S VOICE** (see [Sound](06-sound.md#an-actors-recording-as-the-voice)).
+
+Before you start: download **Qwen3-TTS Voice Copy** (Voice Design is not needed for this), and have a sound file of the person speaking: 3 to 15 seconds, one voice, no music behind it. WAV, AIFF, MP3 and M4A files are read. Use a person's voice only with their permission.
+
+1. Press **Use a recording…** and choose the file.
+2. The block shows the file's name and how much of it is used, for example "8.5 s", or "the first 13.1 s of 20.9 s" for a longer file. Press the play button to hear the part that is used.
+3. Type the words spoken in that part into **The words spoken in the recording**, as they are said. The voice is copied from the sound and its words together, so words that do not match give a worse copy.
+4. Press **Use this voice**. The block now reads "Fixed: every line copies this recording", with the file's name and the words.
+5. Voice the character's lines again in Sound ([Voice lines](06-sound.md#voice-lines)).
+
+What is kept: up to the first 15 seconds of speech, with the silence at both ends removed. A longer recording is cut at the last pause that starts between 5 and 15 seconds in, or at 15 seconds when there is no such pause. The kept part is saved in the project folder as the character's `voice.wav`; your file is not changed. It replaces a voice chosen from takes, and choosing a take replaces it.
+
+What the block can say:
+
+| It says | Meaning |
+|---|---|
+| "“<file>” cannot be read as sound. Use a WAV, AIFF, MP3 or M4A file." | The file is not a sound file the Mac can read |
+| "“<file>” is silent." | Nothing in it is loud enough to be speech |
+| "“<file>” holds N seconds of speech. Use a recording with 3 to 15 seconds of the actor speaking." | Less than 2 seconds are left once the silence is removed |
+| "These words are in <language> script, which the copying model does not speak. In a trial the voice was still copied, but lines came out about twice as long. A recording of the actor speaking English copies more reliably." | A caution, not a refusal: you can still press **Use this voice** |
+| "N of <Name>'s M lines are in an Indian script. svara-TTS speaks those, and it cannot copy a voice." | Those lines will not sound like the recording |
+| "Qwen3-TTS Voice Copy is not downloaded yet, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac." | The recording is kept and is used once the model is downloaded |
+
+What does not work:
+
+- A line written in an Indian script is spoken by svara-TTS, which cannot copy a voice. For a character who speaks only Malayalam, Hindi or another Indian language, a recording changes nothing.
+- An online voice service never uses the recording.
+- The emotion of a line is still given to the model as words; how far a copied voice follows it has not been measured.
+- A recording is not checked against the description. Gender, age and tone on the Voice tab are not used for lines that copy a recording.
 - The line the three voices speak cannot be changed on this page. An agent can give its own line (see below).
 
 **What it saves:** the chosen take, as a sound file in the project folder (`assets/audio/voices/<character id>/voice.wav`), and on the character the path of that file, the words spoken in it and the description it was made from. The takes to choose from are kept beside it until the next three replace them. The keys are in [The project file](12-project-file.md#characters).

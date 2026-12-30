@@ -305,7 +305,7 @@ Downloaded voice models that speak dialogue with no server and no cost per line.
 | Model | Download | What it does | Speaks |
 |---|---|---|---|
 | **Qwen3-TTS Voice Design** | 3.08 GB | "Builds each character's voice from their description and speaks the line with its emotion, given in plain words." | English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian |
-| **Qwen3-TTS Voice Copy** | 3.10 GB | "Keeps each character's chosen voice the same on every line, by copying a take you have approved." It is used only for a character whose voice you have chosen: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character) | The same ten languages |
+| **Qwen3-TTS Voice Copy** | 3.10 GB | "Keeps each character's chosen voice the same on every line, by copying a take you have approved." It is used only for a character whose voice you have chosen or whose voice is a recording of an actor: see "Choose a voice for a character" and "Use a recording of an actor as the voice" in [Story Design](04-story-design.md#choose-a-voice-for-a-character) | The same ten languages |
 | **svara-TTS** | 3.61 GB (3.53 GB plus a 0.08 GB sound decoder) | "Indian languages, with a man's and a woman's voice in each. Emotion is one of happy, sad, angry or afraid." | Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Punjabi and ten more, with Indian English |
 
 To download and use a voice model:

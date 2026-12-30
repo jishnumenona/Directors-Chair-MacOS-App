@@ -167,7 +167,7 @@ Every path stored in `project.json` is relative to the project folder and uses f
 | `assets/visionboard/<file>` | Vision board pictures | `beats[].image_path`, `image_paths` |
 | `assets/audio/dialogues/<line uuid>.wav` | The voice take in use for a line | `dialogues[].audio_file_path` |
 | `assets/audio/dialogues/takes/<line uuid>/takes.json`, `take-<n>.wav` | The kept takes of a line and their index | none: not in `project.json` |
-| `assets/audio/voices/<character id>/voice.wav` | A character's chosen voice: the take that every later line voiced on this Mac copies | `characters[].voice_reference` |
+| `assets/audio/voices/<character id>/voice.wav` | A character's chosen voice: the take, or the kept part of a recording, that every later line voiced on this Mac copies | `characters[].voice_reference` |
 | `assets/audio/voices/<character id>/candidate-<n>.wav`, `candidates.txt` | The takes to choose a voice from (1 to 6), and the words spoken in them | none: not in `project.json` |
 | `assets/audio/sound/<file>` | Sound files attached to sound notes | `sound_notes[].audio_file_path` |
 | `assets/audio/soundtracks/<file>` | Imported music | `soundtracks[].audio_file_path` |
@@ -636,7 +636,8 @@ Each entry of `characters` is one character. The rest of the project points at a
 | `voice_personality` | string | optional | Confident, Nervous, Sarcastic, Cheerful, Melancholic, Aggressive, Calm, Dramatic (none) | Personality of the voice |
 | `voice_reference` | path | optional | (none) | The character's chosen voice: a sound file, `assets/audio/voices/<character id>/voice.wav`. Every later line of the character that is voiced on this Mac copies it. Written by the app when a voice is chosen (see `04-story-design.md`, "Choose a voice for a character"); absent when none is chosen |
 | `voice_reference_text` | string | optional | (none) | The words spoken in that take. The voice-copying model needs them with the take |
-| `voice_reference_description` | string | optional | (none) | The voice description the take was made from. The app compares it with the present description, to say when the description has changed since the voice was chosen |
+| `voice_reference_description` | string | optional | (none) | The voice description the take was made from. The app compares it with the present description, to say when the description has changed since the voice was chosen. Absent when the voice is a recording |
+| `voice_reference_recording` | string | optional | (none) | The name of the sound file the voice was taken from, when the voice is a recording of a person brought in by the owner (see `04-story-design.md`, "Use a recording of an actor as the voice"). Its presence is what says the voice is a recording and not a take the app made. Absent otherwise |
 | `traits` | {string: number} | optional | 0 to 100 for each facet (all 25 facets at 50) | Personality. Forgiving: a list of facet names is also read (each named facet becomes 75), and anything else becomes all 50 |
 | `legacy_traits` | {string: number} | optional | (none) | Trait names that are not facets, moved here when the file is read |
 | `traits_last_calibrated` | date | optional | (none) | When the traits were last analysed |
@@ -1786,7 +1787,7 @@ Which service makes the pictures is a setting of the app on this Mac (see `09-ai
 |---|---|
 | Every line's `character` is exactly a character's `name` | The voice is the speaker's |
 | Every speaking character has `gender`, `age` and the voice keys the chosen voice service uses | They decide which voice speaks and how |
-| For dialogue voiced on this Mac, each speaking character has a chosen voice (`voice_reference`, with its file in the folder) | Without one the voice is built afresh from the description for every line, and one character can sound like different people. Do not write these three keys by hand: choose the voice in the app, or with `sound_voice_candidates` and `sound_voice_choose` (MCP) |
+| For dialogue voiced on this Mac, each speaking character has a chosen voice (`voice_reference`, with its file in the folder) | Without one the voice is built afresh from the description for every line, and one character can sound like different people. Do not write these keys by hand: choose the voice in the app, or with `sound_voice_candidates` and `sound_voice_choose` (MCP), or bring in a recording with `sound_voice_sample` |
 | A line that needs a particular reading has `delivery` | It is the direction given to the voice. Without it the line is voiced from its `tags` |
 | The voice file is at the path in the line's `audio_file_path`, and a voiced line has no `manual_duration` (or one at least as long as its take) | The line then lasts as long as its take. A shorter `manual_duration` cuts the take off: see [How timing is stored](#how-timing-is-stored) |
 

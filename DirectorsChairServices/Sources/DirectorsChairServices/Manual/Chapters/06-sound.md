@@ -219,12 +219,39 @@ When dialogue is voiced on this Mac, the panel's **ON THIS MAC** block starts wi
 
 | The line reads | Meaning |
 |---|---|
-| "No voice chosen: made from the description on every line. Choose one in Character design." | The voice is built afresh for every line and can differ from line to line |
+| "No voice chosen: made from the description on every line. Choose one in Character design, or use a recording above." | The voice is built afresh for every line and can differ from line to line |
 | "A voice is chosen: every line copies it." | Every line copies the chosen take |
+| "Every line copies the recording above." | The voice is a recording brought in under **ACTOR'S VOICE** |
 | "A voice is chosen, but Qwen3-TTS Voice Copy is not downloaded, so lines are still made from the description." | Download the model in Settings › AI Services |
 | "The chosen voice is missing from the project's files. Choose again in Character design." | The take's file is gone; lines are made from the description |
 
-A voice is not chosen here. Press **Character design** and use the Voice tab: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
+A voice made by the app is not chosen here. Press **Character design** and use the Voice tab: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
+
+## An actor's recording as the voice
+
+The casting panel has a block headed **ACTOR'S VOICE**, under the SPEAKER block. It makes a recording of a person speaking, such as the actor cast in the part, the character's voice: every line of the character voiced on this Mac then copies that voice. The block is shown whichever voice service is chosen, so a recording can be brought in before the service is changed.
+
+1. Select the character in **Sound › Cast**.
+2. Under **ACTOR'S VOICE**, press **Use a recording…** and choose a sound file: 3 to 15 seconds of the person speaking, one voice, no music behind it. WAV, AIFF, MP3 and M4A files are read.
+3. The block shows the file's name and how much of it is used ("8.5 s", or "the first 13.1 s of 20.9 s"). Press the play button to hear that part.
+4. Type the words spoken in that part into **The words spoken in the recording**.
+5. Press **Use this voice**. The block now shows the recording with a play button and its words, and the buttons **Use another recording…** and **Stop copying**.
+6. Voice the character's lines again ([Voice lines](#voice-lines)). The block says so: "Lines already voiced keep the voice they have. Voice them again to hear them in this one."
+
+**Stop copying** goes back to a voice made from the description on every line. The recording's file stays in the project folder.
+
+Warnings the block can show, in amber:
+
+| It says | What to do |
+|---|---|
+| "Dialogue is voiced by an online service, which cannot copy a voice. Set Dialogue Voices to On this Mac in Settings › AI Services to use the recording." | Change the service: see [Choose the dialogue voice service](#choose-the-dialogue-voice-service) |
+| "Qwen3-TTS Voice Copy is not downloaded, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac." | Download the model |
+| "N of <Name>'s M lines are in an Indian script. svara-TTS speaks those, and it cannot copy a voice." | Nothing: those lines keep svara-TTS's own voice |
+| "These words are in <language> script, which the copying model does not speak. …" | Use a recording of the person speaking English if you can |
+
+The rules for what is kept, the refusals and the limits are the same as on the character's Voice page: see "Use a recording of an actor as the voice" in [Story Design](04-story-design.md#use-a-recording-of-an-actor-as-the-voice). Use a person's voice only with their permission.
+
+> **For agents:** `sound_voice_sample` (MCP) does the same with `character`, `path` (the sound file, an absolute path on this Mac) and `words`. It answers with how much was kept (`seconds`, `fileSeconds`, `cut`), whether lines are copied yet (`copied`) and how many of the character's lines are in an Indian script (`linesInAnIndianScript`). `sound_voices_list` says where each chosen voice came from (`chosenVoiceFrom`: `made` or `recording`). `sound_voice_release` stops copying.
 
 **The 30 named voices.** They are Google's online voices. Each has a one-word character.
 
@@ -772,7 +799,8 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **A voice made from a description on this Mac is not the same from line to line.** Qwen3-TTS Voice Design builds the voice again for every line, and one character can sound like different people. Choosing a voice for the character fixes it: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
 - **A chosen voice works only on this Mac and only with Qwen3-TTS Voice Copy downloaded.** An online service never uses it. A line in an Indian script never uses it: svara-TTS speaks that line in its own voice.
 - **Choosing a voice does not re-make takes.** Lines voiced before keep their old takes until you voice them again.
-- **A recording of a real person cannot be made a character's voice.** There is no control and no tool for it. A chosen voice is always one of the takes the app made from the description.
+- **A recording of a person copies their voice only on this Mac, and not for lines in an Indian script.** It needs Qwen3-TTS Voice Copy downloaded and dialogue voiced on this Mac. svara-TTS, which speaks Malayalam, Hindi and the other Indian languages, cannot copy a voice, so those lines do not sound like the recording.
+- **At most 15 seconds of a recording are used, and its words must be typed.** The app does not write the words down for you.
 - **A take longer than 15 seconds cannot be chosen as a voice.**
 - **ElevenLabs dialogue is unproven.** Only the line's words are passed to ElevenLabs: no character setting and no emotion. The app also sends the character's Google voice name where ElevenLabs expects one of its own voice ids. Whether such a request gives a usable take has not been confirmed. The Voice page shows nothing for ElevenLabs beyond "ElevenLabs · online".
 - **An online named voice cannot be changed by the description.** If the named voice is a woman's and the character is Male, you hear a woman. The Voice page warns; the Cast panel does not.

@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 126 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 127 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 126 tools with a JSON Schema each. 32 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 127 tools with a JSON Schema each. 32 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -189,7 +189,7 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | An edited sound file (`sound_file_edit`) | Yes, with `sound_file_restore`, which puts back the first version. This works for WAV files. For a sound that is not a WAV file, the edit is written to a new WAV file beside it and `sound_file_restore` has no earlier version to put back |
 | A change to the project (`project_put`, `project_move`) | Not by a tool. Each change is recorded as one step of the app's own undo, named "Agent Change", so the person can undo it in the app with **Edit › Undo Agent Change**. It is recorded whichever section is on screen, the **Script** section included. You can also put an item back yourself with `project_put`, if you read it with `project_get` before you changed it |
 | A deleted item (`project_delete`) | Not by a tool. The person can undo it in the app, in the same way. To put it back yourself you need the whole item as `project_get` returned it before the delete (with `full: true` for a scene or a sequence), sent again with `project_put`. Files on disk are not removed by the delete |
-| A change to the project's sound (`sound_voice_set`, `sound_voices_cast`, `sound_voice_choose`, `sound_voice_release`, `sound_line_direct`, `sound_lines_direct`, `sound_take_use`, `sound_line_clear_take`, the music and sound-note tools) | Not by an agent: no tool undoes it. The change is one "Agent Change" step of the app's own undo, so the person can undo it in the app, in the same way |
+| A change to the project's sound (`sound_voice_set`, `sound_voices_cast`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_line_direct`, `sound_lines_direct`, `sound_take_use`, `sound_line_clear_take`, the music and sound-note tools) | Not by an agent: no tool undoes it. The change is one "Agent Change" step of the app's own undo, so the person can undo it in the app, in the same way |
 | A picture made by `project_shot_pictures` | The shot's link to the picture is one "Agent Change" step, which the person can undo. The picture files stay in the shot's folder: undo does not remove a file |
 | A picture made by `project_reference_pictures` | The same: each picture stored on its owner is an "Agent Change" step, and the file stays. A costume's front picture made again with `regenerate` is written over the old file, which undo does not bring back |
 | Takes made by `sound_voice_candidates` | Nothing in the project changed. The files stay until the next call for the same character replaces them |
@@ -265,6 +265,7 @@ Files the tools write inside the project folder:
 | Sound | See what is voiced, directed and missing | `sound_overview`, `sound_lines_list` |
 | Sound | Cast voices; choose the voice service; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Sound | For dialogue voiced on this Mac: make a few voices from a character's description, make one of them the character's voice so that every line copies it, or let it go | `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release` |
+| Sound | For dialogue voiced on this Mac: make a recording of an actor speaking the character's voice, so that every line copies the actor | `sound_voice_sample` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Sound | Add, change and remove music tracks (from files on this Mac): where each starts, its level and its fades | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Sound | Write sound notes into scenes, attach sound files, and place each at a moment of the film: against a line, action, narration, shot or scene, or at a second | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -313,7 +314,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 126 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 34 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 127 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 35 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -332,7 +333,7 @@ The server has 126 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: sources and pictures | `agents#tools-sources-and-pictures` | `sources_list`, `source_get`, `source_view`, `source_import`, `sources_rescan`, `picture_generate` |
 | Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_reference_pictures`, `project_shot_pictures`, `assistant_tools`, `assistant_run`, `project_save` |
 | Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_film_mix`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
-| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
+| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -1837,7 +1838,7 @@ Read-only: yes · Changes the project: no · Spends money: no
 
 ### `sound_voices_list`
 
-Lists every character with `id`, `name`, `role`, `gender`, `age` (in years), `voice`, the voice the app would choose for a character without one (`wouldGet`), `tone`, `personality`, `pace`, `accent`, `voiceAge`, `style`, `chosenVoice` (the path of the character's chosen take in the project folder, or an empty text when no voice is chosen) and the number of `lines` they speak. It also lists every voice that can be cast, as women's, men's and other voices. For a character's other fields use `project_get` with `kind: "character"`.
+Lists every character with `id`, `name`, `role`, `gender`, `age` (in years), `voice`, the voice the app would choose for a character without one (`wouldGet`), `tone`, `personality`, `pace`, `accent`, `voiceAge`, `style`, `chosenVoice` (the path of the character's chosen take in the project folder, or an empty text when no voice is chosen), `chosenVoiceFrom` (`made` for a take the app made from the description, `recording` for a recording brought in, or an empty text), `recording` (the name of the file the recording came from, or an empty text) and the number of `lines` they speak. It also lists every voice that can be cast, as women's, men's and other voices. For a character's other fields use `project_get` with `kind: "character"`.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1896,9 +1897,37 @@ Read-only: no · Changes the project: yes (the project) · Spends money: no
 | `character` | string | yes | — | The character, by name or id |
 | `candidate` | integer | yes | 1 to 6 | Which take, 1 for the first |
 
+### `sound_voice_sample`
+
+For dialogue voiced on this Mac. Makes a recording of someone speaking, such as the actor cast in the part, the character's voice. From then on every line of the character that is voiced on this Mac is spoken by Qwen3-TTS Voice Copy, which copies the recording, so the character sounds like that person on every line. It replaces a voice chosen with `sound_voice_choose`, and `sound_voice_choose` replaces it.
+
+What is kept: up to the first 15 seconds of speech. The silence at both ends is removed. When more than 15 seconds are left, the recording is cut at the last pause that starts between 5 and 15 seconds in, or at 15 seconds when there is no such pause. The kept part is written to `assets/audio/voices/<character id>/voice.wav`, as one channel at the recording's own sample rate. The file you give is not changed and not kept. The character gets `voice_reference` (that path), `voice_reference_text` (the `words` you gave) and `voice_reference_recording` (the name of the file you gave); `voice_reference_description` is cleared.
+
+`words` must be the words spoken in the kept part, as they are said. The model is given the sound and its words together and copies badly from words that do not match. You cannot hear the recording: ask the person for the words, or transcribe it with a tool of your own. When the answer has `cut` true, give the words of the first `seconds` only, and call again if the words you gave covered the whole file.
+
+It answers with `character`, `voice` (the path), `recording` (the file's name), `seconds` (how much is kept), `fileSeconds` (how long the file is), `cut`, `copied`, `lines` (how many lines the character speaks), `linesInAnIndianScript` and a `note`. `copied` is false when the voice-copying model is not downloaded: the recording is kept, and lines are still made from the description until you call `sound_voice_model_download` with `model: "copy"`. Takes that exist are not re-made: voice the lines again (`sound_lines_voice` with `character` and `regenerate: true`).
+
+What it cannot do:
+
+- A line written in an Indian script (Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam) is spoken by svara-TTS, which cannot copy a voice. `linesInAnIndianScript` says how many of the character's lines that is. For a character who speaks only such lines the recording changes nothing.
+- `words` in an Indian script are accepted with a caution in `note`. In a trial with a Malayalam recording the voice was copied, but English lines came out about twice as long as with an English recording. A recording of the person speaking English copies more reliably.
+- An online voice service never uses the recording. The `note` says so when dialogue is not voiced on this Mac.
+
+It is refused when there is no file at `path`; when the file cannot be read as sound ("Use a WAV, AIFF, MP3 or M4A file."); when it is silent; when it holds less than 2 seconds of speech; and when `words` is empty. A refusal changes nothing.
+
+Use a person's voice only with their permission. The tool does not ask.
+
+Read-only: no · Changes the project: yes (the project and one file) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `character` | string | yes | — | The character, by name or id |
+| `path` | string | yes | — | The recording, a sound file on this Mac, as an absolute path. `~` is expanded |
+| `words` | string | yes | — | The words spoken in the recording, as they are said. When the recording is longer than 15 seconds, only the words of the part that is kept |
+
 ### `sound_voice_release`
 
-Stops copying a chosen voice: the character's voice is made from the description on every line again. The chosen take's file is left in the project folder. Takes that exist are not re-made.
+Stops copying a chosen voice or a recording: the character's voice is made from the description on every line again. The file is left in the project folder. Takes that exist are not re-made.
 
 Read-only: no · Changes the project: yes (the project) · Spends money: no
 
@@ -1943,7 +1972,7 @@ Read-only: no · Changes the project: no (app-wide: files on this Mac) · Spends
 |---|---|---|---|---|
 | `model` | choice | yes | `qwen`, `svara`, `copy` | `qwen`: Qwen3-TTS Voice Design, about 3.1 GB. `svara`: svara-TTS, about 3.6 GB with its decoder. `copy`: Qwen3-TTS Voice Copy, the voice-copying model, about 3.1 GB |
 
-`copy` is needed only for characters with a chosen voice (`sound_voice_choose`): it speaks their lines by copying the chosen take. It speaks for nobody else.
+`copy` is needed only for characters with a chosen voice (`sound_voice_choose`) or a recording (`sound_voice_sample`): it speaks their lines by copying the chosen take or the recording. It speaks for nobody else.
 
 ### `sound_voice_model_remove`
 
@@ -2440,7 +2469,8 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **Writing emotions always goes online.** `sound_lines_direct`, and `sound_lines_voice` with `direct` true, send a text request to an online service even when text is set to this Mac in Settings.
 - **`sound_lines_voice` with `regenerate` writes over the old take.** Use `sound_line_perform` and `sound_take_use` when the old take should be kept.
 - **`sound_file_restore` works for WAV files only.** An edit to a sound in another format is written to a new WAV file, and no first version is kept for it.
-- **The voice-copying model speaks only for characters with a chosen voice.** Download `copy` when you use `sound_voice_choose`; for every other character it changes nothing.
+- **The voice-copying model speaks only for characters with a chosen voice.** Download `copy` when you use `sound_voice_choose` or `sound_voice_sample`; for every other character it changes nothing.
+- **A recording copies a voice only for lines the copying model can speak.** `sound_voice_sample` does nothing for lines in an Indian script: svara-TTS speaks those in a voice of its own.
 - **`picture_generate` cannot be made to report its cost first**, and its pictures stay loose in the edit's sources until you store a path with `project_put`.
 - **Marker colours are stored but not returned**, and a marker cannot be changed.
 
