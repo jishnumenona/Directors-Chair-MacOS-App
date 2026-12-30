@@ -89,6 +89,8 @@ struct PlaybackView: View {
                 playbackVM?.toggleTrackMute(character)
             }
 
+            // A performance run plays the film to measure it, not to be heard.
+            if PerfScenarioRunner.requestedScenario != nil { playbackVM.isMuted = true }
             buildPlaylist()
             // A playhead left at the film's end (the film ran out last
             // time) opens at the start, as Playback always did.

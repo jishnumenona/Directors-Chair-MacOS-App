@@ -28,7 +28,10 @@ extension TimelineView {
             shotLaneSubLaneCount: viewModel.shotLaneSubLaneCount,
             shotDialogueConnections: viewModel.shotDialogueConnections,
             showShotConnections: viewModel.showShotConnections,
-            playheadTime: viewModel.playheadTime,
+            // The playhead is drawn over this canvas (PlayheadOverRuler):
+            // were it drawn in it, every frame of a film that plays would
+            // draw the whole ruler and every shot's picture again (N-055).
+            playheadTime: nil,
             playheadActive: viewModel.playheadActive,
             userMarkers: viewModel.showUserMarkers ? viewModel.userMarkers : [],
             projectBasePath: projectBasePath,
@@ -226,6 +229,7 @@ extension TimelineView {
         }
         if let add = viewModel.onAddSoundEffect { header.onAddSoundEffect = { add(Double($0)) } }
         if let add = viewModel.onAddScore { header.onAddScore = { add(Double($0)) } }
+        header.playheadClock = viewModel.playhead
         return header
     }
 
@@ -240,7 +244,8 @@ extension TimelineView {
             markers: viewModel.visibleMarkers,
             sceneBoundaries: viewModel.sceneBoundaries,
             sequenceBoundaries: viewModel.sequenceBoundaries,
-            playheadTime: viewModel.playheadTime,
+            // Drawn over this canvas (PlayheadOverTracks), not in it (N-055).
+            playheadTime: nil,
             pxPerSec: viewModel.pxPerSec,
             showThumbs: viewModel.showThumbs,
             mode: viewModel.mode,

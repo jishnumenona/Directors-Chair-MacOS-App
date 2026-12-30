@@ -6,7 +6,9 @@
 //  for the music tracks and sound notes laid under it (DC-0190).
 //  Players are started once at the correct offset and left to play freely —
 //  no per-frame drift correction (which causes audible stutter).
-//  Seeking only happens on explicit user scrub.
+//  Seeking only happens on explicit user scrub. The one exception (N-055):
+//  a music track or sound whose player has stopped while the film is still
+//  inside its place is started again where the film is.
 //
 
 import Foundation
@@ -31,6 +33,9 @@ class PlaybackAudioEngine {
     /// Sounds handed to the system ahead of their moment, with the device
     /// time at which each begins.
     private var pendingStarts: [String: TimeInterval] = [:]
+    /// When a sound whose player had stopped was last started again, in
+    /// device time: one that cannot be started is not tried at every sync.
+    private var restarts: [String: TimeInterval] = [:]
 
     // MARK: - Preloading
 
@@ -190,7 +195,30 @@ class PlaybackAudioEngine {
     /// real seconds. Longer than the gap between two syncs, so while the
     /// film runs every sound starts exactly on its moment instead of at
     /// the first sync after it: an effect placed on a word lands on the word.
-    static let leadTime: TimeInterval = 0.15
+    /// It was 0.15 s; on a busy screen two syncs can be further apart than
+    /// that, and the effect was then noticed late (N-055).
+    static let leadTime: TimeInterval = 0.4
+
+    /// A sound noticed less than this after its moment is begun at its
+    /// first sample, so an effect keeps its attack.
+    static let lateAttack: TimeInterval = 0.15
+
+    /// How far the film's clock and the sound device's may disagree about
+    /// "now": a sound that has begun by the device's clock is not treated
+    /// as early when the film's is this little short of its moment.
+    static let clockSlack: TimeInterval = 0.05
+
+    /// A sound whose player has stopped is not started again for less than
+    /// this much of its file: the last moments of a file that ran out a
+    /// breath before the film reached its end would be heard as a click.
+    static let restartTail: TimeInterval = 0.25
+
+    /// The shortest time between two tries at starting a stopped sound again.
+    static let restartEvery: TimeInterval = 1
+
+    /// A performance run is on (`--perf-scenario`): how far each long sound
+    /// is from the film is recorded as it plays.
+    private static let measuring = PerfScenarioRunner.requestedScenario != nil
 
     /// The sounds of the film this engine plays: everything but the voice
     /// takes (the dialogue players have those) that has a file with sound in it.
@@ -228,6 +256,10 @@ class PlaybackAudioEngine {
     var soundsLaid: [FilmSound.Sound] { laidSounds }
     var soundsPlaying: Set<String> { playingSoundIds }
     var soundsWaiting: Set<String> { Set(pendingStarts.keys) }
+    /// How many times a sound whose player had stopped was started again.
+    private(set) var restartCount = 0
+    /// The player of one sound, for tests.
+    func soundPlayer(_ id: String) -> AVAudioPlayer? { soundPlayers[id] }
 
     /// What to do with one sound at a moment of the film. Kept apart from
     /// the players so the choice can be tested without making a sound.
@@ -244,17 +276,35 @@ class PlaybackAudioEngine {
         case stop
     }
 
+    /// `playing` is what this engine believes (it started the sound and has
+    /// not stopped it); `sounding` is whether its player is in fact running.
     static func step(for sound: FilmSound.Sound, at time: Double, speed: Double, volume: Double,
-                     playing: Bool, waiting: Bool) -> Step {
+                     playing: Bool, waiting: Bool, sounding: Bool = true) -> Step {
         if sound.muted { return playing ? .stop : .leave }
         if let position = FilmSound.filePosition(of: sound, at: time) {
             let level = volume * FilmSound.gain(of: sound, at: time)
-            if playing { return .hold(level: level) }
+            if playing {
+                // Its player has stopped with the film still inside its
+                // place (its file ran out ahead of the film, or the system
+                // stopped it): start it again where the film is. It used to
+                // be held, silent, until a click on the timeline placed
+                // every sound afresh (N-055).
+                if !sounding, !waiting, sound.loop || position < (sound.fileSeconds ?? 0) - restartTail {
+                    return .start(at: position, level: level)
+                }
+                return .hold(level: level)
+            }
             // Noticed just after its moment (Play pressed a breath before
             // it): begin at its first sample, so an effect keeps its attack.
-            return .start(at: position < leadTime ? 0 : position, level: level)
+            return .start(at: position < lateAttack ? 0 : position, level: level)
         }
-        if playing { return waiting && time < sound.span.start ? .leave : .stop }
+        if playing {
+            // Handed over to start on its moment, and the film is a breath
+            // short of it (the film's clock and the sound device's are two
+            // clocks): leave it, or it would be cut off as it begins.
+            let untilStart = sound.span.start - time
+            return untilStart > 0 && (waiting || untilStart <= clockSlack) ? .leave : .stop
+        }
         let wait = (sound.span.start - time) / max(0.1, speed)
         if wait > 0, wait <= leadTime {
             return .schedule(in: wait, level: volume * FilmSound.gain(of: sound, at: sound.span.start))
@@ -269,10 +319,18 @@ class PlaybackAudioEngine {
             // A sound handed over ahead of its moment has begun once the
             // device's clock passes that moment.
             if let due = pendingStarts[sound.id], player.deviceCurrentTime >= due { pendingStarts[sound.id] = nil }
+            let playing = playingSoundIds.contains(sound.id)
             switch Self.step(for: sound, at: time, speed: speed, volume: volume,
-                             playing: playingSoundIds.contains(sound.id), waiting: pendingStarts[sound.id] != nil) {
+                             playing: playing, waiting: pendingStarts[sound.id] != nil, sounding: player.isPlaying) {
             case .hold(let level):
                 guard pendingStarts[sound.id] == nil else { break }
+                if Self.measuring, !sound.loop, (sound.fileSeconds ?? 0) >= 5, player.isPlaying,
+                   let position = FilmSound.filePosition(of: sound, at: time) {
+                    // How far a long sound's file is from where the film says it should be.
+                    let apart = abs(player.currentTime - position)
+                    PerfCounters.shared.record(name: "playback.sound.apart", nanoseconds: UInt64(apart * 1_000_000_000))
+                    if apart > 0.15 { PerfCounters.shared.increment("playback.sound.apartOver150ms") }
+                }
                 if abs(player.rate - Float(speed)) > 0.001 { player.rate = Float(speed) }
                 if sound.fadeIn > 0 || sound.fadeOut > 0 {
                     player.setVolume(Float(level), fadeDuration: Self.fadeStep)
@@ -280,6 +338,15 @@ class PlaybackAudioEngine {
                     player.volume = Float(level)
                 }
             case .start(let position, let level):
+                if playing {
+                    // Started before, and its player has stopped: once a second at most.
+                    let moment = player.deviceCurrentTime
+                    if let last = restarts[sound.id], moment - last < Self.restartEvery { break }
+                    restarts[sound.id] = moment
+                    restartCount += 1
+                    PerfCounters.shared.increment("playback.sound.restarted")
+                    debugLog("PlaybackAudioEngine: \(sound.name) had stopped at \(String(format: "%.2f", time)) s of the film; started again \(String(format: "%.2f", position)) s into its file")
+                }
                 start(player, id: sound.id, at: position, level: Float(level), speed: speed)
             case .schedule(let wait, let level):
                 player.currentTime = 0
@@ -338,6 +405,7 @@ class PlaybackAudioEngine {
         }
         playingSoundIds.removeAll()
         pendingStarts.removeAll()
+        restarts.removeAll()
     }
 
     func seekSoundtracks(to currentTime: CGFloat, speed: Double, volume: Double) {

@@ -74,8 +74,9 @@ final class PlaybackSoundTests: XCTestCase {
     }
 
     private func step(_ sound: FilmSound.Sound, at time: Double, speed: Double = 1, volume: Double = 1,
-                      playing: Bool = false, waiting: Bool = false) -> PlaybackAudioEngine.Step {
-        PlaybackAudioEngine.step(for: sound, at: time, speed: speed, volume: volume, playing: playing, waiting: waiting)
+                      playing: Bool = false, waiting: Bool = false, sounding: Bool = true) -> PlaybackAudioEngine.Step {
+        PlaybackAudioEngine.step(for: sound, at: time, speed: speed, volume: volume, playing: playing, waiting: waiting,
+                                 sounding: sounding)
     }
 
     private func assertStep(_ step: PlaybackAudioEngine.Step, _ expected: PlaybackAudioEngine.Step,
@@ -96,12 +97,13 @@ final class PlaybackSoundTests: XCTestCase {
     func testASoundIsHandedOverJustAheadOfItsMomentSoItStartsOnIt() {
         let slam = effect()
         assertStep(step(slam, at: 5), .leave)
-        assertStep(step(slam, at: 9.7), .leave)   // 0.3 s away: not yet
+        assertStep(step(slam, at: 9.5), .leave)   // 0.5 s away: not yet
+        assertStep(step(slam, at: 9.7), .schedule(in: 0.3, level: 0.8))
         assertStep(step(slam, at: 9.9), .schedule(in: 0.1, level: 0.8))
         assertStep(step(slam, at: 9.9, volume: 0.5), .schedule(in: 0.1, level: 0.4))
         // At double speed the film reaches the moment in half the time.
         assertStep(step(slam, at: 9.8, speed: 2), .schedule(in: 0.1, level: 0.8))
-        assertStep(step(slam, at: 9.6, speed: 2), .leave)
+        assertStep(step(slam, at: 9.1, speed: 2), .leave)
         // Handed over and waiting: it is left alone until its moment.
         assertStep(step(slam, at: 9.95, playing: true, waiting: true), .leave)
     }
@@ -129,6 +131,142 @@ final class PlaybackSoundTests: XCTestCase {
         assertStep(step(muted, at: 9.9), .leave)
         assertStep(step(muted, at: 11), .leave)
         assertStep(step(muted, at: 11, playing: true), .stop)
+    }
+
+    // MARK: - A sound whose player has stopped (N-055)
+
+    func testASoundWhosePlayerHasStoppedIsStartedAgainWhereTheFilmIs() {
+        // A score of 60 s from 10 s. Its player has stopped with the film 20 s into it.
+        let score = effect(length: 60)
+        assertStep(step(score, at: 30, playing: true, sounding: false), .start(at: 20, level: 0.8))
+        assertStep(step(score, at: 30, volume: 0.5, playing: true, sounding: false), .start(at: 20, level: 0.4))
+        // Running as it should: held, as before.
+        assertStep(step(score, at: 30, playing: true, sounding: true), .hold(level: 0.8))
+        // Only the last moments of its file are left: not worth a click.
+        assertStep(step(score, at: 69.9, playing: true, sounding: false), .hold(level: 0.8))
+        assertStep(step(score, at: 69.7, playing: true, sounding: false), .start(at: 59.7, level: 0.8))
+        // Handed over and not begun yet: it is not "stopped".
+        assertStep(step(score, at: 10.01, playing: true, waiting: true, sounding: false), .hold(level: 0.8))
+        // Muted wins.
+        assertStep(step(effect(length: 60, muted: true), at: 30, playing: true, sounding: false), .stop)
+    }
+
+    func testALoopingSoundThatStoppedIsStartedAgainAtItsPlaceInTheLoop() {
+        var rain = effect(length: 2)
+        rain.loop = true
+        rain.span = .init(start: 10, duration: 30)
+        // 13.9 s in, a 2 s file: 1.9 s into its eighth turn. A loop has no tail to spare.
+        assertStep(step(rain, at: 23.9, playing: true, sounding: false), .start(at: 1.9, level: 0.8))
+    }
+
+    func testASoundHandedOverIsNotCutOffWhenTheFilmIsABreathShortOfItsMoment() {
+        // The sound device's clock says its moment has come (it is no longer
+        // "waiting"); the film's clock is 2 ms short of it.
+        let slam = effect()
+        assertStep(step(slam, at: 9.998, playing: true, waiting: false), .leave)
+        // Far short of it (the playhead was taken back): stopped.
+        assertStep(step(slam, at: 9.9, playing: true, waiting: false), .stop)
+        assertStep(step(slam, at: 9, playing: true, waiting: false), .stop)
+        // Past its end: stopped.
+        assertStep(step(slam, at: 12.1, playing: true, waiting: false), .stop)
+    }
+
+    func testAScoreThatRanOutAheadOfTheFilmIsHeardAgainWithoutAClick() throws {
+        let project = try film()
+        let engine = PlaybackAudioEngine()
+        engine.preloadSounds(FilmSound.sounds(of: project, folder: folder), basePath: folder)
+        defer { engine.stopAllSoundtracks() }
+
+        // The film is 2 s into the score (2…12).
+        engine.seekSoundtracks(to: 4, speed: 1, volume: 0)
+        let score = try XCTUnwrap(engine.soundPlayer("score"))
+        XCTAssertTrue(score.isPlaying)
+
+        // Its player stops while the film is still inside it, as when its
+        // file runs out ahead of a film that ran slow.
+        score.stop()
+        XCTAssertEqual(engine.soundsPlaying, ["score"], "the engine still counts it as sounding")
+        engine.syncSoundtracks(to: 7, speed: 1, volume: 0)
+        XCTAssertTrue(score.isPlaying, "started again, with no click on the timeline")
+        XCTAssertEqual(score.currentTime, 5, accuracy: 0.3, "where the film is: 5 s into the score")
+        XCTAssertEqual(engine.restartCount, 1)
+
+        // One that will not stay started is not tried at every sync.
+        score.stop()
+        engine.syncSoundtracks(to: 7.1, speed: 1, volume: 0)
+        XCTAssertFalse(score.isPlaying)
+        XCTAssertEqual(engine.restartCount, 1)
+
+        // A click on the timeline places everything afresh, as it always did.
+        engine.seekSoundtracks(to: 8, speed: 1, volume: 0)
+        XCTAssertTrue(score.isPlaying)
+        XCTAssertEqual(score.currentTime, 6, accuracy: 0.3)
+    }
+
+    // MARK: - The film's clock is real time (N-055)
+
+    /// The film with a shot on every line: Playback plays shots.
+    private func shotFilm() throws -> Project {
+        var project = try film()
+        for index in project.sequences[0].scenes.indices {
+            project.sequences[0].scenes[index].shots = project.sequences[0].scenes[index].dialogues.enumerated().map { number, line in
+                var shot = Shot(shotId: index * 10 + number + 1)
+                shot.linkedDialogueIds = [line.id]
+                return shot
+            }
+        }
+        return project
+    }
+
+    func testTheFilmMovesByRealTimeHoweverLateTheClocksTimerFires() throws {
+        let project = try shotFilm()
+        let player = PlaybackViewModel()
+        player.isMuted = true   // the test makes no sound
+        var clock = 100.0
+        player.now = { clock }
+        player.buildPlaylist(from: project, basePath: folder)
+        defer { player.stop() }
+
+        player.play()
+        XCTAssertTrue(player.isPlaying)
+        // A busy screen: the timer fires on time, late, very late, on time.
+        // A repeating timer does not make up the firings it missed.
+        for gap in [1.0 / 60, 0.05, 0.4, 1.0 / 60, 0.12, 1.0 / 60] {
+            clock += gap
+            player.timerFired()
+        }
+        let real = 3.0 / 60 + 0.05 + 0.4 + 0.12
+        player.pause()
+        XCTAssertEqual(Double(player.filmTime), real, accuracy: 0.0001,
+                       "six firings; counted as six sixtieths the film would be at 0.1 s")
+
+        // Paused time is not film time.
+        clock += 30
+        player.play()
+        clock += 0.25
+        player.timerFired()
+        player.pause()
+        XCTAssertEqual(Double(player.filmTime), real + 0.25, accuracy: 0.0001)
+
+        // At double speed the film covers twice the real time.
+        player.playbackSpeed = 2
+        player.play()
+        clock += 0.5
+        player.timerFired()
+        player.pause()
+        XCTAssertEqual(Double(player.filmTime), real + 0.25 + 1, accuracy: 0.0001)
+    }
+
+    func testAFrameOfTheClockIsASixtiethOfASecondWhenDrivenByHand() throws {
+        let player = PlaybackViewModel()
+        player.isMuted = true
+        player.buildPlaylist(from: try shotFilm(), basePath: folder)
+        defer { player.stop() }
+        player.play()
+        XCTAssertTrue(player.isPlaying)
+        for _ in 0..<30 { player.performTick() }
+        player.pause()
+        XCTAssertEqual(Double(player.filmTime), 0.5, accuracy: 0.0001)
     }
 
     // MARK: - Real players

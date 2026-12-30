@@ -22,10 +22,17 @@ struct CentralViewRouter: View {
         CentralViewStack()
     }
 }
+/// The timeline's markers, for the one view here that shows them.
+private struct TimelineMarkersReader<Content: View>: View {
+    @EnvironmentObject private var timelineViewModel: TimelineViewModel
+    @ViewBuilder let content: ([TimelineMarker]) -> Content
+
+    var body: some View { content(timelineViewModel.userMarkers) }
+}
+
 struct CentralViewStack: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @EnvironmentObject var projectViewModel: ProjectViewModel
-    @EnvironmentObject var timelineViewModel: TimelineViewModel
     /// N-047: what the timeline's playhead is over.
     private var playheadFollower: PlayheadFollower { coordinator.playheadFollower }
 
@@ -263,65 +270,69 @@ struct CentralViewStack: View {
             )
             .onAppear { debugLog("📱 ProductionContainer appeared") }
         case .storyDesign:
-            StoryDesignView(
-                project: $projectViewModel.project,
-                projectBasePath: projectViewModel.projectPath?.deletingLastPathComponent(),
-                initialCharacterId: coordinator.selectedCharacter?.id,
-                initialLocationId: coordinator.selectedLocation?.id,
-                preferredMode: coordinator.preferredStoryDesignMode,
-                initialLightCueId: coordinator.selectedLightCueId,
-                initialSFXCueId: coordinator.selectedSFXCueId,
-                initialSupportCueId: coordinator.selectedSupportCueId,
-                markers: timelineViewModel.userMarkers,
-                traitAnalysisProgress: aiProgress.traitAnalysis,
-                biographyProgress: aiProgress.biography,
-                onGenerateImage: { character, angle, prompt, progressHandler in
-                    Task {
-                        await generateCharacterImage(character: character, angle: angle, prompt: prompt, progressHandler: progressHandler)
-                    }
-                },
-                onAnalyzeTraits: { character in
-                    Task {
-                        await analyzeCharacterTraits(character: character)
-                    }
-                },
-                onGenerateBiography: { character in
-                    Task {
-                        await generateCharacterBiography(character: character)
-                    }
-                },
-                onGenerateLocationImage: { location, variation, prompt, progressHandler in
-                    Task {
-                        await generateLocationImage(location: location, variation: variation, prompt: prompt, progressHandler: progressHandler)
-                    }
-                },
-                onUploadReferenceImage: { character, imageData, progressHandler in
-                    Task {
-                        await analyzeCharacterReferenceImage(character: character, imageData: imageData, progressHandler: progressHandler)
-                    }
-                },
-                // DC-0092: come back to the same tab, character and location.
-                remembered: StoryDesignSelection(mode: coordinator.surfaceMemory.storyDesignMode,
-                                                 tab: coordinator.surfaceMemory.designTab,
-                                                 propId: coordinator.surfaceMemory.propId),
-                onSelectionChanged: { selection in
-                    coordinator.surfaceMemory.storyDesignMode = selection.mode
-                    coordinator.surfaceMemory.designTab = selection.tab
-                    if let propId = selection.propId { coordinator.surfaceMemory.propId = propId }
-                    if let id = selection.characterId, coordinator.selectedCharacter?.id != id {
-                        coordinator.selectedCharacter = projectViewModel.project.characters.first { $0.id == id }
-                    }
-                    if let id = selection.locationId, coordinator.selectedLocation?.id != id {
-                        coordinator.selectedLocation = projectViewModel.project.locations.first { $0.id == id }
-                    }
-                },
-                // DC-0096: prop page jumps to a scene or a shot.
-                onOpenScene: { scene in
-                    coordinator.selectScene(scene)
-                    coordinator.navigateTo(.scenes)
-                },
-                onOpenShot: { shot, _ in coordinator.selectShot(shot) }
-            )
+            // Story Design shows the timeline's markers. Only it is worked
+            // out again when the timeline changes, not every view here (N-055).
+            TimelineMarkersReader { markers in
+                StoryDesignView(
+                    project: $projectViewModel.project,
+                    projectBasePath: projectViewModel.projectPath?.deletingLastPathComponent(),
+                    initialCharacterId: coordinator.selectedCharacter?.id,
+                    initialLocationId: coordinator.selectedLocation?.id,
+                    preferredMode: coordinator.preferredStoryDesignMode,
+                    initialLightCueId: coordinator.selectedLightCueId,
+                    initialSFXCueId: coordinator.selectedSFXCueId,
+                    initialSupportCueId: coordinator.selectedSupportCueId,
+                    markers: markers,
+                    traitAnalysisProgress: aiProgress.traitAnalysis,
+                    biographyProgress: aiProgress.biography,
+                    onGenerateImage: { character, angle, prompt, progressHandler in
+                        Task {
+                            await generateCharacterImage(character: character, angle: angle, prompt: prompt, progressHandler: progressHandler)
+                        }
+                    },
+                    onAnalyzeTraits: { character in
+                        Task {
+                            await analyzeCharacterTraits(character: character)
+                        }
+                    },
+                    onGenerateBiography: { character in
+                        Task {
+                            await generateCharacterBiography(character: character)
+                        }
+                    },
+                    onGenerateLocationImage: { location, variation, prompt, progressHandler in
+                        Task {
+                            await generateLocationImage(location: location, variation: variation, prompt: prompt, progressHandler: progressHandler)
+                        }
+                    },
+                    onUploadReferenceImage: { character, imageData, progressHandler in
+                        Task {
+                            await analyzeCharacterReferenceImage(character: character, imageData: imageData, progressHandler: progressHandler)
+                        }
+                    },
+                    // DC-0092: come back to the same tab, character and location.
+                    remembered: StoryDesignSelection(mode: coordinator.surfaceMemory.storyDesignMode,
+                                                     tab: coordinator.surfaceMemory.designTab,
+                                                     propId: coordinator.surfaceMemory.propId),
+                    onSelectionChanged: { selection in
+                        coordinator.surfaceMemory.storyDesignMode = selection.mode
+                        coordinator.surfaceMemory.designTab = selection.tab
+                        if let propId = selection.propId { coordinator.surfaceMemory.propId = propId }
+                        if let id = selection.characterId, coordinator.selectedCharacter?.id != id {
+                            coordinator.selectedCharacter = projectViewModel.project.characters.first { $0.id == id }
+                        }
+                        if let id = selection.locationId, coordinator.selectedLocation?.id != id {
+                            coordinator.selectedLocation = projectViewModel.project.locations.first { $0.id == id }
+                        }
+                    },
+                    // DC-0096: prop page jumps to a scene or a shot.
+                    onOpenScene: { scene in
+                        coordinator.selectScene(scene)
+                        coordinator.navigateTo(.scenes)
+                    },
+                    onOpenShot: { shot, _ in coordinator.selectShot(shot) }
+                )
+            }
             .onAppear { debugLog("📱 StoryDesignView appeared") }
         case .sound:
             SoundView()

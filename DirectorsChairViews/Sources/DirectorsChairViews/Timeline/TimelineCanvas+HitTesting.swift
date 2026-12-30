@@ -170,7 +170,9 @@ extension TimelineCanvas {
         DispatchQueue.global(qos: .userInitiated).async { [wanted] in
             var newCache: [String: NSImage] = [:]
             for (key, url) in wanted where newCache[key] == nil {
-                if let image = NSImage(contentsOf: url) {
+                // Small and already decoded: it is drawn in every line's
+                // block at every redraw (N-055).
+                if let image = CanvasImageCache.decoded(url, longestSide: CanvasImageCache.avatarSide) {
                     newCache[key] = image
                 }
             }

@@ -553,7 +553,13 @@ extension TimelineHeaderCanvas {
     /// Draw the playhead (red vertical line with triangle handle)
     func drawPlayhead(context: GraphicsContext, size: CGSize) {
         guard let time = playheadTime else { return }
-        let x = originX + time * pxPerSec
+        Self.drawPlayhead(context: context, size: size, x: originX + time * pxPerSec, time: time)
+    }
+
+    /// The playhead over the ruler, at `x`: the handle, the line under it
+    /// and the time above it. `PlayheadOverRuler` draws it too, on a small
+    /// canvas of its own that follows the playhead (N-055).
+    static func drawPlayhead(context: GraphicsContext, size: CGSize, x: CGFloat, time: CGFloat) {
         let rulerTop = TimelineLayoutConstants.topMargin
         let handleW = TimelineLayoutConstants.playheadHandleWidth
         let handleH = TimelineLayoutConstants.playheadHandleHeight
@@ -580,7 +586,7 @@ extension TimelineHeaderCanvas {
         )
 
         // Time label above triangle
-        let label = formatPlayheadTime(time)
+        let label = Self.formatPlayheadTime(time)
         context.draw(
             Text(label)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
@@ -591,7 +597,7 @@ extension TimelineHeaderCanvas {
     }
 
     /// Format playhead time as MM:SS.f
-    func formatPlayheadTime(_ t: CGFloat) -> String {
+    static func formatPlayheadTime(_ t: CGFloat) -> String {
         let totalSec = Int(t)
         let minutes = totalSec / 60
         let secs = totalSec % 60

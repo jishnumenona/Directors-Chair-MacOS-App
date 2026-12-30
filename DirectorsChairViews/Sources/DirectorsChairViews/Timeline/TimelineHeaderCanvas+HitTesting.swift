@@ -223,7 +223,9 @@ extension TimelineHeaderCanvas {
 
     /// Check if a point is within the playhead triangle handle
     func findPlayheadHandle(at point: CGPoint) -> Bool {
-        guard let time = playheadTime else { return false }
+        // Where the playhead is now: this canvas is no longer built again
+        // each time it moves (N-055).
+        guard let time = playheadClock?.time ?? playheadTime else { return false }
         let x = originX + time * pxPerSec
         let handleY = TimelineLayoutConstants.topMargin
         let radius = TimelineLayoutConstants.playheadHitRadius

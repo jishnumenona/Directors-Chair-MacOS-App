@@ -50,6 +50,10 @@ public struct TimelineHeaderCanvas: View {
 
     /// Playhead time in seconds (nil = no playhead)
     public let playheadTime: CGFloat?
+    /// The timeline's playhead, read when the pointer looks for its handle.
+    /// The timeline draws the playhead over this canvas and passes nil for
+    /// `playheadTime`, so the canvas is not drawn again as a film plays (N-055).
+    public var playheadClock: PlayheadClock?
 
     /// Whether the playhead is active (following cursor)
     public let playheadActive: Bool

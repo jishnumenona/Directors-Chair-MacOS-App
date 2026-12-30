@@ -185,8 +185,18 @@ public class TimelineViewModel: ObservableObject {
     /// Whether the playhead is active (following cursor)
     @Published public var playheadActive: Bool = false
 
-    /// Playhead position in seconds (nil = no playhead placed yet)
-    @Published public var playheadTime: CGFloat? = nil
+    /// Playhead position in seconds (nil = no playhead placed yet).
+    /// Kept on a clock of its own (N-055): moving the playhead does not
+    /// announce a change of this model, so a film that plays does not make
+    /// every view that observes the timeline work itself out again at
+    /// every frame. A view that draws the playhead observes `playhead`.
+    public var playheadTime: CGFloat? {
+        get { playhead.time }
+        set { if playhead.time != newValue { playhead.time = newValue } }
+    }
+
+    /// Where the playhead is, for the views that draw it.
+    public let playhead = PlayheadClock()
 
     /// Called when the user clicks/drags the ruler to seek the playhead.
     /// External consumers (e.g. PlaybackView) set this to react to user seeks.

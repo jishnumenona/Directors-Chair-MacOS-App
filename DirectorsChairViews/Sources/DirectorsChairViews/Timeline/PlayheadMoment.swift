@@ -187,7 +187,10 @@ public final class PlayheadFollower: ObservableObject {
     public func attach(to timeline: TimelineViewModel) {
         guard self.timeline !== timeline else { return }
         self.timeline = timeline
-        watching = timeline.objectWillChange.sink { [weak self] _ in self?.schedule() }
+        // The playhead has a clock of its own (N-055): what it is over can
+        // change because it moved, or because the timeline under it did.
+        watching = timeline.objectWillChange.merge(with: timeline.playhead.objectWillChange)
+            .sink { [weak self] _ in self?.schedule() }
         refresh()
     }
 

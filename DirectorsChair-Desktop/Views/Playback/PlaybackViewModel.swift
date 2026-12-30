@@ -13,6 +13,7 @@
 //  normal playback. See StorytellerTimeline.swift for the pure math.
 //
 
+import QuartzCore
 import Foundation
 import SwiftUI
 import Combine
@@ -163,7 +164,9 @@ class PlaybackViewModel: ObservableObject {
     // MARK: - Private
     private var timer: Timer?
     private var internalTime: CGFloat = 0  // High-frequency internal clock (not @Published)
-    private var tickCount: Int = 0
+    /// The film's exact moment. `currentTime` is the same clock, published
+    /// a few times a second for the screen.
+    var filmTime: CGFloat { internalTime }
     private var projectRef: Project?
     private var basePath: URL?
     private var allScenes: [DirectorsChairCore.Scene] = []
@@ -522,6 +525,10 @@ class PlaybackViewModel: ObservableObject {
             // Use seek (stop-then-restart) only on explicit user scrub
             audioEngine.seek(to: t, speed: playbackSpeed, volume: effectiveVolume)
             audioEngine.seekSoundtracks(to: t, speed: playbackSpeed, volume: effectiveVolume)
+            // The sound starts from here now: so does the clock's next
+            // frame, or the film would be ahead of it by the time since
+            // the last one.
+            if lastFrameAt != nil { lastFrameAt = now() }
             // N-047: moving the playhead while paused is silent. The players
             // are left paused at the new place, so Play goes on from there.
             // (It used to start the line under the playhead, which then ran
@@ -617,10 +624,24 @@ class PlaybackViewModel: ObservableObject {
 
     // MARK: - Timer
 
+    /// One frame of the clock when nothing holds it up.
+    static let frame: TimeInterval = 1.0 / 60.0
+
+    /// Real time, in seconds. A test puts its own clock here.
+    var now: () -> TimeInterval = { CACurrentMediaTime() }
+    /// When the clock's timer last fired.
+    private var lastFrameAt: TimeInterval?
+
     private func startTimer() {
+        // Already running (Play pressed while the film plays): the clock
+        // goes on from its last frame. Starting it afresh would drop the
+        // real time since that frame, and the film would fall that far
+        // behind its sound.
+        if timer != nil, lastFrameAt != nil { return }
         stopTimer()
+        lastFrameAt = now()
         // Timer fires on main run loop — no Task { @MainActor } needed
-        timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        timer = Timer(timeInterval: Self.frame, repeats: true) { [weak self] _ in
             self?.tick()
         }
         RunLoop.main.add(timer!, forMode: .common)
@@ -629,18 +650,43 @@ class PlaybackViewModel: ObservableObject {
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
+        lastFrameAt = nil
     }
 
     private nonisolated func tick() {
-        MainActor.assumeIsolated { performTick() }
+        MainActor.assumeIsolated { timerFired() }
     }
 
-    /// One clock frame. Internal (not private) so tests can drive the clock
+    /// The clock's timer fired: the film moves on by the real time since it
+    /// last did (N-055). It used to move one sixtieth of a second for every
+    /// firing, and a repeating timer skips the firings the main thread was
+    /// too busy for, so the film ran slower than real time whenever the
+    /// screen was busy drawing (measured: see docs/perf). The sound files
+    /// play in real time whatever the screen does, so a score ran out
+    /// before the film reached its end and the rest of its place was
+    /// silent, and every voice line drifted ahead of its picture.
+    func timerFired() {
+        let moment = now()
+        let elapsed = max(0, moment - (lastFrameAt ?? moment - Self.frame))
+        lastFrameAt = moment
+        PerfCounters.shared.record(name: "playback.frame", nanoseconds: UInt64(elapsed * 1_000_000_000))
+        performTick(elapsed: elapsed)
+    }
+
+    /// One clock frame, taking the film forward by `elapsed` real seconds.
+    /// Internal (not private) so tests can drive the clock
     /// deterministically without the runloop timer.
-    func performTick() {
+    func performTick(elapsed: TimeInterval = PlaybackViewModel.frame) {
         guard isPlaying else { return }
 
-        tickCount += 1
+        // What is done a few times a second is counted in real time, not
+        // in frames: on a busy screen the frames come seldom, and the
+        // timecode, the subtitle and the sound must not come seldom with
+        // them (N-055). At sixty frames a second these are every 4th,
+        // 5th and 15th frame, as they always were.
+        sinceSoundSync += elapsed
+        sincePublish += elapsed
+        sinceFollow += elapsed
 
         if storytellerActive {
             // The narration AVAudioPlayer is the master clock: read it,
@@ -650,7 +696,7 @@ class PlaybackViewModel: ObservableObject {
             // because the total grows as chunk audio lands.
             internalTime = CGFloat(narrationPlayer.narrationTime)
         } else {
-            internalTime += CGFloat(1.0 / 60.0) * CGFloat(playbackSpeed)
+            internalTime += CGFloat(elapsed * playbackSpeed)
 
             if internalTime >= totalDuration {
                 internalTime = totalDuration
@@ -661,26 +707,13 @@ class PlaybackViewModel: ObservableObject {
             }
         }
 
-        // Cue windows + the edit-timeline playhead live in WPM time; the
-        // storyteller clock maps onto it linearly per scene.
-        let cueTime = cueEvaluationTime(for: internalTime)
-
-        // Update timeline playhead directly (just sets a CGFloat, very cheap)
-        timelineViewModel?.playheadTime = cueTime
-
-        // Throttle @Published currentTime to ~12fps (every 5th frame)
-        // Prevents SwiftUI re-diffing the view tree 60x/sec
-        if tickCount % 5 == 0 {
-            currentTime = internalTime
-        }
-
-        // Update current item (only fires when crossing shot boundaries)
-        updateCurrentItem()
-
-        // Throttle audio sync to ~15fps (every 4th frame). The normal
+        // Sound first, while the film's moment is fresh: everything below
+        // can make the screen work, and a sound started after that work
+        // would start late by as long as it took (N-055). The normal
         // dialogue/soundtrack engines NEVER run while the narration owns
         // the clock — only its volume is refreshed.
-        if tickCount % 4 == 0 {
+        if sinceSoundSync >= Self.soundSyncEvery - Self.frameSlack {
+            sinceSoundSync = 0
             if storytellerActive {
                 narrationPlayer.refreshVolume()
             } else {
@@ -689,8 +722,26 @@ class PlaybackViewModel: ObservableObject {
             }
         }
 
-        // Update subtitle and light cues (throttled to ~12fps with currentTime)
-        if tickCount % 5 == 0 {
+        // Cue windows + the edit-timeline playhead live in WPM time; the
+        // storyteller clock maps onto it linearly per scene.
+        let cueTime = cueEvaluationTime(for: internalTime)
+
+        // Update timeline playhead directly (just sets a CGFloat, very cheap)
+        timelineViewModel?.playheadTime = cueTime
+
+        // Throttle @Published currentTime to ~12 times a second.
+        // Prevents SwiftUI re-diffing the view tree 60x/sec
+        let publish = sincePublish >= Self.publishEvery - Self.frameSlack
+        if publish {
+            sincePublish = 0
+            currentTime = internalTime
+        }
+
+        // Update current item (only fires when crossing shot boundaries)
+        updateCurrentItem()
+
+        // Update subtitle and light cues (throttled with currentTime)
+        if publish {
             updateSubtitle(at: cueTime)
             updateActiveLightCues(at: cueTime)
             updateActiveSFXCues(at: cueTime)
@@ -698,11 +749,24 @@ class PlaybackViewModel: ObservableObject {
             if storytellerActive { updateStorytellerSlide() }
         }
 
-        // Auto-scroll timeline to follow playhead (~4fps, every 15th frame)
-        if tickCount % 15 == 0 {
+        // Auto-scroll timeline to follow playhead (~4 times a second)
+        if sinceFollow >= Self.followEvery - Self.frameSlack {
+            sinceFollow = 0
             timelineViewModel?.followPlayheadIfNeeded()
         }
     }
+
+    /// How often, in real seconds, the sound is matched to the film, the
+    /// timecode and subtitle are published, and the timeline is scrolled
+    /// to the playhead.
+    static let soundSyncEvery: TimeInterval = 4.0 / 60.0
+    static let publishEvery: TimeInterval = 5.0 / 60.0
+    static let followEvery: TimeInterval = 15.0 / 60.0
+    /// Rounding in a sum of frames must not put any of them a frame late.
+    private static let frameSlack: TimeInterval = 0.0001
+    private var sinceSoundSync: TimeInterval = 0
+    private var sincePublish: TimeInterval = 0
+    private var sinceFollow: TimeInterval = 0
 
     // MARK: - Storyteller Mode
 

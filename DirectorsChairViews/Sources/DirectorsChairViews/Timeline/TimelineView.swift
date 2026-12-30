@@ -307,8 +307,15 @@ public struct TimelineView: View {
                     ScrollView(.horizontal, showsIndicators: true) {
                         VStack(spacing: 0) {
                             // Fixed header: time ruler, shot labels, scope marker labels
+                            // The playhead is drawn over each canvas, and is
+                            // the only thing built again when it moves (N-055).
                             makeHeaderCanvas(geometry: geometry, split: split)
                                 .equatable()
+                                .overlay(alignment: .topLeading) {
+                                    PlayheadReader(viewModel.playhead) { time in
+                                        PlayheadOverRuler(time: time, pxPerSec: viewModel.pxPerSec)
+                                    }
+                                }
                                 .offset(y: -split.topCrop)
                                 .frame(height: split.header, alignment: .top)
                                 .clipped()
@@ -316,6 +323,11 @@ public struct TimelineView: View {
                             // Tracks canvas with virtual vertical scrolling
                             // (no nested ScrollView — offset-based scrolling within Canvas)
                             makeTimelineCanvas(geometry: geometry, tracksHeight: split.tracks)
+                                .overlay(alignment: .topLeading) {
+                                    PlayheadReader(viewModel.playhead) { time in
+                                        PlayheadOverTracks(time: time, pxPerSec: viewModel.pxPerSec)
+                                    }
+                                }
                             .gesture(magnificationGesture)
                         }
                         .background(

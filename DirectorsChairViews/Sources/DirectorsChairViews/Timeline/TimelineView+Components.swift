@@ -184,16 +184,18 @@ struct TimelineControlsView: View {
                 }
 
                 // Playhead time display
-                if let _ = viewModel.playheadTime {
-                    HStack(spacing: 4) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 9))
-                            .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
-                        Text(viewModel.playheadTimeFormatted)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
+                PlayheadReader(viewModel.playhead) { playheadTime in
+                    if playheadTime != nil {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9))
+                                .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
+                            Text(viewModel.playheadTimeFormatted)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
+                        }
+                        .help("Playhead position")
                     }
-                    .help("Playhead position")
                 }
 
                 Divider()
