@@ -43,14 +43,14 @@ Prices are the app's own figures, read on 2026-12-27. The server keeps the autho
 | **Text Generation** | Scene descriptions, script help, insights and other written text | **Google Gemini**, **DeepSeek**, **OpenAI**, **Anthropic Claude** | **On-device (local model)**: the built-in text model | Online: $0.30 per million tokens in, $2.50 per million tokens out. On this Mac: free |
 | **Image Generation** | Shot previews and scene previews, characters, costumes, locations, props | **Google Imagen**, **Stability AI** | **On-device**: the built-in picture model. **ComfyUI**: your own ComfyUI | Online: $0.04 a picture. On this Mac: free |
 | **Video Generation** | Moving clips generated from a shot | **Google Veo** only | Not possible. The **On this Mac** side is switched off; its hover text reads "No model on this Mac can do this yet" | $0.40 a second: $1.60 for 4 seconds, $2.40 for 6, $3.20 for 8 |
-| **Dialogue Voices** | Spoken dialogue for table reads and animatics | **Google Gemini**, **ElevenLabs** | **On this Mac**: a downloaded voice model | Online: $0.30 per 1,000 characters, shown on the voicing screens as a total such as "about $0.06" (never less than $0.01). On this Mac: "free on this Mac" |
+| **Dialogue Voices** | Spoken dialogue for table reads and animatics | **Google Gemini**, **ElevenLabs** | **On this Mac**: a downloaded voice model | Online: $0.30 per 1,000 characters, shown on the voicing screens as a total such as "about $0.06" (never less than $0.01). With a Gemini 3.8 voice model chosen: by the second of sound, about $0.002 for 10 seconds through 31 Dec 2026. On this Mac: "free on this Mac" |
 | **Voice Replies** | The Assistant reading its replies aloud | **Gemini (~1¢/reply)** | **On-device (free)**: the macOS system voice | Online: about 1 cent a reply. On this Mac: free |
 
 Anything made on this Mac costs nothing, is not counted in the usage figures, and needs no plan. Three of these prices are contradicted elsewhere in the app: see [Known limits](#known-limits).
 
 Some jobs ignore these choices and always use one fixed online service. They are listed in [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac).
 
-> **For agents:** no tool reads or changes the app's service for the Assistant, text, pictures, video or voice replies; a person must do it in the app. For the open project's pictures alone, `project_put` (MCP) can set the project's `picture_look`, and the look decides who draws them (see [Per-project AI settings](#per-project-ai-settings)). Dialogue Voices is the other exception: `sound_voice_engine` (MCP) reads which service voices dialogue, and `sound_voice_engine_set` (MCP) changes it with `service` = `google`, `elevenlabs` or `device`. That changes the app-wide setting, not only the open project, and spends nothing. There is no Assistant tool for any AI setting.
+> **For agents:** no tool reads or changes the app's service for the Assistant, text, pictures, video or voice replies; a person must do it in the app. For the open project's pictures alone, `project_put` (MCP) can set the project's `picture_look`, and the look decides who draws them (see [Per-project AI settings](#per-project-ai-settings)). Dialogue Voices is the other exception: `sound_voice_engine` (MCP) reads which service voices dialogue and which of Google's voice models is chosen, and `sound_voice_engine_set` (MCP) changes them with `service` = `google`, `elevenlabs` or `device` and `model` = `default`, `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`. That changes the app-wide settings, not only the open project, and spends nothing. There is no Assistant tool for any AI setting.
 
 ## Choose a service for a task
 
@@ -101,7 +101,7 @@ Two buttons move all the tasks together.
 
 ## Choose a model for an online service
 
-An online service can offer more than one model. A picker is shown only for the Assistant, text and pictures. Video and dialogue voices have no model choice.
+An online service can offer more than one model. A picker is shown for the Assistant, text, pictures, and dialogue voices spoken by Google Gemini. Video, dialogue voices on ElevenLabs and voice replies have no model choice.
 
 **Where:** **Settings › AI Services › TASKS**, the **Model** line under a task's services.
 
@@ -113,17 +113,31 @@ An online service can offer more than one model. A picker is shown only for the 
 | Anthropic Claude | Assistant, text | **Server default**; Claude Sonnet 5 (server default); Claude Opus 5; Claude Haiku 4.5 |
 | Google Imagen | Pictures | **Server default**; Gemini 2.5 Flash Image (server default); Gemini 3.1 Flash Image (true 2K/4K); Gemini 3 Pro Image (highest quality) |
 | Stability AI | Pictures | Server default only; no picker is shown |
-| Google Veo, ElevenLabs, Gemini voice | Video, voices | No choice |
+| Google Gemini | Dialogue voices | **Server default**; Gemini 3.8 Flash TTS; Gemini 3.8 Flash-Lite TTS |
+| Google Veo, ElevenLabs, Gemini voice replies | Video, dialogue voices, voice replies | No choice |
 
 - **Server default** leaves the model out of the request, and the server uses its own. The entry marked "(server default)" names the model the server is expected to use.
 - **Custom…** opens a text field. Whatever you type is sent to the server as the model's name, unchecked. A name the service does not know makes requests fail.
 - The model is remembered separately for each task and each service, so the Assistant on Claude and text on Claude can use different models.
 
-The app's prices do not change with the model you pick. A larger model may cost more on the server than the app's estimate shows.
+The app's prices do not change with the model you pick, except for dialogue voices (below). A larger model may cost more on the server than the app's estimate shows.
+
+**The model for Dialogue Voices on Google Gemini.** No entry is marked "(server default)" here, because the server's own voice model can change:
+
+| Model | What it means | Price as the app estimates it |
+|---|---|---|
+| **Server default** | No model is named, and the server speaks with its own. Today that is Gemini 2.5 Flash TTS, which is sent the line inside one instruction sentence | $0.30 per 1,000 characters |
+| **Gemini 3.8 Flash TTS** | Google's newest voice model. It speaks over 130 languages, Malayalam among them, takes each line's direction beside its words, and reads sounds marked inside the words (a sigh, a laugh, a pause) | By the second of sound: about $0.002 for 10 seconds through 31 Dec 2026, about $0.0045 from 1 Jan 2027 |
+| **Gemini 3.8 Flash-Lite TTS** | The same way of working, cheaper | About a third less than Flash |
+
+- Sounds marked in a line are read only by the two Gemini 3.8 models. Every other voice, the server's own model included, is given the line's plain words. Marking is described in "Google's Gemini 3.8 voices" in [Sound](06-sound.md#googles-gemini-3-8-voices).
+- A Gemini 3.8 model can be used only once the server offers it. Until then a line sent to it is refused: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The picker shows both models whether or not the server has them.
+- A line for a Gemini 3.8 model is estimated at ten characters a second and never shown as less than "about $0.01".
+- **Custom…** is offered here as on the other rows. Only the two names above are known to work.
 
 **What it saves:** the model for that task and service, in the app's preferences on this Mac.
 
-> **For agents:** no tool does this; a person must do it in the app.
+> **For agents:** no tool does this, except for Dialogue Voices on Google: `sound_voice_engine_set` (MCP) with `model` = `default`, `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`, and `sound_voice_engine` reports the choice as `googleModel`. A person must do the rest in the app.
 
 ## See what this Mac can run
 
@@ -347,7 +361,7 @@ Things to know before voicing on this Mac:
 
 **Cost and plan:** free and not counted in the usage figures; nothing is sent to a server. Writing a line's emotion from its scene is a separate, online text request: see [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac).
 
-> **For agents:** four MCP tools manage this engine, all app-wide and none spending money. They read nothing from the project, but an outside agent can reach them only while a saved project is open in the app, because the MCP server runs only then. `sound_voice_engine` reads the service and the models. `sound_voice_engine_set` takes `service` (`google`, `elevenlabs`, `device`) and `preferred` (`qwen`, `svara`). `sound_voice_model_download` takes `model` (`qwen`, `svara`, `copy`), returns when the download has finished (minutes) and needs the size plus 2 GB free. `sound_voice_model_remove` takes the same `model`. `sound_voice_set` (MCP) sets the character's `gender` and `years` that these models build the voice from. `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` (MCP) make, choose and let go of a character's chosen voice; they change the project, and the copying needs `copy` downloaded. The in-app Assistant has no tool for any of this.
+> **For agents:** four MCP tools manage this engine, all app-wide and none spending money. They read nothing from the project, but an outside agent can reach them only while a saved project is open in the app, because the MCP server runs only then. `sound_voice_engine` reads the service and the models. `sound_voice_engine_set` takes `service` (`google`, `elevenlabs`, `device`), `preferred` (`qwen`, `svara`) and `model` (Google's online voice model; it has nothing to do with the models on this Mac). `sound_voice_model_download` takes `model` (`qwen`, `svara`, `copy`), returns when the download has finished (minutes) and needs the size plus 2 GB free. `sound_voice_model_remove` takes the same `model`. `sound_voice_set` (MCP) sets the character's `gender` and `years` that these models build the voice from. `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` (MCP) make, choose and let go of a character's chosen voice; they change the project, and the copying needs `copy` downloaded. The in-app Assistant has no tool for any of this.
 
 ## System voice
 
@@ -385,6 +399,8 @@ What a green dot means elsewhere on the page: for an online service, the server 
 | **Monthly budget alert** | $0 (Off) to $100 | No: see [Known limits](#known-limits) |
 
 Online requests go to `https://directorschair.app/ai` and carry your signed-in account. You must be signed in to use an online service.
+
+The card does not say which voice models the server offers. The app learns that from the same answer and uses it when a line is sent to a Gemini 3.8 model: see [Known limits](#known-limits).
 
 > **For agents:** no tool reports the server's services; a person must look at this card.
 
@@ -493,7 +509,9 @@ Prices that disagree:
 - **Project Settings gives the wrong video price.** Its **Pricing Reference** says "Video — $0.02 / second". Everything else in the app uses $0.40 a second.
 - **The Assistant is always costed at one rate.** Its token use is added to the usage figures at $0.30 and $2.50 per million tokens whichever service answered, so the figure is wrong when the Assistant runs on Claude or DeepSeek.
 - **The Assistant's approval cards show online prices for work that will be free.** A picture is listed at about $0.04 and voicing at about $0.30 per 1,000 characters even when the task is set to this Mac.
-- **Prices do not follow the model.** Choosing a larger online model does not change any estimate in the app.
+- **Prices do not follow the model, except for dialogue voices.** Choosing a larger online model does not change any estimate in the app. Choosing a Gemini 3.8 voice model does: its lines are estimated by the second of sound.
+- **Nothing on this page says whether the server offers the Gemini 3.8 voice models.** The Model picker for Dialogue Voices lists them always. If the server does not have the one you chose, voicing is refused with "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. …" and nothing is spent; **Server default** keeps working. As this is written the server does not offer them yet.
+- **Google lists its older voice models for shutdown as early as 30 Jan 2027.** Gemini 2.5 Flash TTS, the server's own voice model today, is one of them.
 
 Settings that do nothing:
 

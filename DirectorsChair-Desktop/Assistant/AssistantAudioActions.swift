@@ -149,7 +149,7 @@ final class GenerateDialogueAudioAction: ProjectAssistantAction, AssistantAction
             // the Timeline seam and the Playback batch.
             let request = DialogueVoicer.request(
                 text: Self.plainText(line.text), characterName: line.character, tags: line.tags,
-                delivery: line.delivery,
+                delivery: line.delivery, marked: line.markedText,
                 character: DialogueVoicer.character(named: line.character, in: pvm.project),
                 provider: AIProviderSelection.shared.provider(for: .speech))
             let audioData = try await generate(request)

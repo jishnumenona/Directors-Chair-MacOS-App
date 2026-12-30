@@ -74,6 +74,8 @@ struct SoundInspector: View {
                 .fixedSize(horizontal: false, vertical: true)
             SoundEmotion(line: line, desk: desk, tint: tint)
                 .id("inspect-emotion-" + line.uuid)
+            SoundLineSounds(line: line, desk: desk, tint: tint)
+                .id("inspect-sounds-" + line.uuid)
 
             if line.hasTake {
                 SoundWave(samples: desk.wave(line.take), color: tint,

@@ -190,10 +190,11 @@ public enum SoundTools {
                         EditParamSpec("limit", .integer, "How many lines at most.", default: 200, min: 1, max: 1000)
                      ], symbol: "text.bubble", readOnly: true),
         EditToolSpec(id: "sound_line_direct", category: category, title: "Write a line's direction",
-                     summary: "Set how one line is spoken, as a direction to the voice: emotion and its strength, volume, pace, pauses (\"low and shaken, holding back tears, slows on the last words\"). Written in English whatever the line's language. An empty direction clears it. The take is not re-made; call sound_lines_voice with regenerate.",
+                     summary: "Set how one line is spoken, as a direction to the voice: emotion and its strength, volume, pace, pauses (\"low and shaken, holding back tears, slows on the last words\"). Written in English whatever the line's language. An empty direction clears it. With marked, also mark momentary sounds inside the line's words for a voice model that reads them (Gemini 3.8 Flash TTS): the line's own words, unchanged, with English tags in angle brackets where a sound happens, such as <sigh>, <laugh>, <gasp>, <short pause>, <long pause>. The script's text is not changed. Give direction, marked, or both. The take is not re-made; call sound_lines_voice with regenerate.",
                      params: [
                         EditParamSpec("line", .string, "The line's id from sound_lines_list.", required: true),
-                        EditParamSpec("direction", .string, "How the line is spoken.", required: true)
+                        EditParamSpec("direction", .string, "How the line is spoken."),
+                        EditParamSpec("marked", .string, "The line's words exactly as written, with sounds in angle brackets where they happen. An empty text clears the marks. Refused when a word differs from the line or a tag is not a sound the model knows.")
                      ], symbol: "theatermasks"),
         EditToolSpec(id: "sound_lines_direct", category: category, title: "Direct lines from their scenes",
                      summary: "Have the text service read each scene and write a delivery direction for its lines, with the whole scene and each speaker's voice in view. One paid text request per scene. Lines that already have a direction are kept unless replace is true.",
@@ -203,7 +204,7 @@ public enum SoundTools {
                         EditParamSpec("replace", .boolean, "Write over directions that are already there.", default: false)
                      ], symbol: "wand.and.stars"),
         EditToolSpec(id: "sound_lines_voice", category: category, title: "Voice dialogue lines",
-                     summary: "Make voice takes for lines, each in its character's voice and following its direction. SPENDS about $0.30 per 1,000 characters of dialogue; the result reports the cost. Give a scene, a character or line ids; by default only lines with no take are voiced. At most \(voiceLimit) lines per call: call again for more. Characters with no voice are cast first.",
+                     summary: "Make voice takes for lines, each in its character's voice and following its direction. SPENDS about $0.30 per 1,000 characters of dialogue with an online service (with Gemini 3.8 Flash TTS about $0.002 for 10 seconds of audio through 2026, $0.0045 from 2027); the result reports the cost. A line with sounds marked in it (sound_line_direct with marked) is spoken with them by a Gemini 3.8 model. Give a scene, a character or line ids; by default only lines with no take are voiced. At most \(voiceLimit) lines per call: call again for more. Characters with no voice are cast first.",
                      params: [
                         sceneParam,
                         EditParamSpec("character", .string, "Only this character's lines."),
@@ -332,10 +333,11 @@ public enum SoundTools {
                      summary: "Which voice service speaks dialogue now (google, elevenlabs, or device = a model on this Mac), and for this Mac the downloadable voice models: Qwen3-TTS Voice Design (builds each character's voice from their description; English and nine other major languages) and svara-TTS (19 Indian languages including Malayalam and Hindi; one man's and one woman's voice per language; emotion as happy, sad, anger or fear). For each: whether it is downloaded, its size, and whether it is the preferred one. It reads nothing from the project.",
                      symbol: "cpu", readOnly: true),
         EditToolSpec(id: "sound_voice_engine_set", category: category, title: "Choose what voices dialogue",
-                     summary: "Set the app-wide voice service for dialogue, and which model on this Mac speaks lines either model could. A line in an Indian script always goes to svara-TTS whatever is preferred. Voicing on this Mac is free and sends nothing to a server. Give at least one of service, preferred.",
+                     summary: "Set the app-wide voice service for dialogue, which model on this Mac speaks lines either model could, and which of Google's models speaks when the service is google. A line in an Indian script always goes to svara-TTS on this Mac whatever is preferred; online, Google's models speak it themselves. Voicing on this Mac is free and sends nothing to a server. Give at least one of service, preferred, model.",
                      params: [
                         EditParamSpec("service", .choice, "google and elevenlabs are online and paid; device is a downloaded model on this Mac.", options: ["google", "elevenlabs", "device"]),
-                        EditParamSpec("preferred", .choice, "The model on this Mac for lines either could speak.", options: ["qwen", "svara"])
+                        EditParamSpec("preferred", .choice, "The model on this Mac for lines either could speak.", options: ["qwen", "svara"]),
+                        EditParamSpec("model", .choice, "Google's voice model. gemini-3.8-flash-tts speaks over 130 languages including Malayalam, takes the line's direction beside its words and reads inline sounds; gemini-3.8-flash-lite-tts is cheaper; default leaves the choice to the server.", options: ["default"] + OnlineVoiceModel.named)
                      ], symbol: "switch.2"),
         EditToolSpec(id: "sound_voice_model_download", category: category, title: "Download a voice model",
                      summary: "Download a voice model to this Mac so dialogue can be voiced without a server: qwen (about 3.1 GB) or svara (about 3.6 GB with its decoder). Returns when the download is finished, which takes minutes; a model already here returns at once. Needs the download's size plus 2 GB free.",
@@ -350,6 +352,24 @@ public enum SoundTools {
                      params: [EditParamSpec("line", .string, "The line's id.", required: true)],
                      symbol: "text.magnifyingglass", readOnly: true),
 
+        EditToolSpec(id: "sound_takes_export", category: category, title: "Write the takes as files",
+                     summary: "Write the voice takes of the film as plain sound files in a folder: one WAV per line, or one per scene with its lines in order and \(TakeExport.gap) s between them. Every file is 24 kHz, mono, 16-bit. A list, lines.csv, is written beside them: each line's number, id, scene, speaker, text, marked text, direction, voice, file, where it starts and ends in the file, and its status (exported, no take, take file missing). Files of the same name are written over. The project is not changed.",
+                     params: [
+                        EditParamSpec("folder", .string, "Where to write. An absolute path, or a name inside the project folder. Default: audio_out in the project folder."),
+                        EditParamSpec("by", .choice, "One file for each line, or one for each scene.", default: "line", options: TakeExport.Grouping.allCases.map(\.rawValue)),
+                        sceneParam,
+                        EditParamSpec("character", .string, "Only this character's lines.")
+                     ], symbol: "square.and.arrow.up.on.square"),
+        EditToolSpec(id: "sound_speak", category: category, title: "Speak any text into a file",
+                     summary: "Speak a text with one of Google's voices and save it as a WAV file (24 kHz, mono, 16-bit) anywhere on this Mac. For words that are not a line of the open project: another project's script, a trailer, a test of a voice. No project has to be open. SPENDS: Gemini 3.8 Flash TTS costs about $0.002 for 10 seconds of audio through 2026, about $0.0045 from 2027. The text is spoken exactly as given, in its own language; how it is spoken goes in direction, and momentary sounds go inside the text as English tags in angle brackets (<sigh>, <laugh>, <short pause>). A file that is already there is kept and nothing is spent, unless overwrite is true, so a list of lines can be run again after a failure.",
+                     params: [
+                        EditParamSpec("text", .string, "The words to speak, in any language the model speaks.", required: true),
+                        EditParamSpec("path", .string, "The WAV file to write, as an absolute path. ~ is expanded. Its folder is made if needed.", required: true),
+                        EditParamSpec("voice", .string, "One of Google's voices, such as Kore, Charon, Puck, Zephyr, Leda, Orus, Sulafat, Gacrux. sound_voices_list has them all.", default: "Kore"),
+                        EditParamSpec("direction", .string, "How it is spoken, in English: \"sad and quiet\", \"angry, fast\"."),
+                        EditParamSpec("model", .choice, "Which of Google's voice models. default is the one chosen for dialogue, else gemini-3.8-flash-tts.", default: "default", options: ["default"] + OnlineVoiceModel.named),
+                        EditParamSpec("overwrite", .boolean, "Speak it again even when the file is already there.", default: false)
+                     ], symbol: "waveform.badge.mic"),
         EditToolSpec(id: "sound_report", category: category, title: "Write a sound list",
                      summary: "Write one of the lists a sound team is handed, as a CSV file in the project's exports folder: dialogue (every line with speaker, direction and take), voices (the cast and how each sounds), music (tracks and music cues), sound (ambience and effects). Returns the path and the number of rows.",
                      params: [
@@ -364,6 +384,10 @@ public enum SoundTools {
     /// put their own in).
     nonisolated(unsafe) public static var voiceEngine: LocalVoiceEngine = .shared
     nonisolated(unsafe) public static var voiceDefaults: UserDefaults = .standard
+    /// What speaks a text for sound_speak (tests put their own in).
+    nonisolated(unsafe) public static var speak: @Sendable (SpeechGenerationRequest) async throws -> Data = { request in
+        try await AIServiceClient.shared.generateSpeech(request).audioData
+    }
 
     /// The dialogue voice service in use, as its wire id.
     static var voiceService: String {
@@ -419,9 +443,20 @@ public enum SoundTools {
             note = "Dialogue is voiced online by \(service), paid per line"
                 + (ready.isEmpty ? "" : "; \(ready.map(\.displayName).joined(separator: " and ")) downloaded and ready on this Mac")
         }
-        return ["service": .string(service),
-                "services": .array(AIProviderCatalog.options(for: .speech).map { .string($0.wireId) }),
-                "onThisMac": .bool(service == "device"), "models": .array(models), "note": .string(note)]
+        // DC-0195: which of Google's models speaks when the service is google.
+        let online = OnlineVoiceModel.chosen(for: .google, in: voiceDefaults)
+        var answer: [String: EditValue] = [
+            "service": .string(service),
+            "services": .array(AIProviderCatalog.options(for: .speech).map { .string($0.wireId) }),
+            "onThisMac": .bool(service == "device"), "models": .array(models),
+            "googleModel": .string(online ?? "default"),
+            "googleModels": .array((["default"] + OnlineVoiceModel.named).map { .string($0) }),
+            "note": .string(note)]
+        if service == "google" {
+            answer["note"] = .string(note + (online.map { ", by \(OnlineVoiceModel.displayName($0))" } ?? ", by the server's own model")
+                                     + (OnlineVoiceModel.readsInlineSounds(online) ? ": it takes each line's direction beside its words and reads inline sounds (sound_line_direct with marked)" : ""))
+        }
+        return .object(answer)
     }
 
     /// The request a line is voiced with on this Mac: the character's cast
@@ -432,6 +467,17 @@ public enum SoundTools {
         return SpeechGenerationRequest.line(
             text: line.text, characterName: line.character, character: person, tags: line.tags, delivery: line.delivery,
             provider: .onDevice, suggestedVoice: person.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] })
+    }
+
+    /// The request a line is voiced with by Google (DC-0195). `model` is
+    /// the model asked for by name; nil is the server's own.
+    public static func onlineRequest(for line: SoundDesk.Line, in project: Project, model: String?) -> SpeechGenerationRequest {
+        let person = SoundDesk.characterIndex(line.character, in: project).map { project.characters[$0] }
+        return SpeechGenerationRequest.line(
+            text: line.text, characterName: line.character, character: person, tags: line.tags, delivery: line.delivery,
+            marked: line.marked.isEmpty ? nil : line.marked, provider: .google, model: model ?? "",
+            suggestedVoice: person.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] },
+            projectFolder: nil)
     }
 }
 
@@ -458,7 +504,7 @@ extension EditorToolHost {
     private static func value(_ line: SoundDesk.Line) -> EditValue {
         ["id": .string(line.uuid), "scene": .string(line.sceneName), "character": .string(line.character),
          "text": .string(line.text), "tags": .array(line.tags.map { .string($0) }),
-         "direction": .string(line.delivery), "take": .string(line.take)]
+         "direction": .string(line.delivery), "marked": .string(line.marked), "take": .string(line.take)]
     }
 
     private static func value(_ note: SoundDesk.Note) -> EditValue {
@@ -555,8 +601,15 @@ extension EditorToolHost {
             return SoundTools.voiceEngineState()
 
         case "sound_voice_engine_set":
-            guard args.has("service") || args.has("preferred") else {
-                throw EditError.invalid("sound_voice_engine_set: give service, preferred, or both.")
+            guard args.has("service") || args.has("preferred") || args.has("model") else {
+                throw EditError.invalid("sound_voice_engine_set: give service, preferred or model.")
+            }
+            if let model = args.string("model") {
+                guard model == "default" || OnlineVoiceModel.named.contains(model) else {
+                    throw EditError.invalid("sound_voice_engine_set: model is default, \(OnlineVoiceModel.named.joined(separator: " or ")).")
+                }
+                SoundTools.voiceDefaults.set(model == "default" ? "" : model,
+                                             forKey: AIProviderSelection.modelKey(function: .speech, wireId: "google"))
             }
             if let service = args.string("service") {
                 guard AIProviderCatalog.options(for: .speech).contains(where: { $0.wireId == service }) else {
@@ -598,6 +651,63 @@ extension EditorToolHost {
                     "state": .string(SoundTools.state(SoundTools.voiceEngine.availability(of: model))),
                     "note": .string("\(model.displayName) removed from this Mac")]
 
+        case "sound_speak":
+            let text = try args.requireString("text").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw EditError.invalid("sound_speak: text is empty.") }
+            let file = URL(fileURLWithPath: (try args.requireString("path") as NSString).expandingTildeInPath)
+            guard file.pathExtension.lowercased() == "wav" else {
+                throw EditError.invalid("sound_speak: path must end in .wav.")
+            }
+            if FileManager.default.fileExists(atPath: file.path), !(args.bool("overwrite") ?? false) {
+                return ["ok": true, "path": .string(file.path), "spoken": false, "estimatedCost": 0,
+                        "note": "The file is already there and was kept. Pass overwrite to speak it again."]
+            }
+            let asked = args.string("model") ?? "default"
+            guard asked == "default" || OnlineVoiceModel.named.contains(asked) else {
+                throw EditError.invalid("sound_speak: model is default, \(OnlineVoiceModel.named.joined(separator: " or ")).")
+            }
+            let model = asked == "default" ? (OnlineVoiceModel.chosen(for: .google, in: SoundTools.voiceDefaults) ?? OnlineVoiceModel.flash) : asked
+            // A sound marked in the text must be one the model knows: anything else would be read aloud.
+            let unknown = InlineSounds.sounds(in: text).filter { !InlineSounds.known.contains($0.lowercased()) }
+            guard unknown.isEmpty else {
+                throw EditError.invalid("sound_speak: \(unknown.map { "<\($0)>" }.joined(separator: ", ")) is not a sound the voice model knows. Use tags such as <sigh>, <laugh>, <gasp>, <short pause>; how it is spoken goes in direction.")
+            }
+            let direction = args.string("direction")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let request = SpeechGenerationRequest(text: text, provider: .google, voiceName: args.string("voice") ?? "Kore",
+                                                  emotion: direction.isEmpty ? nil : direction).spoken(by: model)
+            let sound: Data
+            do {
+                sound = try await SoundTools.speak(request)
+            } catch {
+                let said = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+                // The app's own advice (choose Server default) is for dialogue; this tool always asks for the model by name.
+                if said.contains("cannot speak with") {
+                    throw EditError.conflict("sound_speak: the Directors Chair server does not offer \(OnlineVoiceModel.displayName(model)) yet, so nothing was spoken and nothing was spent. It works once the server has been updated.")
+                }
+                throw EditError.conflict("sound_speak: \(said)")
+            }
+            // Whatever the service returned, the file is 24 kHz, mono, 16-bit.
+            let seconds: Double
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("speak-\(UUID().uuidString).wav")
+                try sound.write(to: scratch)
+                defer { try? FileManager.default.removeItem(at: scratch) }
+                let read = try LocalVoiceSound.read(scratch)
+                let samples = Qwen3TTSResampler.resample(read.samples, from: read.sampleRate, to: TakeExport.sampleRate)
+                try LocalVoiceSound.wav(samples: samples, sampleRate: TakeExport.sampleRate).write(to: file, options: .atomic)
+                seconds = Double(samples.count) / Double(TakeExport.sampleRate)
+            } catch {
+                throw EditError.conflict("sound_speak: the sound could not be written to \(file.path): \(error.localizedDescription)")
+            }
+            let cost = OnlineVoiceModel.dollars(perSecondOf: model).map { $0 * seconds } ?? 0
+            return ["ok": true, "path": .string(file.path), "spoken": true,
+                    "seconds": .number((seconds * 100).rounded() / 100),
+                    "model": .string(model), "voice": .string(request.voiceName ?? ""),
+                    "direction": .string(direction), "sounds": .array(InlineSounds.sounds(in: text).map { .string("<\($0)>") }),
+                    "estimatedCost": .number((cost * 100_000).rounded() / 100_000),
+                    "note": .string(String(format: "%.1f s spoken by %@", seconds, OnlineVoiceModel.displayName(model)))]
+
         default: break
         }
         let (bridge, project) = try soundBridge(name)
@@ -615,9 +725,10 @@ extension EditorToolHost {
             // DC-0165: a character with a chosen voice is copied, whatever model is set for the rest.
             let copying = service == "device" && request.voiceReference != nil && engine.copiesVoices
                 && LocalVoiceScript.indianLanguage(of: line.text) == nil
+            let online = OnlineVoiceModel.chosen(for: .google, in: SoundTools.voiceDefaults)
             let source = LocalVoiceSource.of(text: line.text, service: service,
-                                             price: SoundDesk.voicingPrice(of: [line], onThisMac: false),
-                                             preferred: preferred, downloaded: downloaded, copying: copying)
+                                             price: String(format: "about $%.2f", max(0.01, SoundDesk.voicingCost(of: [line], model: service == "google" ? online : nil))),
+                                             preferred: preferred, downloaded: downloaded, copying: copying, online: online)
             var answer: [String: EditValue] = [
                 "line": .string(line.uuid), "character": .string(line.character), "text": .string(line.text),
                 "service": .string(service), "model": .string(source.model), "where": .string(source.detail),
@@ -640,6 +751,25 @@ extension EditorToolHost {
                                       "text": .string(LocalVoicePrompt.svaraText(for: request))]
                 case .qwenVoiceCopy:
                     break   // never chosen by itself: it stands in for the described voice
+                }
+            }
+            // DC-0195: what Google is sent. Its 3.8 voice models take the
+            // words, the direction and the inline sounds apart; the older
+            // model takes one sentence.
+            if service == "google" {
+                let model = online
+                let online = SoundTools.onlineRequest(for: line, in: project, model: model)
+                if OnlineVoiceModel.readsInlineSounds(model) {
+                    answer["told"] = ["voice": .string(online.voiceName ?? ""),
+                                      "direction": .string(online.styleDirection ?? "none"),
+                                      "transcript": .string(online.text),
+                                      "sounds": .array(InlineSounds.sounds(in: online.text).map { .string("<\($0)>") })]
+                } else {
+                    answer["told"] = ["voice": .string(online.voiceName ?? ""),
+                                      "instruction": .string(online.styleInstruction.map { "Say in a \($0) voice: \(online.text)" } ?? online.text)]
+                    if !line.marked.isEmpty {
+                        answer["warning"] = "This line has sounds marked in it, which this model does not read, so they are left out. Choose a Gemini 3.8 model with sound_voice_engine_set."
+                    }
                 }
             }
             if let problem = source.problem { answer["problem"] = .string(problem) }
@@ -821,10 +951,36 @@ extension EditorToolHost {
 
         case "sound_line_direct":
             let line = try args.requireString("line")
-            let direction = args.values["direction"]?.stringValue ?? ""
-            try change(bridge) { try SoundDesk.setDirection(direction, line: line, in: &$0) }
-            return ["ok": true, "line": .string(line), "direction": .string(direction),
-                    "note": .string(direction.isEmpty ? "Direction cleared" : "Direction written")]
+            guard args.has("direction") || args.has("marked") else {
+                throw EditError.invalid("sound_line_direct: give direction, marked, or both.")
+            }
+            var notes: [String] = []
+            var answer: [String: EditValue] = ["ok": true, "line": .string(line)]
+            // One change, so a marked text that is refused leaves the direction as it was.
+            let direction = args.values["direction"]?.stringValue
+            let marked = args.values["marked"]?.stringValue
+            do {
+                try change(bridge) {
+                    if let marked { try SoundDesk.setMarked(marked, line: line, in: &$0) }
+                    if let direction { try SoundDesk.setDirection(direction, line: line, in: &$0) }
+                }
+            } catch EditError.notFound(let message) where !message.contains("no line with the id") {
+                throw EditError.invalid("sound_line_direct: \(message)")
+            }
+            if let direction {
+                answer["direction"] = .string(direction)
+                notes.append(direction.isEmpty ? "Direction cleared" : "Direction written")
+            }
+            if let marked {
+                let kept = marked.trimmingCharacters(in: .whitespacesAndNewlines)
+                answer["marked"] = .string(kept)
+                answer["sounds"] = .array(InlineSounds.sounds(in: kept).map { .string("<\($0)>") })
+                notes.append(kept.isEmpty ? "Marks cleared"
+                             : "Sounds marked" + (OnlineVoiceModel.readsInlineSounds(OnlineVoiceModel.chosen(for: .google, in: SoundTools.voiceDefaults)) && SoundTools.voiceService == "google"
+                                                  ? "" : "; they are read only when dialogue is voiced by google with a Gemini 3.8 model (sound_voice_engine_set)"))
+            }
+            answer["note"] = .string(notes.joined(separator: ". "))
+            return .object(answer)
 
         case "sound_lines_direct":
             let explicit = Set(args.strings("lines"))
@@ -1049,6 +1205,40 @@ extension EditorToolHost {
             let note = try args.requireString("note")
             try change(bridge) { try SoundDesk.removeNote(note, from: &$0) }
             return ["ok": true, "note": "Sound note removed"]
+
+        case "sound_takes_export":
+            guard let projectFolder = bridge.projectFolder else {
+                throw EditError.conflict("sound_takes_export: the project has not been saved yet.")
+            }
+            guard let grouping = TakeExport.Grouping(rawValue: args.string("by") ?? "line") else {
+                throw EditError.invalid("sound_takes_export: by is line or scene.")
+            }
+            let named = (args.string("folder") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let folder: URL
+            if named.isEmpty {
+                folder = projectFolder.appendingPathComponent("audio_out", isDirectory: true)
+            } else if named.hasPrefix("/") || named.hasPrefix("~") {
+                folder = URL(fileURLWithPath: (named as NSString).expandingTildeInPath, isDirectory: true)
+            } else {
+                folder = projectFolder.appendingPathComponent(named, isDirectory: true)
+            }
+            if let scene = args.string("scene"), SoundDesk.scene(scene, in: project) == nil {
+                throw EditError.notFound("sound_takes_export: there is no scene called “\(scene)”.")
+            }
+            let result: TakeExport.Result
+            do {
+                result = try TakeExport.export(project: project, projectFolder: projectFolder, to: folder, by: grouping,
+                                               scene: args.string("scene"), character: args.string("character"))
+            } catch {
+                throw EditError.conflict("sound_takes_export: could not write to \(folder.path): \(error.localizedDescription)")
+            }
+            let without = result.rows.filter { $0.status != "exported" }
+            return ["ok": true, "folder": .string(result.folder.path), "list": .string(result.list.path),
+                    "files": Self.number(result.files), "lines": Self.number(result.rows.count),
+                    "exported": Self.number(result.exported), "withoutTake": Self.number(result.withoutTake),
+                    "notExported": .array(without.prefix(50).map { ["line": .string($0.line), "speaker": .string($0.speaker), "status": .string($0.status)] }),
+                    "note": .string("\(result.exported) of \(result.rows.count) line\(result.rows.count == 1 ? "" : "s") written as \(result.files) file\(result.files == 1 ? "" : "s")"
+                                    + (result.withoutTake > 0 ? "; \(result.withoutTake) \(result.withoutTake == 1 ? "has" : "have") no take to write" : ""))]
 
         case "sound_report":
             guard let kind = SoundDesk.Report(rawValue: try args.requireString("kind")) else {

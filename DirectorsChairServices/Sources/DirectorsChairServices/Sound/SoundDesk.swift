@@ -53,6 +53,9 @@ public enum SoundDesk {
         public var delivery: String
         /// Project-relative path of the voice take, "" when there is none.
         public var take: String
+        /// The line's words with momentary sounds marked in them (DC-0195),
+        /// "" when there are none or the line was edited since.
+        public var marked: String = ""
 
         public init(uuid: String, sceneUUID: String, sceneName: String, character: String, text: String,
                     tags: [String], delivery: String, take: String) {
@@ -101,10 +104,11 @@ public enum SoundDesk {
                 let text = plainText(dialogue.text)
                 guard !text.isEmpty else { continue }
                 if let character, dialogue.character.caseInsensitiveCompare(character) != .orderedSame { continue }
-                let line = Line(uuid: dialogue.uuid, sceneUUID: item.uuid, sceneName: item.name,
+                var line = Line(uuid: dialogue.uuid, sceneUUID: item.uuid, sceneName: item.name,
                                 character: dialogue.character, text: text, tags: dialogue.tags,
                                 delivery: (dialogue.delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                                 take: dialogue.audioFilePath ?? "")
+                line.marked = InlineSounds.current(dialogue.markedText, for: text) ?? ""
                 switch filter {
                 case .all: found.append(line)
                 case .unvoiced: if !line.hasTake { found.append(line) }
@@ -302,6 +306,23 @@ public enum SoundDesk {
         guard let at = locate(line: uuid, in: project) else { throw Problem("There is no line with the id “\(uuid)”.") }
         let trimmed = direction.trimmingCharacters(in: .whitespacesAndNewlines)
         project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].delivery = trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Marks momentary sounds in a line's words (DC-0195): the line's own
+    /// words with English tags in angle brackets where a sound happens,
+    /// "I'll come. <sigh> Tomorrow." The script's text is not changed. An
+    /// empty text clears the marks. Refused when a tag is not a sound the
+    /// voice model knows, or when the words are not the line's words.
+    public static func setMarked(_ marked: String, line uuid: String, in project: inout Project) throws {
+        guard let at = locate(line: uuid, in: project) else { throw Problem("There is no line with the id “\(uuid)”.") }
+        let trimmed = marked.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].markedText = nil
+            return
+        }
+        let text = plainText(project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].text)
+        if let problem = InlineSounds.problem(with: trimmed, for: text) { throw Problem(problem) }
+        project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue].markedText = trimmed
     }
 
     /// Forgets a line's voice take. The file is left on disk.
@@ -694,9 +715,14 @@ extension SoundDesk {
         return "\(folder)/\(fileName)"
     }
 
-    /// What voicing some lines costs, in dollars (gateway rate: $0.30 per 1,000 characters).
-    public static func voicingCost(of lines: [Line]) -> Double {
-        lines.reduce(0) { $0 + 0.30 * Double(max(1, $1.text.count)) / 1000.0 }
+    /// What voicing some lines costs, in dollars (gateway rate: $0.30 per
+    /// 1,000 characters). `model` is the online model asked for by name:
+    /// one billed by the second of audio is estimated that way (DC-0195).
+    public static func voicingCost(of lines: [Line], model: String? = OnlineVoiceModel.chosen(for: AIProviderSelection.shared.provider(for: .speech))) -> Double {
+        lines.reduce(0) {
+            $0 + (OnlineVoiceModel.estimate(characters: $1.text.count, model: model)
+                  ?? 0.30 * Double(max(1, $1.text.count)) / 1000.0)
+        }
     }
 
     /// The price of voicing some lines as it is shown: "about $0.06" with

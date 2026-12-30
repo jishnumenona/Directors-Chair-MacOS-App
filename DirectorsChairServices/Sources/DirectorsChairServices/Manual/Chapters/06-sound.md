@@ -29,6 +29,7 @@ Three words are used the same way throughout this chapter:
 | Choose who speaks the dialogue: Google, ElevenLabs or this Mac | [Choose the dialogue voice service](#choose-the-dialogue-voice-service) |
 | Know what each service does with each voice setting | [What each voice service is told](#what-each-voice-service-is-told) |
 | Voice dialogue free on this Mac | [Voice dialogue on this Mac](#voice-dialogue-on-this-mac) |
+| Voice a film in Malayalam or another language online, and put a sigh, a laugh or a pause inside a line | [Google's Gemini 3.8 voices](#googles-gemini-3-8-voices) |
 | See which model will speak a line before you voice it | [Check what will speak a line](#check-what-will-speak-a-line) |
 | Say how a line is spoken | [Write a line's emotion](#write-a-lines-emotion) |
 | Make takes for one line, a scene or everything missing | [Voice lines](#voice-lines) |
@@ -41,6 +42,7 @@ Three words are used the same way throughout this chapter:
 | Put an effect or a score at an exact moment, and hear it with the dialogue | [Place sounds on the film](#place-sounds-on-the-film) |
 | Set the narrator and how lines are directed before voicing | [Change the Sound settings](#change-the-sound-settings) |
 | Hand lists to a sound team | [Export lists for the sound team](#export-lists-for-the-sound-team) |
+| Hand the voice takes themselves to someone, as plain sound files | [Write the takes out as files](#write-the-takes-out-as-files) |
 | Know what it costs | [What voicing costs](#what-voicing-costs) |
 
 ## Open the Sound section
@@ -64,7 +66,7 @@ How the section behaves:
 
 **Cost and plan:** the section opens on every plan. Two buttons inside it need the **Creator** plan: "Voice N missing lines" and "Perform 3 takes". On a lower plan they are dimmed with a lock, and a click opens the upgrade sheet. Signed out, the session counts as Free.
 
-> **For agents:** `sound_overview` (MCP) returns the state of the open project's sound in one read: counts of lines voiced and directed, who has a voice, the music tracks, the sound notes, what is still missing, and the same counts for each scene. Start with it. It changes nothing and spends nothing. Every `sound_…` tool acts on the project open in the app and refuses when none is open, except the four voice-engine tools named in [Voice dialogue on this Mac](#voice-dialogue-on-this-mac): those read nothing from the project, but an outside agent can reach them only while a saved project is open, because the app's MCP server runs only then. A change made by a tool marks the project as unsaved, as a change made on screen does; `project_save` (MCP, no parameters) saves the open project to its file at once and spends nothing. The `sound_…` tools are the first choice for sound. What they do not reach (a line's words, its length set by hand, the rest of a character, the shots) is read with `project_list` and `project_get` and changed with `project_put` (MCP); see `11-agents-and-mcp.md`.
+> **For agents:** `sound_overview` (MCP) returns the state of the open project's sound in one read: counts of lines voiced and directed, who has a voice, the music tracks, the sound notes, what is still missing, and the same counts for each scene. Start with it. It changes nothing and spends nothing. Every `sound_…` tool acts on the project open in the app and refuses when none is open, except the four voice-engine tools named in [Voice dialogue on this Mac](#voice-dialogue-on-this-mac) and `sound_speak` ([Google's Gemini 3.8 voices](#googles-gemini-3-8-voices)): those read nothing from the project, but an outside agent can reach them only while a saved project is open, because the app's MCP server runs only then. A change made by a tool marks the project as unsaved, as a change made on screen does; `project_save` (MCP, no parameters) saves the open project to its file at once and spends nothing. The `sound_…` tools are the first choice for sound. What they do not reach (a line's words, its length set by hand, the rest of a character, the shots) is read with `project_list` and `project_get` and changed with `project_put` (MCP); see `11-agents-and-mcp.md`.
 
 ## See the film's sound in time
 
@@ -134,7 +136,7 @@ The side panel works on whatever is selected in the Score or the Table Read. Ope
 
 | Selected | The panel shows |
 |---|---|
-| **A line** | The character, with a caption such as "Voice: Kore · Firm", "No voice yet" or "Not in the cast" (on this Mac: "Voice: Qwen3-TTS Voice Design, from their description"), and a **Cast** button that opens that character on the Cast tab. "LINE N OF M · scene name" and the text. The **EMOTION** block. The take's waveform, or a dashed box "Not yet heard". **Play take** / **Stop**, **Edit**, then **Voice this line** or **New take**, and a **…** button with the line menu. The **VOICED BY** block. **Show in Bubble**. |
+| **A line** | The character, with a caption such as "Voice: Kore · Firm", "No voice yet" or "Not in the cast" (on this Mac: "Voice: Qwen3-TTS Voice Design, from their description"), and a **Cast** button that opens that character on the Cast tab. "LINE N OF M · scene name" and the text. The **EMOTION** block, with the field **Sounds in the line** ([Google's Gemini 3.8 voices](#googles-gemini-3-8-voices)). The take's waveform, or a dashed box "Not yet heard". **Play take** / **Stop**, **Edit**, then **Voice this line** or **New take**, and a **…** button with the line menu. The **VOICED BY** block. **Show in Bubble**. |
 | **A scene** | The scene's picture and name; three meters ("Lines voiced", "Lines directed", "Sounds with a file"); **Table read**, **Direct** (writes an emotion for lines that have none) and **Voice** (voices lines that have no take, after asking); and **HEARD IN THIS SCENE**, the scene's sound notes (click one to select it). |
 | **A music track** | See [Add and mix music tracks](#add-and-mix-music-tracks). |
 | **A sound note** | See [Add sound notes and attach sound files](#add-sound-notes-and-attach-sound-files). |
@@ -280,7 +282,7 @@ One app-wide setting, **Dialogue Voices**, decides what speaks every character's
 
 | Service | Model named on screen | Runs | Price shown |
 |---|---|---|---|
-| **Google Gemini** (the default) | Gemini 2.5 Flash TTS | Online, through the DirectorsChair server | "about $X.XX" |
+| **Google Gemini** (the default) | The Gemini 3.8 model chosen in Settings (Gemini 3.8 Flash TTS or Gemini 3.8 Flash-Lite TTS); with **Server default**, the server's own model, which is Gemini 2.5 Flash TTS today | Online, through the DirectorsChair server | "about $X.XX" |
 | **ElevenLabs** | ElevenLabs | Online, through the server | "about $X.XX" |
 | **On this Mac** | Qwen3-TTS Voice Design or svara-TTS; Qwen3-TTS Voice Copy for a character with a chosen voice | On this Mac (Apple silicon only); nothing is sent to a server | "free on this Mac" |
 
@@ -290,13 +292,15 @@ One app-wide setting, **Dialogue Voices**, decides what speaks every character's
 - the **Change** menu in the side panel's Voiced by block ([Check what will speak a line](#check-what-will-speak-a-line));
 - **Settings › AI Services**, the task **Dialogue Voices** (see `09-ai-services.md`).
 
+Google Gemini has a second choice, which of Google's voice models speaks. It is made in **Settings › AI Services** only: see [Google's Gemini 3.8 voices](#googles-gemini-3-8-voices).
+
 Every place in the app that voices a line builds its request the same way, so the Sound section, the Bubble view, the Timeline's per-line voice button, Playback's "Voice all dialogue", the Assistant, the Voice page preview and the MCP tools all send the same thing for the same line.
 
 **What it saves:** an app setting, not the project.
 
 **Cost and plan:** online voicing needs you to be signed in. Prices are in [What voicing costs](#what-voicing-costs).
 
-> **For agents:** `sound_voice_engine` (MCP) reads which service speaks dialogue and the state of the models on this Mac. `sound_voice_engine_set` sets `service` (`google`, `elevenlabs` or `device`) and/or `preferred` (`qwen` or `svara`). It changes app-wide settings, not the project, and spends nothing. Neither reads the project or is refused for lack of one, but the app's MCP server runs only while a saved project is open, so an outside agent can call them only then.
+> **For agents:** `sound_voice_engine` (MCP) reads which service speaks dialogue and the state of the models on this Mac. `sound_voice_engine_set` sets `service` (`google`, `elevenlabs` or `device`), `preferred` (`qwen` or `svara`) and `model` (Google's voice model: `default`, `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`); give at least one. It changes app-wide settings, not the project, and spends nothing. Neither reads the project or is refused for lack of one, but the app's MCP server runs only while a saved project is open, so an outside agent can call them only then.
 
 ## What each voice service is told
 
@@ -317,7 +321,8 @@ The services do very different things with the same character. This table says w
 
 In more detail:
 
-- **Google Gemini** is sent the line, the named voice, and one instruction sentence built in this order: age and gender, voice age, tone, personality, pace, accent, the style note, the line's emotion. The server asks the voice to "Say in a <instruction> voice: <line>". The instruction shapes the performance. It cannot change who is heard, so choose a named voice that matches the character. A character with no voice is given one before voicing.
+- **Google Gemini, with a Gemini 3.8 model,** is sent the same things as three separate parts and not as one sentence: the line's words, the direction beside them (the line's emotion first, then who is speaking), and any sounds marked inside the words. See [Google's Gemini 3.8 voices](#googles-gemini-3-8-voices). The rest of this list and the table above describe the server's own model.
+- **Google Gemini, with the server's own model,** is sent the line, the named voice, and one instruction sentence built in this order: age and gender, voice age, tone, personality, pace, accent, the style note, the line's emotion. The server asks the voice to "Say in a <instruction> voice: <line>". The instruction shapes the performance. It cannot change who is heard, so choose a named voice that matches the character. A character with no voice is given one before voicing.
 - **ElevenLabs** is passed the line's words only. None of the character's settings and none of the line's emotion reach it.
 - **Qwen3-TTS Voice Design** has no fixed voices. It is given a description in plain words and builds the voice from it, for example: "A 34-year-old woman, firm voice, warm tone, calm, slow pace, British accent, goes quiet instead of loud when angry. This line is spoken: low and shaken, holding back tears."
 - **Qwen3-TTS Voice Copy** speaks only for a character who has a chosen voice. It is given the chosen take, the words spoken in that take, the line, and, when the line has an emotion, that emotion as one sentence: "This line is spoken: low and shaken, holding back tears." It is told nothing else about the character: gender, age, tone, personality, pace, accent and style reached the voice once, when the chosen take was made from the description. That is why a change to the description does not change a chosen voice until you choose again.
@@ -327,7 +332,7 @@ When a line has no emotion, its tags stand in, except screenplay marks that say 
 
 On this Mac, a line with no emotion and no usable tags gets no "This line is spoken: …" sentence at all. The character's style note is part of the description of who is speaking; it is not said a second time as the line's emotion.
 
-> **For agents:** `sound_line_voice_plan` (MCP) with `line` returns, for one line and the settings as they are, the service and model that will speak it, whether it is free, and for a model on this Mac exactly what it will be told (`told.voiceAndDelivery` and `told.language` for Qwen3-TTS; `told.voice`, `told.emotionTag` and `told.text` for svara-TTS). It only reads. Read it before voicing; change the character with `sound_voice_set` and the line with `sound_line_direct`.
+> **For agents:** `sound_line_voice_plan` (MCP) with `line` returns, for one line and the settings as they are, the service and model that will speak it, whether it is free, and exactly what it will be told: for a model on this Mac, `told.voiceAndDelivery` and `told.language` for Qwen3-TTS, or `told.voice`, `told.emotionTag` and `told.text` for svara-TTS; for Google, `told.voice` with `told.instruction` (the server's own model) or with `told.direction`, `told.transcript` and `told.sounds` (a Gemini 3.8 model). It only reads. Read it before voicing; change the character with `sound_voice_set` and the line with `sound_line_direct`.
 
 ## Voice dialogue on this Mac
 
@@ -378,6 +383,87 @@ Other things to expect on this Mac:
 
 > **For agents:** `sound_voice_engine` (MCP) reports each model's state. `sound_voice_model_download` and `sound_voice_model_remove` take `model` = `qwen`, `svara` or `copy`; the download returns when it is finished, which takes minutes. `sound_voice_engine_set` with `service: "device"` switches dialogue to this Mac, and `preferred` chooses `qwen` or `svara`. These four change this Mac's app-wide state, not the project. They read nothing from the project and are not refused for lack of one, but the app's MCP server runs only while a saved project is open, so an outside agent can reach them only then. Download `copy` when a character has, or is about to get, a chosen voice (`sound_voice_choose`): without it the choice is saved and the lines are still made from the description.
 
+## Google's Gemini 3.8 voices
+
+Google's newest voice models, **Gemini 3.8 Flash TTS** and the cheaper **Gemini 3.8 Flash-Lite TTS**, speak over 130 languages, Malayalam among them, in the same 30 named voices as before. They are online models, reached through the DirectorsChair server like every Google voice. Use them for a film in a language the models on this Mac do not speak well, when a character needs one fixed voice in an Indian language, and when a line needs a sigh, a laugh or a pause at an exact place.
+
+**They work only once the DirectorsChair server offers them.** Until then a line sent to one of them is refused, and nothing is spent: see [Known limits](#known-limits).
+
+**Where:** **Settings › AI Services**, the task **Dialogue Voices**, with **Online** and **Google Gemini** chosen: the **Model** picker under the services (see `09-ai-services.md`).
+
+| Model | What speaks |
+|---|---|
+| **Server default** | The model the server uses when a request names none. Today that is Gemini 2.5 Flash TTS, which is sent one instruction sentence ([What each voice service is told](#what-each-voice-service-is-told)) |
+| **Gemini 3.8 Flash TTS** | The newest model: over 130 languages, the direction beside the words, sounds inside the words |
+| **Gemini 3.8 Flash-Lite TTS** | The same way of working, about a third cheaper |
+
+To voice a film with one of them:
+
+1. Choose the model in **Settings › AI Services**, as above. The choice is app-wide.
+2. Give every speaker one of the 30 named voices ([Cast voices](#cast-voices)). The named voice is who is heard.
+3. Write each line's emotion ([Write a line's emotion](#write-a-lines-emotion)), and mark any sounds in the line (below).
+4. Check one line's Voiced by block ([Check what will speak a line](#check-what-will-speak-a-line)): it names the model and what it is told.
+5. Voice two or three lines and listen before you voice the rest ([Voice lines](#voice-lines)).
+
+**A line travels in three parts.** The server's own model is sent one sentence, "Say in a <instruction> voice: <line>". A Gemini 3.8 model is sent three things, each kept apart:
+
+| Part | What it is | Where it comes from |
+|---|---|---|
+| The words | Read aloud exactly as written, in the line's own language. Nothing else is put into them | The line's text |
+| The direction | How the words are spoken. It is given beside the words and is never read aloud | The line's emotion first, then the character's style note, then "Speaker:" and who is speaking: age in years and gender, voice age, tone, personality, pace, accent. For example: "sad and quiet. Speaker: a 41-year-old woman, warm tone, slow pace" |
+| Sounds in the line | Momentary sounds, at the place they happen | English tags in angle brackets inside the words: "I'll come. `<sigh>` Tomorrow." |
+
+A line with no emotion is directed from its tags, as everywhere else. The direction is written in English whatever the line's language.
+
+**The sounds a tag can name.** A tag is one of these, in angle brackets, in English whatever the line's language. Capitals do not matter.
+
+| Kind | Tags |
+|---|---|
+| Pauses | `<short pause>`, `<long pause>` |
+| Breath | `<sigh>`, `<sighs>`, `<gasp>`, `<breath>`, `<heavy breath>`, `<exhales>`, `<pant>`, `<yawn>` |
+| Laughter | `<laugh>`, `<laughter>`, `<chuckle>`, `<chuckles>`, `<giggle>`, `<snicker>`, `<cackle>` |
+| Crying and pain | `<sob>`, `<cry>`, `<whimper>`, `<groan>`, `<moan>` |
+| Effort and scorn | `<grunt>`, `<growl>`, `<grr>`, `<argh>`, `<hiss>`, `<snort>`, `<tsk>`, `<pff>`, `<phew>` |
+| Loud | `<cheer>`, `<shout>`, `<scream>`, `<shriek>` |
+| Whispering | `<whispers>`, `<whispering>` |
+| Throat and nose | `<cough>`, `<throat-clearing>`, `<sneeze>` |
+
+**To mark sounds in a line:**
+
+1. Select the line in the Score or the Table Read.
+2. In the side panel, under the **EMOTION** block, find **SOUNDS IN THE LINE** and click **Mark sounds**. A line that already has marks shows them with the tags in the character's colour: click the text or the pencil to edit them.
+3. The field opens with the line's own words in it. Leave every word as it is written and put a tag where each sound happens: "നീ എവിടെ പോകുന്നു? `<sigh>` എനിക്ക് അറിയണം." A reminder under the field lists the common tags.
+4. Press **Done** or Return. **Cancel** or Esc discards.
+
+**Clear** (shown while editing a line that has marks) takes the marks away; the line is then spoken as written. Pressing **Done** with no tag in the field and the words unchanged does the same.
+
+When dialogue is not voiced by a Gemini 3.8 model, a note under the block says so: "These sounds are performed by Google's Gemini 3.8 voices. Choose one under Dialogue Voices in Settings › AI Services; other voices speak the line as written." The marks are kept either way.
+
+What is checked when you press **Done**:
+
+| Rule | If it is broken |
+|---|---|
+| Every word and punctuation mark of the line is there, unchanged and in order. Spaces do not count, so a tag may sit anywhere between the words | "The words are not the line's own words. Keep every word and mark of the line as it is written, and only add sounds in angle brackets." |
+| Every tag is one of the sounds above | "`<sadly>` is not a sound the voice model knows. …How the whole line is spoken belongs in its direction." |
+| There is at least one tag (checked for agents and when the words were also changed; in the side panel, no tag and unchanged words simply closes the field) | "There is no sound marked in it. Write a sound in angle brackets where it happens, such as `<sigh>` or `<short pause>`." |
+| Every tag has both brackets | "A tag is not closed. Write each sound as `<sigh>`, with both brackets." |
+
+An emotion is a direction, not a tag. A tag the model does not know, such as `<sadly>` or `<angry>`, is refused because the model would read the word aloud. Put how the whole line is spoken in the line's emotion.
+
+**The script is never changed.** The marked words are kept beside the line, and the line's text in the Script and Bubble views stays as it was written. When the line's words are edited afterwards, the marks no longer hold the line's words: from then on they are not used and the line is spoken as written, until you mark it again.
+
+**Only a Gemini 3.8 model is given the marks.** With **Server default**, with ElevenLabs and on this Mac, a marked line is spoken from its plain words: those models would read a tag aloud.
+
+**What the Voiced by block shows.** With a Gemini 3.8 model chosen it reads "Gemini 3.8 Flash TTS" (or "Gemini 3.8 Flash-Lite TTS") · "Google, online · about $0.01", and a line starting "It is told:" gives the named voice, the direction and the sounds, for example "voice Leda · direction: sad and quiet. Speaker: a 41-year-old woman, warm tone · sounds: `<sigh>`".
+
+**Writing the takes out as files.** The takes made this way, like any takes, can be written out one file a line or one file a scene: see [Write the takes out as files](#write-the-takes-out-as-files).
+
+**What it saves:** the model is an app setting on this Mac, for every project. The marked words are saved on the line, in the project, beside its text.
+
+**Cost and plan:** a Gemini 3.8 model is priced by the second of sound it makes, not by the character. Gemini 3.8 Flash TTS costs about $0.002 for 10 seconds of audio through 31 Dec 2026 and about $0.0045 from 1 Jan 2027; Flash-Lite is about a third less. Before voicing, the app estimates a line at ten characters a second and never shows less than "about $0.01". For comparison, the app prices a line spoken by the server's own model at $0.30 per 1,000 characters. Marking sounds and choosing the model cost nothing. Online voicing needs sign-in, and the plan lock on "Voice N missing lines" and "Perform 3 takes" applies as always.
+
+> **For agents:** `sound_voice_engine_set` (MCP) with `{"service": "google", "model": "gemini-3.8-flash-tts"}` chooses the model (`"gemini-3.8-flash-lite-tts"` for the cheaper one, `"default"` for the server's own); `sound_voice_engine` reports it as `googleModel`. Both are app-wide. `sound_line_direct` (MCP) takes `marked`, the line's words with the tags in them, beside or instead of `direction`; an empty `marked` clears the marks, and a refused `marked` changes nothing, the direction included. `sound_lines_list` returns each line's `marked` (empty when there are no marks, or when the line was edited since). `sound_line_voice_plan` returns what Google will be sent: `told.voice`, `told.direction`, `told.transcript` and `told.sounds`. `sound_lines_voice` then voices the lines; give it three line ids first and ask the person to listen. `sound_speak` (MCP) speaks any text, with a `direction` and tags, into a WAV file anywhere on this Mac, for words that are not a line of the open project; it spends at the same rate. The recipes are in `11-agents-and-mcp.md`.
+
 ## Check what will speak a line
 
 Before paying for or waiting on a take, the side panel tells you which model will speak the line, where it runs, what it costs, and on this Mac the exact words the model is given.
@@ -386,21 +472,22 @@ Before paying for or waiting on a take, the side panel tells you which model wil
 
 It reads one of:
 
-- "Gemini 2.5 Flash TTS" · "Google, online · about $0.02"
+- "Gemini 3.8 Flash TTS" or "Gemini 3.8 Flash-Lite TTS" · "Google, online · about $0.01", when that model is chosen for Dialogue Voices in Settings
+- "Gemini 2.5 Flash TTS" · "Google, online · about $0.02", when the model is left at **Server default**. The name shown is the server's own model: the first one the server last listed, and Gemini 2.5 Flash TTS when the server has not been asked or lists none
 - "ElevenLabs" · "online · about $0.02"
 - "Qwen3-TTS Voice Design" or "svara-TTS" · "on this Mac · free"
 - "Qwen3-TTS Voice Copy" · "on this Mac · free", for a line that copies its character's chosen voice
 - "on this Mac · not downloaded", with the reason in amber.
 
-On this Mac, a line starting "It is told:" follows, with the description and emotion for Qwen3-TTS, or the language voice and emotion tag for svara-TTS. An amber warning appears when the character's gender is not Male or Female.
+On this Mac, a line starting "It is told:" follows, with the description and emotion for Qwen3-TTS, or the language voice and emotion tag for svara-TTS. An amber warning appears when the character's gender is not Male or Female. With a Gemini 3.8 model the "It is told:" line gives the named voice, the direction and the sounds marked in the line ([Google's Gemini 3.8 voices](#googles-gemini-3-8-voices)). With the server's own Google model and with ElevenLabs there is no such line.
 
 A line copies a chosen voice when its character has one, the chosen take's file is in the project, Qwen3-TTS Voice Copy is downloaded, and the line is not in an Indian script. For such a line the "It is told:" line reads "Copies <Name>'s chosen voice.", followed by "This line is spoken: <emotion>." when the line has an emotion. The description is not shown, because the model is not given it.
 
-The **Change** menu sets **Dialogue voices** (Google Gemini, ElevenLabs, On this Mac) and, when On this Mac is chosen, **Preferred model on this Mac** (Qwen3-TTS Voice Design, svara-TTS).
+The **Change** menu sets **Dialogue voices** (Google Gemini, ElevenLabs, On this Mac) and, when On this Mac is chosen, **Preferred model on this Mac** (Qwen3-TTS Voice Design, svara-TTS). When Google Gemini is chosen it also sets **Google's voice model** (Server default, Gemini 3.8 Flash TTS, Gemini 3.8 Flash-Lite TTS), the same choice as in **Settings › AI Services**. If the server does not offer the chosen Gemini 3.8 model, an amber line says so: "The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default under Change, or try again once the server has been updated." 
 
 **What it saves:** Change sets app settings that apply to all dialogue in every project. Looking changes nothing.
 
-> **For agents:** `sound_line_voice_plan` (MCP) gives the same answer for one line. For online services it reports the service, model and price note, but not the instruction sentence. For a line that copies a chosen voice its `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` and `delivery` (the "This line is spoken: …" sentence, or `none`).
+> **For agents:** `sound_line_voice_plan` (MCP) gives the same answer for one line. For Google it also reports what is sent, as `told`: `voice` and `instruction` (the whole "Say in a … voice: …" sentence) for the server's own model, or `voice`, `direction`, `transcript` and `sounds` for a Gemini 3.8 model. A line with marks that the server's own model would speak carries a `warning` that the marks are left out. For ElevenLabs it reports the service, model and price note only. For a line that copies a chosen voice its `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` and `delivery` (the "This line is spoken: …" sentence, or `none`).
 
 ## Write a line's emotion
 
@@ -447,7 +534,7 @@ What can go wrong:
 
 **Cost and plan:** typing is free. Writing from the scene is one paid text request per scene, however many of that scene's lines are asked for; the app shows no dollar figure for it. No plan lock.
 
-> **For agents:** `sound_line_direct` (MCP) writes one line's emotion by hand: `line`, `direction` (an empty string clears it). It changes the project and spends nothing. `sound_lines_direct` has the text service write them from the scenes: `scene` and/or `lines` (default: the whole project), `replace` (default false; true writes over emotions that are there). It changes the project and spends one paid text request per scene, on an online text service whatever the Text Generation setting. Neither makes a take again; call `sound_lines_voice` with `regenerate`. The emotion is the line's `delivery` in the project, so `project_put` (MCP) with `kind: "dialogue"` and the line's `id` can write it too, and is the tool that changes the line's words (`text`) or speaker (`character`); it changes the project at once, with no approval, and spends nothing. For the emotion alone, use `sound_line_direct`.
+> **For agents:** `sound_line_direct` (MCP) writes one line's emotion by hand: `line`, `direction` (an empty string clears it). The same tool marks sounds inside the line's words with `marked`, for Google's Gemini 3.8 voices ([Google's Gemini 3.8 voices](#googles-gemini-3-8-voices)); give `direction`, `marked` or both. It changes the project and spends nothing. `sound_lines_direct` has the text service write them from the scenes: `scene` and/or `lines` (default: the whole project), `replace` (default false; true writes over emotions that are there). It changes the project and spends one paid text request per scene, on an online text service whatever the Text Generation setting. Neither makes a take again; call `sound_lines_voice` with `regenerate`. The emotion is the line's `delivery` in the project, so `project_put` (MCP) with `kind: "dialogue"` and the line's `id` can write it too, and is the tool that changes the line's words (`text`) or speaker (`character`); it changes the project at once, with no approval, and spends nothing. For the emotion alone, use `sound_line_direct`.
 
 ## Voice lines
 
@@ -489,7 +576,7 @@ What can go wrong:
 
 **Cost and plan:** the dialogue voice service: paid online, free on this Mac. "Voice N missing lines" needs the Creator plan, even when voicing is free on this Mac. Online voicing needs sign-in. Prices are in [What voicing costs](#what-voicing-costs).
 
-> **For agents:** `sound_lines_voice` (MCP) voices lines: give `scene`, `character` or `lines` (line ids); with none of the three it refuses, because there is no whole-project default. `regenerate` (default false) makes takes again; `direct` (default true) writes missing emotions first and ignores the app's own switch. At most 60 lines per call; the result reports `voiced`, `failed`, `remaining`, `estimatedCost` and `onThisMac`. It changes the project and writes take files. It spends about $0.30 per 1,000 characters online, plus text requests when `direct` is on; it is free when dialogue is voiced on this Mac. MCP calls are not asked for approval and carry no plan check. Voicing all of one character's lines (`character`) has no button in the app. The in-app Assistant's equivalent is `generate_dialogue_audio` (one `scene`; needs approval and the Creator plan). A length set by hand is the line's `manual_duration`: `project_timing` (MCP) with `scene` returns each line's `start` and `seconds` and what decided the length (`by`: `hand`, `take` or `estimate`), and `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null}` clears it, so the take decides again. Both are free; `project_timing` only reads.
+> **For agents:** `sound_lines_voice` (MCP) voices lines: give `scene`, `character` or `lines` (line ids); with none of the three it refuses, because there is no whole-project default. `regenerate` (default false) makes takes again; `direct` (default true) writes missing emotions first and ignores the app's own switch. At most 60 lines per call; the result reports `voiced`, `failed`, `remaining`, `estimatedCost` and `onThisMac`. It changes the project and writes take files. It spends about $0.30 per 1,000 characters online (with a Gemini 3.8 model about $0.002 for 10 seconds of audio through 2026 and about $0.0045 from 2027), plus text requests when `direct` is on; it is free when dialogue is voiced on this Mac. A line with marked sounds is spoken with them only by a Gemini 3.8 model. MCP calls are not asked for approval and carry no plan check. Voicing all of one character's lines (`character`) has no button in the app. The in-app Assistant's equivalent is `generate_dialogue_audio` (one `scene`; needs approval and the Creator plan). A length set by hand is the line's `manual_duration`: `project_timing` (MCP) with `scene` returns each line's `start` and `seconds` and what decided the length (`by`: `hand`, `take` or `estimate`), and `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null}` clears it, so the take decides again. Both are free; `project_timing` only reads.
 
 ## Use a recording or discard a take
 
@@ -757,7 +844,7 @@ The preferred model on this Mac is not in this popover. Set it in the side panel
 
 **What it saves:** app settings shared with **Settings › AI Services**, not the project.
 
-> **For agents:** `sound_voice_engine_set` (MCP) sets the dialogue voice service and the preferred model on this Mac. No tool sets the narrator, the Assistant's reply voice or the direct-first switch; `sound_lines_voice` has its own `direct` argument.
+> **For agents:** `sound_voice_engine_set` (MCP) sets the dialogue voice service, the preferred model on this Mac and Google's voice model. No tool sets the narrator, the Assistant's reply voice or the direct-first switch; `sound_lines_voice` has its own `direct` argument.
 
 ## Export lists for the sound team
 
@@ -776,13 +863,36 @@ Choose one. A save panel opens in the project's `exports` folder with the name "
 
 > **For agents:** `sound_report` (MCP) writes one list: `kind` = `dialogue`, `voices`, `music` or `sound`; optional `path`. By default it writes into the project's `exports` folder, without the project name in the file name, and returns the path and the number of rows. It spends nothing.
 
+## Write the takes out as files
+
+The voice takes can be handed on as plain sound files: to a sound editor, to a dubbing or voice-conversion tool, or to any work outside the app. Every file is written the same way, whatever made the take: WAV, 24 kHz, mono, 16-bit.
+
+**Where:** no button does this. An agent does it over MCP with `sound_takes_export`: see [Known limits](#known-limits).
+
+| Written | What it holds | File name |
+|---|---|---|
+| One file a line (the default) | The line's take in use | `<scene number>-<Scene-name>_<line number>_<Speaker>.wav`, for example `01-The-Shore-Night_001_Mara.wav`. The scene number is the scene's place in the film; the line number is the line's place among all the film's lines |
+| One file a scene | The scene's takes in story order, with 0.4 seconds of silence between two lines | `<scene number>-<Scene-name>.wav` |
+| `lines.csv`, always | One row for every line asked for: number, line id, scene, speaker, text, marked text, direction, voice, file, where the line starts and ends in its file in seconds, and status | `lines.csv` |
+
+The status of a line is "exported", "no take" or "take file missing". A line without a take is in the list with its status and no file, so the list also says what is still to voice.
+
+The files go into the folder `audio_out` inside the project folder, unless another folder is named. A file of the same name is written over; nothing else in the folder is touched. Names keep the letters of any script, so a Malayalam scene or speaker keeps its name; characters a file name cannot hold become dashes.
+
+**What it saves:** files in the folder. Nothing in the project changes, and the takes stay where they are.
+
+**Cost and plan:** none.
+
+> **For agents:** `sound_takes_export` (MCP) takes `folder` (an absolute path, or a name inside the project folder; default `audio_out`), `by` (`line` or `scene`; default `line`), and `scene` and `character` to narrow the lines. It returns `folder`, `list` (the path of `lines.csv`), `files`, `lines`, `exported`, `withoutTake` and `notExported` (each line that has no file, with its `status`). It changes nothing in the project and spends nothing. The full entry is in `11-agents-and-mcp.md`.
+
 ## What voicing costs
 
 Prices below are as the app shows them, read on 2026-12-27.
 
 | What | Shown as |
 |---|---|
-| One line, online (Google Gemini or ElevenLabs) | "about $X.XX": $0.30 per 1,000 characters of spoken text, never shown as less than $0.01 |
+| One line, online (ElevenLabs, or Google Gemini with the server's own model) | "about $X.XX": $0.30 per 1,000 characters of spoken text, never shown as less than $0.01 |
+| One line, online with a Gemini 3.8 model | "about $X.XX": by the second of sound. Gemini 3.8 Flash TTS is about $0.002 for 10 seconds through 31 Dec 2026 and about $0.0045 from 1 Jan 2027; Flash-Lite is about a third less. The line is estimated at ten characters a second, and never shown as less than $0.01 |
 | One line, on this Mac | "free on this Mac" |
 | Perform 3 takes | Three times the line's price |
 | An audition or a Preview Voice | One voice call; nothing is kept |
@@ -790,7 +900,7 @@ Prices below are as the app shows them, read on 2026-12-27.
 
 The price appears on the "Voice N missing lines" button, in the "Voice N lines?" confirmation, on the "Perform 3 takes" button, in the Voiced by block, and in the tooltips of the single-line buttons.
 
-> **For agents:** `sound_lines_voice` reports `estimatedCost` and `onThisMac` in its result; the estimate is 0 on this Mac. The MCP tools that spend (`sound_lines_voice`, `sound_line_perform`, `sound_lines_direct`) run without approval and without a plan check.
+> **For agents:** `sound_lines_voice` reports `estimatedCost` and `onThisMac` in its result; the estimate is 0 on this Mac. `sound_speak` reports `estimatedCost` from the length of the sound it made. The MCP tools that spend (`sound_lines_voice`, `sound_line_perform`, `sound_lines_direct`, `sound_speak`) run without approval and without a plan check.
 
 ## Known limits
 
@@ -802,6 +912,12 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **A recording of a person copies their voice only on this Mac, and not for lines in an Indian script.** It needs Qwen3-TTS Voice Copy downloaded and dialogue voiced on this Mac. svara-TTS, which speaks Malayalam, Hindi and the other Indian languages, cannot copy a voice, so those lines do not sound like the recording.
 - **At most 15 seconds of a recording are used, and its words must be typed.** The app does not write the words down for you.
 - **A take longer than 15 seconds cannot be chosen as a voice.**
+- **The Gemini 3.8 voices work only once the DirectorsChair server has been updated to offer them.** Until then, with one of them chosen, every line is refused and nothing is spent: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The Model picker offers them whether or not the server has them. As this is written the server does not offer them yet, so no line has been voiced with them through the app and nobody has heard the result.
+- **Sounds marked in a line are read only by a Gemini 3.8 model.** Every other voice speaks the line's plain words. Marks stop being used, without a message on the line, once the line's words are edited.
+- **A Google voice is a fixed person, with a Gemini 3.8 model too.** The direction changes the performance, not who is heard: choose a named voice that fits the character.
+- **Google does not copy a recording.** An actor's recording is copied only on this Mac, by Qwen3-TTS Voice Copy, and not for lines in an Indian script. A Malayalam line voiced by Google is spoken in one of the 30 named voices.
+- **Google lists its older voice models for shutdown as early as 30 Jan 2027.** Gemini 2.5 Flash TTS, the server's own model today, is one of them. The Gemini 3.8 models are their replacement.
+- **Writing the takes out as files has no button.** Only the MCP tool `sound_takes_export` does it.
 - **ElevenLabs dialogue is unproven.** Only the line's words are passed to ElevenLabs: no character setting and no emotion. The app also sends the character's Google voice name where ElevenLabs expects one of its own voice ids. Whether such a request gives a usable take has not been confirmed. The Voice page shows nothing for ElevenLabs beyond "ElevenLabs · online".
 - **An online named voice cannot be changed by the description.** If the named voice is a woman's and the character is Male, you hear a woman. The Voice page warns; the Cast panel does not.
 - **svara-TTS ignores almost everything on the Voice page.** Age, tone, personality, pace, accent and style cannot reach it, and it has one man's and one woman's voice per language.
@@ -837,7 +953,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 
 **Cost and plan**
 
-- **The price shown may not be the price charged.** The app prices every online line at $0.30 per 1,000 characters. The server's own rate table lists Google speech at $0.015 per 1,000 characters and ElevenLabs at $0.30, and the app's usage widget counts speech at the lower figure. Which figure you are billed is not confirmed.
+- **The price shown may not be the price charged.** The app prices every online line at $0.30 per 1,000 characters, except a line for a Gemini 3.8 model, which it prices by the second of sound from an estimate of ten characters a second. The server's own rate table lists Google speech at $0.015 per 1,000 characters and ElevenLabs at $0.30, and the app's usage widget counts speech at the lower figure. Which figure you are billed is not confirmed.
 - **The plan lock does not line up.** "Voice N missing lines" and "Perform 3 takes" need the Creator plan even when voicing is free on this Mac. Voice this line, New take and the scene panel's Voice button carry no lock, and the MCP tools carry no plan check.
 - **The lock's tooltip reads "Voice all dialogue is part of Creator — coming soon"** on both locked buttons, including Perform 3 takes.
 

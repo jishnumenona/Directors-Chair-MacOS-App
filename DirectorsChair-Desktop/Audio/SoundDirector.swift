@@ -72,6 +72,7 @@ enum SoundDirector {
         let project = bridge.project ?? Project(name: "")
         let request = DialogueVoicer.request(
             text: line.text, characterName: line.character, tags: line.tags, delivery: composed,
+            marked: line.marked.isEmpty ? nil : line.marked,
             character: DialogueVoicer.character(named: line.character, in: project),
             provider: AIProviderSelection.shared.provider(for: .speech))
 

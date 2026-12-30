@@ -313,8 +313,8 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 35)
-        XCTAssertEqual(SoundTools.ids.count, 35, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 37)
+        XCTAssertEqual(SoundTools.ids.count, 37, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")
@@ -411,7 +411,8 @@ final class SoundDeskTests: XCTestCase {
             XCTAssertEqual(online["service"]?.stringValue, "google")
             XCTAssertEqual(online["model"]?.stringValue, "Gemini 2.5 Flash TTS")
             XCTAssertEqual(online["free"]?.boolValue, false)
-            XCTAssertNil(online["told"])
+            // DC-0195: an online line says what Google is sent, too.
+            XCTAssertEqual(online["told"]?["instruction"]?.stringValue, "Say in a 61-year-old man's, flat, tired voice: Where, exactly?")
 
             _ = try await call(host, "sound_voice_engine_set", ["service": "device"])
             let local = try await call(host, "sound_line_voice_plan", ["line": "d2"])

@@ -410,6 +410,7 @@ The order inside a scene is `chronology_number`: one run of numbers shared by li
 | `character` | string | optional | (empty) | The speaker: a character's `name`, spelled exactly |
 | `text` | string | optional | (empty) | The words |
 | `delivery` | string | optional | (none) | The line's **emotion**: how it is spoken, as a direction to the voice, for example "low and shaken, slows on the last words". Without it the line is voiced from `tags` |
+| `marked_text` | string | optional | (none) | The line's own words with momentary sounds marked in them, for a voice model that reads such marks (Google's Gemini 3.8 voices): "I'll come. `<sigh>` Tomorrow." The tags are English, in angle brackets. Absent when the line has no marks. It never replaces `text`, and it is ignored when it no longer holds exactly the words of `text` (spaces apart), so a line edited after it was marked is spoken as written |
 | `tags` | [string] | optional | (empty) | Short tone words |
 | `costumes`, `effects` | [string] | optional | (empty) | Costume pieces and effect cues for this line, as names |
 | `chronology_number` | int | optional | (0) | Order inside the scene |
@@ -454,6 +455,7 @@ The two have the same keys except for the text: `description` on an action, `tex
       "character": "Noor",
       "text": "He wrote the same line every night. For thirty years.",
       "delivery": "quiet, reading it for the first time, catching on the last words",
+      "marked_text": "He wrote the same line every night. <short pause> For thirty years.",
       "tags": ["hushed"],
       "chronology_number": 2,
       "audio_file_path": "assets/audio/dialogues/D1A5E0B2-0001-4AAA-9000-000000000001.wav",
@@ -1000,7 +1002,7 @@ Sound is stored in four places: on each character (the voice), on each dialogue 
 
 ### A line's voice and its takes
 
-A character's voice is the `voice` and `voice_*` keys in [Characters](#characters). A line's **emotion** is its `delivery` key.
+A character's voice is the `voice` and `voice_*` keys in [Characters](#characters). A line's **emotion** is its `delivery` key. Sounds marked inside a line's words, for Google's Gemini 3.8 voices, are its `marked_text` key: see [Dialogue, actions and narration](#dialogue-actions-and-narration).
 
 The take in use for a line is one file, `assets/audio/dialogues/<line uuid>.wav`, pointed at by the line's `audio_file_path`. Nothing else about takes is in `project.json`. The earlier takes of a line are kept in `assets/audio/dialogues/takes/<line uuid>/` as `take-1.wav`, `take-2.wav` and so on, with an index file `takes.json`:
 
@@ -1092,7 +1094,7 @@ Each entry of a scene's `sound_notes` describes a sound the scene needs and can 
 
 In the example, `sound_notes` belongs inside a scene and `soundtracks` at the top level.
 
-> **For agents:** the `sound_*` MCP tools write these parts for you and keep the files and keys in step: `sound_voice_set` (a character's voice keys), `sound_line_direct` (a line's `delivery`), `sound_lines_voice` and `sound_take_use` (a line's take and `audio_file_path`), `sound_music_add` and `sound_music_update` (`soundtracks`), `sound_note_add` and `sound_note_update` (`sound_notes`). They change the open project; some spend money. See `11-agents-and-mcp.md`. `project_put` (MCP) writes every other key here: for example a line's `manual_duration` with `kind: "dialogue"` (`null` clears it), or a sound note's `start_time` with `kind: "sound_note"`.
+> **For agents:** the `sound_*` MCP tools write these parts for you and keep the files and keys in step: `sound_voice_set` (a character's voice keys), `sound_line_direct` (a line's `delivery`, and its `marked_text`, which the tool checks against the line's words and against the sounds the voice model knows), `sound_lines_voice` and `sound_take_use` (a line's take and `audio_file_path`), `sound_music_add` and `sound_music_update` (`soundtracks`), `sound_note_add` and `sound_note_update` (`sound_notes`). They change the open project; some spend money. See `11-agents-and-mcp.md`. `project_put` (MCP) writes every other key here: for example a line's `manual_duration` with `kind: "dialogue"` (`null` clears it), or a sound note's `start_time` with `kind: "sound_note"`.
 
 ## Production
 
@@ -1789,6 +1791,7 @@ Which service makes the pictures is a setting of the app on this Mac (see `09-ai
 | Every speaking character has `gender`, `age` and the voice keys the chosen voice service uses | They decide which voice speaks and how |
 | For dialogue voiced on this Mac, each speaking character has a chosen voice (`voice_reference`, with its file in the folder) | Without one the voice is built afresh from the description for every line, and one character can sound like different people. Do not write these keys by hand: choose the voice in the app, or with `sound_voice_candidates` and `sound_voice_choose` (MCP), or bring in a recording with `sound_voice_sample` |
 | A line that needs a particular reading has `delivery` | It is the direction given to the voice. Without it the line is voiced from its `tags` |
+| A line that needs a sigh, a laugh or a pause at an exact place has `marked_text`, written with `sound_line_direct` (MCP) or in the Sound section, not by hand | Only Google's Gemini 3.8 voices read it. Written by hand it is not checked: a text whose words differ from `text`, or with a tag the model does not know, is ignored when the line is voiced |
 | The voice file is at the path in the line's `audio_file_path`, and a voiced line has no `manual_duration` (or one at least as long as its take) | The line then lasts as long as its take. A shorter `manual_duration` cuts the take off: see [How timing is stored](#how-timing-is-stored) |
 
 ### For timing that plays right

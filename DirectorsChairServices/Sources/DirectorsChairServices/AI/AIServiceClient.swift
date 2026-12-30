@@ -507,6 +507,9 @@ public struct SpeechGenerationRequest: Sendable {
     /// The model on this Mac that must speak it (a `LocalVoiceModel` id),
     /// whatever the chosen model is. nil: the usual choice.
     public var localVoiceModel: String?
+    /// DC-0195: the online model asked for by name, one of the server's
+    /// `speech_models`. nil: the server's own.
+    public var model: String?
 
     public init(
         text: String,
@@ -565,6 +568,40 @@ public struct SpeechGenerationRequest: Sendable {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
+    /// DC-0195: how the line is spoken, for a model that takes the
+    /// direction beside the words and not inside one sentence: this line's
+    /// own direction first, then who is speaking. The same attributes as
+    /// `styleInstruction`, in an order a direction reads in.
+    public var styleDirection: String? {
+        func clean(_ value: String?) -> String? {
+            let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return text.isEmpty || ["none", "normal", "neutral", "default", "n/a"].contains(text.lowercased()) ? nil : text
+        }
+        guard lineEmotion != nil || voiceStyle != nil || voiceGender != nil || characterAge != nil else {
+            // Not built from a character: the one instruction is all there is.
+            return styleInstruction
+        }
+        var how: [String] = []
+        if let line = clean(lineEmotion) { how.append(line) }
+        if let standing = clean(voiceStyle) { how.append(standing) }
+        var who: [String] = []
+        let person = ["male": "man", "female": "woman"][voiceGender?.lowercased() ?? ""]
+        if let years = characterAge, years > 0 {
+            who.append("a \(years)-year-old\(person.map { " " + $0 } ?? "")")
+        } else if let person {
+            who.append("a \(person)")
+        }
+        if let age = clean(voiceAge) { who.append("\(age.lowercased()) voice") }
+        if let tone = clean(voiceTone) { who.append("\(tone.lowercased()) tone") }
+        if let personality = clean(voicePersonality) { who.append(personality.lowercased()) }
+        if let pace = clean(voicePace) { who.append("\(pace.lowercased()) pace") }
+        if let accent = clean(voiceAccent) { who.append("\(accent) accent") }
+        var parts: [String] = []
+        if !how.isEmpty { parts.append(how.joined(separator: ", ")) }
+        if !who.isEmpty { parts.append("Speaker: " + who.joined(separator: ", ")) }
+        return parts.isEmpty ? nil : parts.joined(separator: ". ")
+    }
+
     /// DC-0164: THE request for one line of dialogue. Every place that
     /// voices a line builds it here, so every attribute on the
     /// character's Voice page, and the line's own emotion, is in every
@@ -574,9 +611,17 @@ public struct SpeechGenerationRequest: Sendable {
     /// character who has none.
     /// `projectFolder` is where the project's files are: with it, a
     /// character's chosen voice (DC-0165) travels with the line.
+    /// `marked` is the line's words with momentary sounds marked in them
+    /// (DC-0195); it is what is read only by a model that reads such
+    /// marks, and only while it still holds the line's words. `model` is
+    /// the online model asked for by name; nil takes the one chosen in
+    /// Settings for the provider.
     public static func line(text: String, characterName: String, character: Character?, tags: [String] = [],
-                            delivery: String? = nil, provider: AIProvider, suggestedVoice: String? = nil,
+                            delivery: String? = nil, marked: String? = nil, provider: AIProvider,
+                            model: String? = nil, suggestedVoice: String? = nil,
                             projectFolder: URL? = VoiceChoice.openProjectFolder()) -> SpeechGenerationRequest {
+        let model = provider == .google ? (model ?? OnlineVoiceModel.chosen(for: provider)) : nil
+        let text = InlineSounds.transcript(of: text, marked: marked, model: model)
         let cast = character.flatMap { VoiceCasting.isCast($0) ? $0.voice : nil }
         let voice = cast ?? suggestedVoice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
         var said: [String] = []
@@ -589,6 +634,14 @@ public struct SpeechGenerationRequest: Sendable {
                                        voiceAccent: character?.voiceAccent, voiceAge: character?.voiceAge)
             .describing(character, delivery: delivery, tags: tags)
             .copying(VoiceChoice.reference(for: character, projectFolder: projectFolder))
+            .spoken(by: model)
+    }
+
+    /// The same request, spoken by an online model asked for by name.
+    public func spoken(by model: String?) -> SpeechGenerationRequest {
+        var request = self
+        request.model = (model ?? "").isEmpty ? nil : model
+        return request
     }
 
     /// The same request, voiced by copying a chosen voice when there is one.
@@ -623,7 +676,29 @@ public struct SpeechGenerationRequest: Sendable {
         if let voiceName { body["voice_name"] = voiceName }
         if let styleInstruction { body["emotion"] = styleInstruction }
         if let characterName { body["character_name"] = characterName }
+        // DC-0195: a model asked for by name, and for one that takes the
+        // direction beside the words, that direction. `emotion` still
+        // travels: a server without the model speaks with its own.
+        if let model, !model.isEmpty, provider == .google {
+            body["model"] = model
+            if OnlineVoiceModel.readsInlineSounds(model), let direction = styleDirection { body["style"] = direction }
+        }
         return body
+    }
+}
+
+/// What the server said it can speak with, asked once and kept for ten
+/// minutes. An answer that lists no model is kept for half a minute only,
+/// so a server that has just been updated is noticed without a relaunch.
+actor SpeechModelsMemo {
+    static let shared = SpeechModelsMemo()
+    private var kept: [URL: (models: [String: [String]], at: Date)] = [:]
+
+    func models(baseURL: URL, session: URLSession) async -> [String: [String]]? {
+        if let memo = kept[baseURL], Date().timeIntervalSince(memo.at) < (memo.models.isEmpty ? 30 : 600) { return memo.models }
+        guard let health = await AIProviderHealthClient(baseURL: baseURL, session: session).fetch() else { return nil }
+        kept[baseURL] = (health.speechModels, Date())
+        return health.speechModels
     }
 }
 
@@ -1513,6 +1588,14 @@ public actor AIServiceClient {
 
     static let speechAttempts = 3
 
+    /// The voice models the server can be asked for by name, from its
+    /// /health answer (DC-0195), or nil when the server could not be asked:
+    /// the line is then sent and the server answers for itself. Tests put
+    /// their own in.
+    nonisolated(unsafe) public static var speechModels: @Sendable (URL, URLSession) async -> [String: [String]]? = { baseURL, session in
+        await SpeechModelsMemo.shared.models(baseURL: baseURL, session: session)
+    }
+
     /// The server's error message when a "successful" speech answer is not
     /// audio but a JSON failure; nil when the answer is audio.
     static func speechFailure(in data: Data, contentType: String?) -> String? {
@@ -1531,6 +1614,14 @@ public actor AIServiceClient {
         if request.provider == .onDevice {
             let audio = try await Self.onDeviceSpeechEngine.speak(request)
             return SpeechGenerationResponse(audioData: audio, mimeType: "audio/wav")
+        }
+        // DC-0195: a line written for a model that reads inline sounds is
+        // only sent to a server that has that model. An older server would
+        // speak it with its own model, which reads the tags aloud.
+        if let model = request.model, OnlineVoiceModel.readsInlineSounds(model),
+           let known = await Self.speechModels(baseURL, session),
+           !(known[request.provider.rawValue] ?? []).contains(model) {
+            throw AIClientError.requestFailed("The server cannot speak with \(OnlineVoiceModel.displayName(model)) yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated.")
         }
         let url = baseURL.appendingPathComponent("generate/speech")
         var urlRequest = URLRequest(url: url)
@@ -1577,10 +1668,11 @@ public actor AIServiceClient {
         // Track usage/cost for the toolbar meter (TTS is billed per character).
         let speechChars = request.text.count
         let speechProvider = request.provider.rawValue
+        let speechModel = request.model ?? speechProvider
         await MainActor.run {
             AIUsageTracker.shared.recordSpeechUsage(
                 provider: speechProvider,
-                model: speechProvider,
+                model: speechModel,
                 characterCount: speechChars
             )
         }

@@ -299,7 +299,22 @@ extension SoundDesk {
             price: voicingPrice(of: [line], onThisMac: false),
             preferred: LocalVoiceCatalog.selected(),
             downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false },
-            copying: project.map { isCopied(line, in: $0) } ?? false)
+            copying: project.map { isCopied(line, in: $0) } ?? false,
+            online: OnlineVoiceModel.chosen(for: .google))
+    }
+
+    /// DC-0195: what one of Google's Gemini 3.8 voice models is given for
+    /// a line: the direction beside the words, and the words with any
+    /// sounds marked in them. nil when another model speaks.
+    static func toldOnline(for line: Line, in project: Project) -> String? {
+        guard AIProviderSelection.shared.wireId(for: .speech) == "google",
+              let model = OnlineVoiceModel.chosen(for: .google), OnlineVoiceModel.readsInlineSounds(model) else { return nil }
+        let request = SoundTools.onlineRequest(for: line, in: project, model: model)
+        let voice = request.voiceName.map { "voice \($0)" }
+        let direction = request.styleDirection.map { "direction: \($0)" } ?? "no direction"
+        let sounds = InlineSounds.sounds(in: request.text)
+        let marks = sounds.isEmpty ? nil : "sounds: " + sounds.map { "<\($0)>" }.joined(separator: " ")
+        return [voice, direction, marks].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// DC-0165: whether this line would be spoken by copying its character's chosen voice.
@@ -319,6 +334,7 @@ extension SoundDesk {
     /// language voice and emotion tag (svara-TTS). nil when the line is
     /// voiced online or cannot be voiced here yet.
     static func told(for line: Line, in project: Project) -> String? {
+        if let online = toldOnline(for: line, in: project) { return online }
         if isCopied(line, in: project) {
             let emotion = LocalVoicePrompt.emotion(for: SoundTools.localRequest(for: line, in: project))
             return "Copies \(line.character)'s chosen voice." + (emotion.map { " This line is spoken: \($0)." } ?? "")

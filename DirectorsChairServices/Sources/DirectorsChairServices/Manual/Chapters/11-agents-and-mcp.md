@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 127 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 129 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -131,7 +131,7 @@ Your first calls, in this order:
 Then, for the part you are about to work in:
 
 - **The project's content:** `project_list` for every item of one kind, `project_get` for one item in full, `project_timing` for how long everything lasts. The keys are those of the project file: read the section you need of `12-project-file.md` (`manual_read` with `{"chapter": "project-file#shots-and-takes"}`, and so on) before you write with `project_put`.
-- **Sound:** `sound_overview`, and before any voicing `sound_voice_engine`, to see whether dialogue is voiced online (paid) or on this Mac (free).
+- **Sound:** `sound_overview`, and before any voicing `sound_voice_engine`, to see whether dialogue is voiced online (paid) or on this Mac (free), and which of Google's voice models speaks online (`googleModel`).
 - **The edit:** `timeline_get_state` (the edit's settings, tracks, clips, markers and its revision number), then `sources_list` (the material the edit can use). If `total` is 0, or the project has changed since the list was made, call `sources_rescan` first. Sources are read from the project only when the person first opens the Editor, when they press **Refresh from project** in **Editor › Sources**, and when you call `sources_rescan`. Call `editing_guide` once before a substantial edit, and `tools_list` when you need the effect and transition types.
 
 To read the script as data, call `project_list` with `kind: "dialogue"`, `"action"` or `"narration"` and a `scene`, or `project_get` with `kind: "scene"` and `full: true`. To read it as one text per scene, call `sources_list` with `role: "script"` and then `source_get`.
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 127 tools with a JSON Schema each. 32 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 129 tools with a JSON Schema each. 32 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -157,8 +157,8 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 ## Ground rules for agents
 
 1. **Every call takes effect at once.** There is no approval card, no confirmation and no plan check on this server. That holds for the project tools too: `project_put`, `project_move` and `project_delete` change the open project the moment they are called, on any plan, including production items that the app's own **Production** section locks below the Creator plan. The person's only controls are the switch in Settings and **Pause agent control**. You are the approval step: say what you are about to do before you do it.
-2. **Ask before you spend.** Seven tools can spend money through the app's online AI services: `sound_lines_voice`, `sound_line_perform`, `sound_lines_direct`, `picture_generate`, `project_reference_pictures`, `project_shot_pictures` and `assistant_run`. Ask the person before calling one of them in a way that spends, and tell them the estimate. The other project tools spend nothing.
-3. **Ask before you overwrite or delete.** Ask before you delete anything from the project (`project_delete`), replace words, descriptions or lists the person wrote (`project_put` on an item that exists), re-make takes that exist (`regenerate`), replace directions (`replace`), write over a file (`export_movie` or `sound_report` to a path that exists), remove a track, or change an app-wide setting. Read an item with `project_get` before you change or delete it, so that you can put it back.
+2. **Ask before you spend.** Eight tools can spend money through the app's online AI services: `sound_lines_voice`, `sound_line_perform`, `sound_lines_direct`, `sound_speak`, `picture_generate`, `project_reference_pictures`, `project_shot_pictures` and `assistant_run`. Ask the person before calling one of them in a way that spends, and tell them the estimate. The other project tools spend nothing.
+3. **Ask before you overwrite or delete.** Ask before you delete anything from the project (`project_delete`), replace words, descriptions or lists the person wrote (`project_put` on an item that exists), re-make takes that exist (`regenerate`), replace directions (`replace`), write over a file (`export_movie` or `sound_report` to a path that exists, `sound_takes_export` into a folder that already holds files of the same names, `sound_speak` with `overwrite`), remove a track, or change an app-wide setting. Read an item with `project_get` before you change or delete it, so that you can put it back.
 4. **Look before you report.** Render a frame or a contact sheet after a visual change, and measure the sound. You cannot hear: say so. After a change to the project, run `project_check`, and `project_timing` when lengths matter.
 5. **Write names exactly.** The project links its parts by name: a line's `character`, a shot's `characters`, a scene's `location` and `props` must be spelled as the character, location or prop is named. `project_put` does not check names and does not follow a rename; `project_check` reports the names that match nothing.
 
@@ -168,9 +168,10 @@ Prices are the app's own estimates, read from the app on 2026-12-27. The server'
 
 | Tool | Spends when | Estimate | How to see the cost first | How to make it free |
 |---|---|---|---|---|
-| `sound_lines_voice` | Dialogue is voiced by an online service (`google` or `elevenlabs`) | About $0.30 per 1,000 characters of dialogue | `sound_voice_engine` says whether dialogue is voiced on this Mac. `sound_lines_list` with `show: "unvoiced"` gives the lines; add up their characters. `sound_line_voice_plan` says for one line which service and model will speak it and whether that is free. The result of the call reports `estimatedCost` afterwards | Voice on this Mac: see the recipe "Voice a scene on this Mac and check it" |
+| `sound_lines_voice` | Dialogue is voiced by an online service (`google` or `elevenlabs`) | About $0.30 per 1,000 characters of dialogue. With a Gemini 3.8 voice model (`googleModel` in `sound_voice_engine`): by the second of sound, about $0.002 for 10 seconds through 31 Dec 2026 and about $0.0045 from 1 Jan 2027, estimated beforehand at ten characters a second | `sound_voice_engine` says whether dialogue is voiced on this Mac. `sound_lines_list` with `show: "unvoiced"` gives the lines; add up their characters. `sound_line_voice_plan` says for one line which service and model will speak it and whether that is free. The result of the call reports `estimatedCost` afterwards | Voice on this Mac: see the recipe "Voice a scene on this Mac and check it" |
 | `sound_lines_voice` with `direct` left at `true` | Any of the lines has no direction | One online text request per scene, also when dialogue is voiced on this Mac | `sound_lines_list` with `show: "undirected"` | Pass `direct: false`, or write the directions yourself with `sound_line_direct` |
-| `sound_line_perform` | Dialogue is voiced by an online service | `count` voice calls for the line (1 to 5, default 3), each about $0.30 per 1,000 characters | As for `sound_lines_voice` | Voice on this Mac, or lower `count` |
+| `sound_line_perform` | Dialogue is voiced by an online service | `count` voice calls for the line (1 to 5, default 3), each priced as one line of `sound_lines_voice` | As for `sound_lines_voice` | Voice on this Mac, or lower `count` |
+| `sound_speak` | Always, unless the file is already there and `overwrite` is not set | About $0.002 for 10 seconds of sound with `gemini-3.8-flash-tts` through 31 Dec 2026, about $0.0045 from 1 Jan 2027; `gemini-3.8-flash-lite-tts` is about a third less | Nothing reports the cost beforehand. Count about ten characters a second. The answer reports `seconds` and `estimatedCost` afterwards | It cannot be made free: it always speaks with one of Google's online models |
 | `sound_lines_direct` | Always. Directions are never written by the text model on this Mac, whatever is chosen in Settings | One online text request per scene. The app estimates text at $0.30 per million tokens in and $2.50 per million tokens out | Count the scenes involved. With no `scene` and no `lines` it covers the whole project | Write directions yourself with `sound_line_direct`, which is free |
 | `picture_generate` | The picture is made by an online image service | About $0.04 a picture | `service: "default"` is the service the project's look decides, otherwise the one chosen in Settings. `project_get` with `kind: "project"` returns the look as `picture_look`: with `sketch` or `comic` the built-in model draws, and with `realistic` the person's ComfyUI where it is set up, both free. With no `picture_look`, no tool reads which image service is chosen in Settings except `project_reference_pictures` with `list: true`, which reports `service` and `onThisMac` and makes nothing. The result reports the `service` and `model` used, afterwards | Pass `service: "device"` or `service: "comfyui"`. Both need that engine to be set up on this Mac |
 
@@ -178,7 +179,7 @@ Prices are the app's own estimates, read from the app on 2026-12-27. The server'
 | `project_shot_pictures` | Pictures are drawn by an online image service | About $0.04 a picture, at most `limit` pictures a call (default 4, at most 12) | The answer reports `service`, `onThisMac` and `estimatedCost`, afterwards. To read the image service beforehand, call `project_reference_pictures` with `list: true`: it reports `service` and `onThisMac` and makes nothing | As for `project_reference_pictures` |
 | `assistant_run` | The Assistant tool you run is one that spends (`does: "spends"` in `assistant_tools`): pictures, voices, video, screenplay import, the AI passes | The tool's own price: about $0.04 a picture, $0.40 a second of video, about $0.05 for a screenplay import (see `10-assistant.md`, "Tool reference") | `assistant_tools` marks each tool `reads`, `changes` or `spends`. Nothing shows an estimate before the tool runs | Picture and voice tools are free when that task is set to this Mac. Video and the AI passes are always online |
 
-Nothing else on this server spends money: the other nine `project_*` tools, `assistant_tools` and the three `manual_*` tools are free. `project_reference_pictures` with `list: true` is free. `sound_voice_candidates` makes its takes on this Mac and is free. `sound_voice_model_download` costs disk space (about 3.1 to 3.6 GB a model) and minutes of time. Rendering, stabilising and exporting cost computer time only.
+Nothing else on this server spends money: the other nine `project_*` tools, `assistant_tools` and the three `manual_*` tools are free. `sound_takes_export` is free: it writes out takes that exist. `project_reference_pictures` with `list: true` is free. `sound_voice_candidates` makes its takes on this Mac and is free. `sound_voice_model_download` costs disk space (about 3.1 to 3.6 GB a model) and minutes of time. Rendering, stabilising and exporting cost computer time only.
 
 ### What can and cannot be undone
 
@@ -196,7 +197,7 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | A change made by an Assistant tool run with `assistant_run` | Not by a tool, and there is no **Undo assistant changes** for it: that button belongs to a card applied in the chat. What the tool changes in the project is recorded as an "Agent Change" step of the app's own undo, whichever section is on screen, the **Script** section included, so the person can undo it with **Edit › Undo Agent Change**. Files the tool wrote (pictures, takes, video) stay |
 | A take re-made with `sound_lines_voice` and `regenerate: true` | No. The new sound is written over the line's file |
 | Answers from `sound_line_perform` that were not chosen | No. They are deleted when you choose one with `sound_take_use`, and when you call `sound_line_perform` again for the same line |
-| A file written over by `export_movie` or `sound_report` | No |
+| A file written over by `export_movie`, `sound_report`, `sound_takes_export` or `sound_speak` | No |
 | A removed voice model (`sound_voice_model_remove`) | It can be downloaded again |
 | Money spent | No |
 
@@ -214,6 +215,8 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` | App-wide settings and files on this Mac, for every project | At once |
 | `source_import`, `picture_generate`, `sound_music_add`, a sound note's `file`, voicing | Files copied or written into the project folder | At once |
 | `export_movie`, `sound_report` | A file in the project's `exports` folder, or at the `path` you give | At once |
+| `sound_takes_export` | Sound files and `lines.csv` in the project's `audio_out` folder, or in the `folder` you give. The project is not changed | At once |
+| `sound_speak` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
 
 Files the tools write inside the project folder:
 
@@ -229,6 +232,7 @@ Files the tools write inside the project folder:
 | `assets/audio/soundtracks/` | Music brought in with `sound_music_add` |
 | `assets/audio/sound/` | Sound files attached to sound notes |
 | `exports/` | Movies from `export_movie` and lists from `sound_report` |
+| `audio_out/` | The voice takes written out by `sound_takes_export`, with `lines.csv`, unless another folder is named |
 
 ## What you can do today
 
@@ -243,6 +247,7 @@ Files the tools write inside the project folder:
 | Writing | Read the script as data: every line, action and narration with its id and order | `project_list`, `project_get` |
 | Writing | Read each scene's script as one text: description, dialogue, action and narration, in order | `sources_rescan`, then `sources_list` with `role: "script"`, then `source_get` |
 | Writing | Write or clear a line's **emotion** (the direction the voice follows) | `sound_line_direct`, `sound_lines_direct`; or `project_put` with the line's `delivery` |
+| Writing | Mark a sigh, a laugh, a gasp or a pause inside a line's words, for Google's Gemini 3.8 voices, without changing the script | `sound_line_direct` with `marked` |
 | Characters | Create, change and delete characters: every field, including appearance, image style, biography, traits and relationships | `project_put` (`kind: "character"`), `project_delete` |
 | Characters | List characters with voice and line count; set a character's gender, age in years, voice and how the voice sounds | `sound_voices_list`, `sound_voice_set`, `sound_voices_cast` |
 | Locations and props | Create, change and delete locations, with their named angles, and props; place a prop in a scene | `project_put` (`kind: "location"` with `angles`; `kind: "prop"`; a scene's `props`), `project_delete` |
@@ -263,7 +268,7 @@ Files the tools write inside the project folder:
 | Vision board | Create, change and delete cards and the cords between them | `project_put` (`kind: "vision_card"`, `"vision_connector"`), `project_delete` |
 | Looks | Create and change the project's own looks, and choose the look of the project, a scene or a shot | `project_put` (`kind: "film_style"`; `default_film_style`; `style_override`) |
 | Sound | See what is voiced, directed and missing | `sound_overview`, `sound_lines_list` |
-| Sound | Cast voices; choose the voice service; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
+| Sound | Cast voices; choose the voice service, and which of Google's voice models speaks online; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Sound | For dialogue voiced on this Mac: make a few voices from a character's description, make one of them the character's voice so that every line copies it, or let it go | `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release` |
 | Sound | For dialogue voiced on this Mac: make a recording of an actor speaking the character's voice, so that every line copies the actor | `sound_voice_sample` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
@@ -271,6 +276,7 @@ Files the tools write inside the project folder:
 | Sound | Write sound notes into scenes, attach sound files, and place each at a moment of the film: against a line, action, narration, shot or scene, or at a second | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
 | Sound | Read what is heard and when: every voice take, music track and sound note on the film's clock, and what would stop any of them being heard | `sound_film_mix` |
 | Sound | Measure, edit and restore a sound file | `sound_file_info`, `sound_file_edit`, `sound_file_restore` |
+| Sound | Speak any text into a WAV file with one of Google's voices, in any language the model speaks, for words that are not a line of the open project | `sound_speak` |
 | Editing | Build and change the timeline: tracks, clips, titles, trims, speed, framing, moves, keyframes, effects, grades, transitions, sound levels | The timeline tools; batch them with `timeline_apply_edits` |
 | Editing | Look at the result and check it | `render_frame`, `render_contact_sheet`, `timeline_check`, `audio_measure_loudness`, `playhead_set` |
 | Production | Read and write schedule items, plan tasks, cast and crew members, teams, equipment and its allocations, and the lighting and effects library lists. No plan is checked | `project_list`, `project_get`, `project_put`, `project_delete` (`kind: "schedule_item"`, `"gantt_task"`, `"cast_member"`, `"crew_member"`, `"team"`, `"equipment"`, `"equipment_allocation"`, `"lighting"`, `"effect"`) |
@@ -279,6 +285,7 @@ Files the tools write inside the project folder:
 | Manual | Read this user manual: list the chapters, read a chapter or a section, search | `manual_index`, `manual_read`, `manual_search` |
 | Export | Export the edit as a movie or a sound file | `export_movie` |
 | Export | Write the sound team's lists as CSV files: dialogue, voices, music, sound | `sound_report` |
+| Export | Write the voice takes out as WAV files (24 kHz, mono, 16-bit), one a line or one a scene, with a list of what each file is | `sound_takes_export` |
 
 ## What you cannot do today
 
@@ -289,7 +296,6 @@ Each row was checked against the full tool list. A job that one of the in-app As
 | Project | Create, open, close or sync a project; take or restore a snapshot | No tool exists. The server runs only while a saved project is open. An agent that can run commands on this Mac can start the app with an existing project open (`--open-project`, see "Connect as an agent") | A person, in the app |
 | Writing | Lock scene numbers or start a revision round | No tool exists | A person, in the app |
 | Characters | Detect characters from the script, or read a character from a photo | No tool exists. Write the fields yourself with `project_put` | A person, in the app |
-| Characters | Bring a recording of a real person in as a character's voice | No tool exists. A chosen voice is one of the takes `sound_voice_candidates` made | Nobody |
 | Pictures | Have the app generate a keyframe or poster picture, or a floor plan | No tool exists. `picture_generate` makes a loose picture from a prompt you write and the references you list; that is not the app's own generation | A person, in the app |
 | Pictures | Make a costume's other five pictures (only the front is made), a location variation for a time of day other than Day, Night, Golden Hour and Overcast, or an angle's picture composed in the Studio (with a sketch or a camera placement) | No tool exists. `project_reference_pictures` makes the front costume picture, the four named variations and an angle's picture drawn from words and the primary picture. A character's six angle pictures are made with `assistant_run` and `generate_character_images` | A person, in the app |
 | Pictures | Edit a picture, sketch, or place story elements in the Studio | No tool exists | A person, in the app |
@@ -299,7 +305,7 @@ Each row was checked against the full tool list. A job that one of the in-app As
 | Timing | Add a Timeline flag, or a lighting, SFX or support cue | No tool exists. Flags are not in the project file, and the cue lists are not a kind | A person, for flags and for lighting and SFX cues |
 | Sound | Bring a recording made outside the app into the project as a line's take | No tool copies the file. `project_put` can set a line's `audio_file_path` to a sound file that is already inside the project folder | A person, in the app |
 | Sound | Compose or generate music or sound effects | No tool exists. Music and sound files must already be on this Mac | Nobody in the app |
-| Sound | Choose the text or picture service, pick a model, set the app-wide picture look, or download the text or picture model | No tool exists for the app-wide choices. Only the dialogue voice service, the voice models and the project's own picture look (`picture_look`) can be set. The look also decides who draws the open project's pictures: `sketch` and `comic` the built-in picture model, `realistic` the person's ComfyUI, whatever Settings says | A person, in **Settings** |
+| Sound | Choose the text or picture service, pick a model, set the app-wide picture look, or download the text or picture model | No tool exists for the app-wide choices. Only the dialogue voice service, Google's voice model for dialogue, the voice models on this Mac and the project's own picture look (`picture_look`) can be set. The look also decides who draws the open project's pictures: `sketch` and `comic` the built-in picture model, `realistic` the person's ComfyUI, whatever Settings says | A person, in **Settings** |
 | Sound | Hear a take, or a voice to choose from | No tool plays sound to an agent. `sound_file_info` measures a file | A person |
 | Editing | Keep more than one timeline in a project | No tool exists. A project has one edit | Nobody |
 | Editing | Freeze a frame of running video; add an audio effect; change a marker once added; export part of the timeline | No tool exists | Nobody |
@@ -314,7 +320,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 127 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 35 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 129 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 37 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -333,12 +339,12 @@ The server has 127 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: sources and pictures | `agents#tools-sources-and-pictures` | `sources_list`, `source_get`, `source_view`, `source_import`, `sources_rescan`, `picture_generate` |
 | Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_reference_pictures`, `project_shot_pictures`, `assistant_tools`, `assistant_run`, `project_save` |
 | Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_film_mix`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
-| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
+| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`, `sound_speak` |
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
 | Tools: sound files | `agents#tools-sound-files` | `sound_file_info`, `sound_file_edit`, `sound_file_restore` |
-| Tools: reports | `agents#tools-reports` | `sound_report` |
+| Tools: reports | `agents#tools-reports` | `sound_report`, `sound_takes_export` |
 | Tools: guides | `agents#tools-guides` | `manual_index`, `manual_read`, `manual_search`, `editing_guide`, `tools_list` |
 
 Each entry gives the tool's name, what it does, three flags and its parameters.
@@ -1731,7 +1737,7 @@ No parameters.
 
 ## Tools: sound overview and lines
 
-The `sound_*` tools act on the open project, on the same rules as the **Sound** section of the app (`06-sound.md`). With no project open they are refused, except the four voice-engine tools (`sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`), which read nothing from a project. An outside agent still reaches those four only while a saved project is open, because the server runs only then. A scene is named by its name or its id; a dialogue line by its id from `sound_lines_list`.
+The `sound_*` tools act on the open project, on the same rules as the **Sound** section of the app (`06-sound.md`). With no project open they are refused, except five tools that read nothing from a project: the four voice-engine tools (`sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`) and `sound_speak`. An outside agent still reaches those five only while a saved project is open, because the server runs only then. A scene is named by its name or its id; a dialogue line by its id from `sound_lines_list`.
 
 ### `sound_overview`
 
@@ -1774,7 +1780,7 @@ The answer has `filmSeconds` (the same figure `project_timing` gives), `total`, 
 
 ### `sound_lines_list`
 
-Lists dialogue lines in story order. Each line has its `id`, `scene`, `character`, `text`, `tags`, `direction` (the line's emotion) and `take` (the path of its voice take; empty when it has none). The result also gives `total`.
+Lists dialogue lines in story order. Each line has its `id`, `scene`, `character`, `text`, `tags`, `direction` (the line's emotion), `marked` (the line's words with sounds marked in them, written with `sound_line_direct`; empty when there are no marks, or when the line's words were changed after it was marked) and `take` (the path of its voice take; empty when it has none). The result also gives `total`.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1787,14 +1793,29 @@ Read-only: yes · Changes the project: no · Spends money: no
 
 ### `sound_line_direct`
 
-Writes one line's emotion: a direction to the voice, with the emotion and its strength, volume, pace and pauses ("low and shaken, holding back tears, slows on the last words"). Write it in English whatever the line's language. An empty direction clears it. The take is not re-made: call `sound_lines_voice` with `regenerate` for that.
+Writes one line's emotion: a direction to the voice, with the emotion and its strength, volume, pace and pauses ("low and shaken, holding back tears, slows on the last words"). Write it in English whatever the line's language. An empty direction clears it.
+
+With `marked` it also marks momentary sounds inside the line's words, for a voice model that reads such marks (Google's Gemini 3.8 voices): the line's own words, unchanged, with English tags in angle brackets where a sound happens. The script's text is not changed; the marked words are kept beside it. Give `direction`, `marked`, or both: with neither the call is refused. The take is not re-made: call `sound_lines_voice` with `regenerate` for that.
 
 Read-only: no · Changes the project: yes (the project) · Spends money: no
 
 | Parameter | Type | Required | Allowed values or default | Meaning |
 |---|---|---|---|---|
 | `line` | string | yes | — | The line's id |
-| `direction` | string | yes | An empty string clears it | How the line is spoken |
+| `direction` | string | no | An empty string clears it | How the line is spoken |
+| `marked` | string | no | An empty string clears the marks | The line's words exactly as written, with a tag where each sound happens: `"I'll come. <sigh> Tomorrow."` |
+
+The answer has `line`, a `note`, `direction` when one was given, and for `marked` the text as kept and `sounds`, the tags found in it. When dialogue is not voiced by `google` with a Gemini 3.8 model, the note adds that the marks are read only then.
+
+The tags a model knows, written in English whatever the line's language (capitals do not matter): `<short pause>`, `<long pause>`, `<sigh>`, `<sighs>`, `<laugh>`, `<laughter>`, `<chuckle>`, `<chuckles>`, `<giggle>`, `<snicker>`, `<cackle>`, `<gasp>`, `<breath>`, `<heavy breath>`, `<exhales>`, `<pant>`, `<cough>`, `<throat-clearing>`, `<sneeze>`, `<yawn>`, `<sob>`, `<cry>`, `<whimper>`, `<groan>`, `<moan>`, `<grunt>`, `<growl>`, `<grr>`, `<argh>`, `<hiss>`, `<snort>`, `<tsk>`, `<pff>`, `<phew>`, `<cheer>`, `<shout>`, `<scream>`, `<shriek>`, `<whispers>`, `<whispering>`.
+
+A `marked` text is refused, and nothing is changed, when:
+
+- a word or punctuation mark differs from the line's own, or is missing or added (spaces do not count): "The words are not the line's own words. Keep every word and mark of the line as it is written, and only add sounds in angle brackets.";
+- a tag is not one of the sounds above, such as `<sadly>`: the model would read the word aloud. How the whole line is spoken belongs in `direction`;
+- it holds no tag at all, or a tag has only one bracket.
+
+A refused `marked` leaves the direction as it was, also when `direction` was given in the same call. Marks are kept only while they hold the line's words: after the line's `text` is changed, `sound_lines_list` shows `marked` as empty and the line is spoken as written. The marks are given only to a Gemini 3.8 model; every other voice speaks the line's plain words.
 
 ### `sound_lines_direct`
 
@@ -1812,7 +1833,7 @@ Read-only: no · Changes the project: yes (the project) · Spends money: yes, on
 
 Makes voice takes for lines, each in its character's voice and following its emotion. You must give a scene, a character or line ids: there is no whole-project default. By default only lines with no take are voiced. One call voices at most 60 lines; the result's `remaining` says how many are left, so call again. Characters with no voice are cast first. The result gives `voiced`, `failed`, `skipped`, `directed`, `estimatedCost`, `onThisMac`, `remaining` and, when something went wrong, `problem`.
 
-Read-only: no · Changes the project: yes (the project, and voice files) · Spends money: yes, about $0.30 per 1,000 characters when dialogue is voiced online; no when it is voiced on this Mac. With `direct` true it also spends one online text request per scene that has lines without an emotion
+Read-only: no · Changes the project: yes (the project, and voice files) · Spends money: yes, about $0.30 per 1,000 characters when dialogue is voiced online, or with a Gemini 3.8 voice model about $0.002 for 10 seconds of sound through 31 Dec 2026 and about $0.0045 from 1 Jan 2027; no when it is voiced on this Mac. With `direct` true it also spends one online text request per scene that has lines without an emotion
 
 | Parameter | Type | Required | Allowed values or default | Meaning |
 |---|---|---|---|---|
@@ -1824,9 +1845,11 @@ Read-only: no · Changes the project: yes (the project, and voice files) · Spen
 
 The switch in the Sound section's settings that turns directing-before-voicing on or off does not apply to this tool: only `direct` does.
 
+A line with sounds marked in it (`sound_line_direct` with `marked`) is spoken with them when dialogue is voiced by `google` with a Gemini 3.8 model, and from its plain words otherwise. When a Gemini 3.8 model is chosen and the DirectorsChair server does not offer it yet, no line is voiced and nothing is spent: `voiced` is 0, `failed` counts the lines that were tried (a call stops after three failures in a row) and `problem` reads "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." Tell the person; `sound_voice_engine_set` with `{"model": "default"}` goes back to the server's own model, which does not read marks.
+
 ### `sound_line_voice_plan`
 
-Says, for one line and with the settings as they are, which service and model will speak it (`service`, `model`, `where`), whether that is free (`free`), and the line's `emotion` (empty when the line has none). For a model on this Mac it also gives `told`: what the model will be given. For Qwen3-TTS Voice Design that is `language` and `voiceAndDelivery`: the voice description built from the character (gender, age, cast voice, tone, personality, pace, accent, style), followed by "This line is spoken: <emotion>." when the line has an emotion. For svara-TTS it is the language `voice`, the `emotionTag` and the `text`. For a line that copies its character's chosen voice (dialogue is voiced on this Mac, the character has a chosen voice whose file is in the project, the `copy` model is downloaded, and the line is not in an Indian script), `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` ("the character's chosen voice") and `delivery` (the "This line is spoken: …" sentence, or `none`). A line with no emotion and no usable tags has no "This line is spoken" sentence: the character's style is part of the description and is not repeated as the line's emotion. `problem` says what is missing when the line cannot be voiced; `warning` says when the character's gender is not set. Read it before voicing, to check that a character will sound right.
+Says, for one line and with the settings as they are, which service and model will speak it (`service`, `model`, `where`), whether that is free (`free`), and the line's `emotion` (empty when the line has none). For a model on this Mac it also gives `told`: what the model will be given. For Qwen3-TTS Voice Design that is `language` and `voiceAndDelivery`: the voice description built from the character (gender, age, cast voice, tone, personality, pace, accent, style), followed by "This line is spoken: <emotion>." when the line has an emotion. For svara-TTS it is the language `voice`, the `emotionTag` and the `text`. For a line that copies its character's chosen voice (dialogue is voiced on this Mac, the character has a chosen voice whose file is in the project, the `copy` model is downloaded, and the line is not in an Indian script), `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` ("the character's chosen voice") and `delivery` (the "This line is spoken: …" sentence, or `none`). A line with no emotion and no usable tags has no "This line is spoken" sentence: the character's style is part of the description and is not repeated as the line's emotion. When dialogue is voiced by `google`, `told` is what Google is sent. With a Gemini 3.8 model it holds `voice` (the named voice), `direction` (the line's emotion first, then "Speaker:" and who is speaking, or `none`), `transcript` (the words that are read aloud, with any marked sounds in place) and `sounds` (the tags in it), and `model` is "Gemini 3.8 Flash TTS" or "Gemini 3.8 Flash-Lite TTS". With the server's own model it holds `voice` and `instruction`, the whole sentence "Say in a <instruction> voice: <line>" (or the line alone when there is nothing to tell), and `model` names the server's own model, "Gemini 2.5 Flash TTS" today. For `elevenlabs` there is no `told`. `problem` says what is missing when the line cannot be voiced; `warning` says when the character's gender is not set on this Mac, and, for the server's own Google model, when the line has marked sounds that this model will not be given. Read it before voicing, to check that a character will sound right.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1945,7 +1968,7 @@ No parameters.
 
 ### `sound_voice_engine`
 
-Reads which voice service speaks dialogue now (`service`: `google`, `elevenlabs`, or `device` for a model on this Mac; `onThisMac`), and for each downloadable voice model whether it is downloaded, its size, the languages it speaks and whether it is the preferred one. Qwen3-TTS Voice Design builds each character's voice from their description and speaks English and nine other major languages. svara-TTS speaks Indian languages, with one man's and one woman's voice in each. It reads nothing from the project.
+Reads which voice service speaks dialogue now (`service`: `google`, `elevenlabs`, or `device` for a model on this Mac; `onThisMac`), which of Google's voice models speaks when the service is `google` (`googleModel`: `default` for the server's own, `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`; `googleModels` lists the three), and for each downloadable voice model whether it is downloaded, its size, the languages it speaks and whether it is the preferred one. The `note` says in a sentence who speaks, and for a Gemini 3.8 model that it takes each line's direction beside its words and reads sounds marked in the line. Qwen3-TTS Voice Design builds each character's voice from their description and speaks English and nine other major languages. svara-TTS speaks Indian languages, with one man's and one woman's voice in each. It reads nothing from the project.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1953,7 +1976,7 @@ No parameters.
 
 ### `sound_voice_engine_set`
 
-Sets the app-wide voice service for dialogue, and which model on this Mac speaks lines that either model could. A line written in an Indian script always goes to svara-TTS, whatever is preferred. Give at least one of the two parameters. It returns the same answer as `sound_voice_engine`. It does not touch the project.
+Sets the app-wide voice service for dialogue, which model on this Mac speaks lines that either model could, and which of Google's voice models speaks when the service is `google`. On this Mac a line written in an Indian script always goes to svara-TTS, whatever is preferred; online, Google's models speak such a line themselves. Give at least one of the three parameters. It returns the same answer as `sound_voice_engine`. It does not touch the project.
 
 Read-only: no · Changes the project: no (app-wide: the setting applies to every project and to the person's own voicing) · Spends money: no
 
@@ -1961,6 +1984,9 @@ Read-only: no · Changes the project: no (app-wide: the setting applies to every
 |---|---|---|---|---|
 | `service` | choice | no | `google`, `elevenlabs`, `device` | `google` and `elevenlabs` are online and paid; `device` is a downloaded model on this Mac and free |
 | `preferred` | choice | no | `qwen`, `svara` | The model on this Mac for lines either could speak |
+| `model` | choice | no | `default`, `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts` | Google's voice model, used when `service` is `google`. `gemini-3.8-flash-tts` speaks over 130 languages including Malayalam, takes each line's direction beside its words and reads sounds marked in the line. `gemini-3.8-flash-lite-tts` works the same way and is cheaper. `default` leaves the choice to the server, whose own model is sent one instruction sentence and reads no marks |
+
+`model` is kept whatever the service is, and takes effect when the service is `google`. Setting it does not check that the server offers the model: that shows when a line is voiced (see `sound_lines_voice`).
 
 ### `sound_voice_model_download`
 
@@ -1983,6 +2009,25 @@ Read-only: no · Changes the project: no (app-wide: files on this Mac) · Spends
 | Parameter | Type | Required | Allowed values or default | Meaning |
 |---|---|---|---|---|
 | `model` | choice | yes | `qwen`, `svara`, `copy` | Which model |
+
+### `sound_speak`
+
+Speaks a text with one of Google's voices and saves it as a WAV file (24 kHz, mono, 16-bit) anywhere on this Mac. It is for words that are not a line of the open project: another project's script, a trailer, a test of a voice. It reads nothing from a project and changes none. The text is spoken exactly as given, in its own language. How it is spoken goes in `direction`, never into the text, and momentary sounds go inside the text as English tags in angle brackets (the list is under `sound_line_direct`). A file that is already at `path` is kept, and nothing is sent or spent, unless `overwrite` is true: so a list of lines can be run again after a failure and only the missing ones are spoken.
+
+Read-only: no · Changes the project: yes (files) · Spends money: yes, always when it speaks: about $0.002 for 10 seconds of sound with `gemini-3.8-flash-tts` through 31 Dec 2026, about $0.0045 from 1 Jan 2027; `gemini-3.8-flash-lite-tts` is about a third less
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `text` | string | yes | — | The words to speak, in any language the model speaks |
+| `path` | string | yes | Must end in `.wav` | The file to write, as an absolute path. `~` is expanded. Its folder is made if needed |
+| `voice` | string | no | One of Google's 30 named voices, such as Kore, Charon, Puck, Zephyr, Leda, Orus, Sulafat, Gacrux; default `Kore` | Who is heard. `sound_voices_list` lists them all |
+| `direction` | string | no | — | How it is spoken, in English: "sad and quiet", "angry, fast" |
+| `model` | choice | no | `default`, `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`; default `default` | Which of Google's voice models. `default` is the Gemini 3.8 model chosen for dialogue, and `gemini-3.8-flash-tts` when none is chosen. It is never the server's own older model |
+| `overwrite` | boolean | no | default `false` | Speak it again even when the file is already there |
+
+When it speaks, the answer has `path`, `spoken` (`true`), `seconds` (the length of the sound), `model`, `voice`, `direction`, `sounds` (the tags found in the text), `estimatedCost` (from the length of the sound) and a `note`. When the file was already there, it has `path`, `spoken` (`false`), `estimatedCost` 0 and a `note`.
+
+It is refused, and nothing is sent, when `text` is empty, when `path` does not end in `.wav`, or when a tag in the text is not a sound the model knows (it would be read aloud). What the voice service answers is passed on as the refusal. Until the DirectorsChair server offers the Gemini 3.8 models, the answer is "sound_speak: the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent. It works once the server has been updated.", and this tool cannot speak at all: it has no older model to fall back on. The app does not check `voice` against the list: use a name from `sound_voices_list`. Speaking needs the person to be signed in.
 
 ## Tools: takes and performing
 
@@ -2260,6 +2305,33 @@ Read-only: no · Changes the project: yes (files) · Spends money: no
 | `kind` | choice | yes | `dialogue`, `voices`, `music`, `sound` | `dialogue`: every line with its speaker, emotion and take. `voices`: the cast and how each sounds. `music`: the tracks and music cues. `sound`: ambience and effects |
 | `path` | string | no | default the project's `exports` folder | Where to write it. `~` is expanded |
 
+### `sound_takes_export`
+
+Writes the film's voice takes out as plain sound files in a folder, with a list of what each file is. Every file is a WAV at 24 kHz, mono, 16-bit, whatever rate the take was made at. With `by` `line` there is one file for each line that has a take; with `scene`, one file for each scene, holding its lines in story order with 0.4 s of silence between two of them. A file of the same name is written over; nothing else in the folder is touched. The project is not changed, and the takes stay where they are.
+
+Read-only: no · Changes the project: yes (files) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `folder` | string | no | default `audio_out` in the project folder | Where to write: an absolute path (`~` is expanded), or a name inside the project folder. It is made if needed |
+| `by` | choice | no | `line`, `scene`; default `line` | One file for each line, or one for each scene |
+| `scene` | string | no | default the whole project | Only this scene's lines, by name or id |
+| `character` | string | no | — | Only this character's lines |
+
+| Written | Name |
+|---|---|
+| A line's file | `<scene number>-<Scene-name>_<line number>_<Speaker>.wav`, for example `01-The-Shore-Night_001_Mara.wav`. The scene number (two digits) is the scene's place in the film; the line number (three digits) is the line's place among all the film's lines, also when only some lines are asked for |
+| A scene's file | `<scene number>-<Scene-name>.wav` |
+| The list | `lines.csv` |
+
+Names keep the letters of any script. Spaces become dashes, and so do the characters a file name cannot hold.
+
+`lines.csv` has one row for every line asked for, with or without a take: `#` (the line's number in the film), `Line id`, `Scene`, `Speaker`, `Text`, `Marked text`, `Direction` (the line's emotion, or its tags when it has none), `Voice` (the character's cast voice, the one the app would give them, or "a recording (<file>)"), `File`, `Starts at (s)` and `Ends at (s)` (where the line is in its file; in a line's own file the start is 0), and `Status`: `exported`, `no take` or `take file missing`.
+
+The answer has `folder`, `list` (the path of `lines.csv`), `files` (sound files written), `lines` (rows in the list), `exported`, `withoutTake`, `notExported` (at most 50 lines that have no file, each with `line`, `speaker` and `status`) and a `note`.
+
+It is refused when the project has never been saved, when `scene` names no scene, and when the folder cannot be written.
+
 ## Tools: guides
 
 The three `manual_*` tools read this user manual: the same chapters a person reads in the app. They read nothing from the project, but like every tool they can be reached only while the server runs, which is while a saved project is open. `editing_guide` and `tools_list` are about the Editor only.
@@ -2304,7 +2376,7 @@ No parameters.
 
 ### `tools_list`
 
-Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 125 tools: `tools/list` in the protocol does that.
+Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 129 tools: `tools/list` in the protocol does that.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2391,6 +2463,38 @@ Voicing on this Mac is free and sends nothing to a server. It needs a downloaded
 11. If a line is wrong, `sound_line_perform` with `{"line": "<line id>", "direction": "<how>", "count": 2}`, measure the answers, and `sound_take_use` with the one you choose.
 12. Tell the person which lines you voiced and that you measured them but could not hear them. Ask them to listen in the **Sound** section.
 
+### Voice a film in Malayalam, or any language, with Gemini 3.8
+
+Google's Gemini 3.8 voice models speak over 130 languages. Each speaker gets one named voice, each line a direction and, where it needs them, sounds marked in its words. This spends money, and the voice service is an app-wide setting: say both before you start. Change neither the script's words nor any file of the project that you were not asked to change.
+
+1. `sound_voice_engine`. Read `service` and `googleModel`.
+2. Tell the person what it will cost (about $0.002 for 10 seconds of sound through 31 Dec 2026, about $0.0045 from 1 Jan 2027; count ten characters a second) and that the setting applies to every project. Then `sound_voice_engine_set` with `{"service": "google", "model": "gemini-3.8-flash-tts"}`.
+3. `sound_voices_list`. Every speaker needs one named voice that fits: a named voice is a fixed person, and the direction cannot change who is heard. `sound_voices_cast` gives everyone without a voice one of their own; `sound_voice_set` with `{"character": "<name>", "voice": "Leda"}` casts one by hand. Set `gender` and `years` too: they are part of the direction.
+4. `sound_lines_list`. Show the person the lines you are about to voice, with their speakers, before you spend anything.
+5. For each line, `sound_line_direct` with `{"line": "<line id>", "direction": "sad and quiet", "marked": "<the line's words, unchanged, with tags>"}`. The direction is in English and is never read aloud. `marked` is needed only for a line with a sound in it: "നീ എവിടെ പോകുന്നു? <sigh> എനിക്ക് അറിയണം." The tags are English; an emotion is not a tag.
+6. `sound_line_voice_plan` for one or two lines. Check that `model` is "Gemini 3.8 Flash TTS", and read `told`: the `voice`, the `direction`, the `transcript` and the `sounds`.
+7. Voice three lines first, with different emotions: `sound_lines_voice` with `{"lines": ["<id>", "<id>", "<id>"], "direct": false}`. Check `failed` is 0. If `problem` contains "The server cannot speak with Gemini 3.8 Flash TTS yet", stop and tell the person: the server has to be updated first.
+8. `sound_file_info` with `{"line": "<line id>"}` for each of the three. Tell the person where the takes are (`take` in `sound_lines_list`), say that you could not hear them, and wait for their answer before you voice the rest.
+9. Voice the rest a scene at a time: `sound_lines_voice` with `{"scene": "<scene>", "direct": false}`, and again while `remaining` is above 0. Lines that already have a take are skipped, so the job can be run again after a failure. Read `failed` and `problem` each time.
+10. `sound_takes_export` with `{"by": "line"}` (or `"scene"`). The takes are written to `audio_out` in the project folder as 24 kHz mono WAV files, with `lines.csv` beside them. Read `notExported`.
+11. `project_save`. Tell the person plainly how many lines were voiced, which failed, which have no file, and where the files are.
+
+What makes this fiddly: a `marked` text must hold the line's words letter for letter, so copy `text` from `sound_lines_list` and only add tags. With `direct` left at `true`, lines with no direction are sent to an online text service first, which is a second cost.
+
+### Voice a script that is not a project in the app
+
+`sound_speak` speaks any text into a file. Use it for lines that live somewhere else: a spreadsheet, another tool's project, a trailer. No project is read or changed; a saved project must be open only so that the server runs. Every call that speaks spends money.
+
+1. Read the script where it is, and make the list of lines: an id, the speaker, the words exactly as written, and how each is spoken. Show the list to the person. Do not change the script.
+2. Agree one voice for each speaker (`sound_voices_list` lists Google's 30 voices as women's, men's and other), and tell the person the cost: about $0.002 for 10 seconds of sound through 31 Dec 2026, about $0.0045 from 1 Jan 2027.
+3. Speak three lines first. One call for each: `sound_speak` with `{"text": "<the words, with tags such as <sigh> where a sound happens>", "path": "<folder>/<scene>_<line id>_<speaker>.wav", "voice": "<voice>", "direction": "sad and quiet"}`. Give every line its own `path`.
+4. Read `seconds` and `estimatedCost` in each answer. Tell the person where the three files are, and wait for their answer: you cannot hear them.
+5. Speak the rest the same way. A file that is already there is kept and costs nothing (`spoken` is `false`), so after a failure run the whole list again and only the missing lines are spoken. Try a failed line once more, then note the error and carry on.
+6. Write your own list of the lines beside the files (id, speaker, text, direction, voice, file, status): this tool writes sound only.
+7. Tell the person plainly how many lines were spoken and which failed.
+
+The files are 24 kHz, mono, 16-bit WAV. To make the open project's own lines into such files, voice them with `sound_lines_voice` and write them out with `sound_takes_export` instead: that keeps the takes on the lines.
+
 ### Lay sound effects and a score where they belong
 
 Every sound goes on the film's clock with one call, and the answer says where it landed. You cannot hear the result: place by the script and the measured times, then ask the person to listen.
@@ -2456,7 +2560,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **A reference picture that keeps failing is tried again on every call.** It does not hold back the others: a failure does not use up `limit`. Read `failed` in the answer for the reason.
 - **An agent cannot hear the voices it makes.** `sound_voice_candidates` returns file paths; a person must listen, or the agent chooses blind.
 - **The manual tools are not loaded up front.** In Claude Code only the ten tools named in "How calls behave" are loaded at the start; `manual_index`, `manual_read` and `manual_search` are found by tool search, as the connection instructions tell the agent to do.
-- **The server's title is still the Editor's.** It introduces itself as "Directors Chair Editor", and its pause message speaks of "Agent control of the Editor", although 33 of its tools work on the project's sound (three of them change app-wide voice settings and files), ten read and write the project itself, two run the Assistant's tools, and three read the manual.
+- **The server's title is still the Editor's.** It introduces itself as "Directors Chair Editor", and its pause message speaks of "Agent control of the Editor", although 37 of its tools work on sound (three of them change app-wide voice settings and files, and one, `sound_speak`, speaks text that belongs to no project), ten read and write the project itself, two run the Assistant's tools, and three read the manual.
 - **Turning the switch off does not stop a running server.** **Allow Claude to edit the timeline** is read when a project opens. Turned off while a project is open, calls keep working until the project is closed and opened again. To stop an agent at once, use **Pause agent control** in **Editor › Live**. The text under the switch says "Turn it off and no agent can change an edit".
 - **The port can move.** If 47823 is busy the server takes one of the next nine ports, and a registration made earlier points at the wrong one.
 - **Published ranges are mostly not enforced.** Only effect `params`, the `params` of `transition_add` and `color_grade` values are checked strictly. A misspelled parameter name is ignored without a message.
@@ -2465,7 +2569,11 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **Undo is in memory only.** The 200 undo steps are lost when the project closes. The source list is never undone. Changes to the project and to its sound have no undo tool.
 - **Sources do not refresh by themselves.** New takes, pictures and music appear only after `sources_rescan`.
 - **Export has no progress and no cancel**, always covers the whole timeline, and replaces a file at the same path.
-- **Two prices for dialogue voices.** Every voicing tool estimates $0.30 per 1,000 characters, while the usage figure in the app's toolbar counts speech at $0.015 per 1,000 characters. The server's accounting decides what is charged.
+- **Two prices for dialogue voices.** Every voicing tool estimates $0.30 per 1,000 characters, while the usage figure in the app's toolbar counts speech at $0.015 per 1,000 characters. With a Gemini 3.8 voice model the tools estimate by the second of sound instead. The server's accounting decides what is charged.
+- **The Gemini 3.8 voices need the DirectorsChair server to offer them.** `sound_voice_engine_set` accepts the model either way. Until the server has been updated, `sound_lines_voice` and `sound_line_perform` voice nothing with such a model chosen, and `sound_speak` cannot speak at all. The first two report "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. …"; `sound_speak` reports "the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent." No tool reads which voice models the server offers. As this is written the server does not offer them yet, so nothing has been voiced with them through the app.
+- **Marked sounds are read only by a Gemini 3.8 model.** With the server's own Google model, with ElevenLabs and on this Mac, a line is spoken from its plain words, and `sound_line_voice_plan` warns for the server's own model.
+- **`sound_speak` cannot be checked before it spends, and you cannot hear the result.** It has no dry run. Speak a few lines, ask the person to listen, then go on.
+- **`sound_takes_export` writes over files of the same name** in the folder, and reports a line without a take in `lines.csv` and `notExported` instead of failing.
 - **Writing emotions always goes online.** `sound_lines_direct`, and `sound_lines_voice` with `direct` true, send a text request to an online service even when text is set to this Mac in Settings.
 - **`sound_lines_voice` with `regenerate` writes over the old take.** Use `sound_line_perform` and `sound_take_use` when the old take should be kept.
 - **`sound_file_restore` works for WAV files only.** An edit to a sound in another format is written to a new WAV file, and no first version is kept for it.

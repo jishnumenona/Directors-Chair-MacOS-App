@@ -21,9 +21,13 @@ enum DialogueVoicer {
     /// Where takes live, relative to the project folder.
     static let audioDirectory = "assets/audio/dialogues"
 
-    /// Gateway parity (services/cost.py): $0.30 per 1k characters.
+    /// Gateway parity (services/cost.py): $0.30 per 1k characters, or by
+    /// the second of audio when Google's model chosen for dialogue is
+    /// billed that way (DC-0195).
     static func estimate(characters: Int) -> Double {
-        0.30 * Double(max(1, characters)) / 1000.0
+        let provider = AIProviderSelection.shared.provider(for: .speech)
+        return OnlineVoiceModel.estimate(characters: characters, model: OnlineVoiceModel.chosen(for: provider))
+            ?? 0.30 * Double(max(1, characters)) / 1000.0
     }
 
     /// The spoken text: script HTML stripped, whitespace trimmed.
@@ -95,11 +99,13 @@ enum DialogueVoicer {
             .contains(mark)
     }
 
-    /// The request for one line. `text` is already plain.
+    /// The request for one line. `text` is already plain. `marked` is the
+    /// line's words with momentary sounds marked in them (DC-0195): it is
+    /// what is spoken only by a model that reads such marks.
     static func request(text: String, characterName: String, tags: [String], delivery: String? = nil,
-                        character: Character?, provider: AIProvider) -> SpeechGenerationRequest {
+                        marked: String? = nil, character: Character?, provider: AIProvider) -> SpeechGenerationRequest {
         SpeechGenerationRequest.line(text: text, characterName: characterName, character: character, tags: tags,
-                                     delivery: delivery, provider: provider)
+                                     delivery: delivery, marked: marked, provider: provider)
     }
 
     /// The take's path as stored on `Dialogue.audioFilePath`.

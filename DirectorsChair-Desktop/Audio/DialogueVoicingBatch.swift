@@ -152,7 +152,7 @@ final class DialogueVoicingBatch: ObservableObject {
             let dialogue = pvm.project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue]
             let request = DialogueVoicer.request(
                 text: DialogueVoicer.plainText(dialogue.text), characterName: dialogue.character,
-                tags: dialogue.tags, delivery: dialogue.delivery,
+                tags: dialogue.tags, delivery: dialogue.delivery, marked: dialogue.markedText,
                 character: DialogueVoicer.character(named: dialogue.character, in: pvm.project),
                 provider: provider)
             do {

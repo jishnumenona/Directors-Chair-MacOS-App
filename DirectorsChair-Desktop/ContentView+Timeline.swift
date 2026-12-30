@@ -289,6 +289,7 @@ struct TimelineContainer: View {
                             characterName: segment.character,
                             tags: dialogue?.tags ?? [],
                             delivery: dialogue?.delivery,
+                            marked: dialogue?.markedText,
                             character: character,
                             provider: AIProviderSelection.shared.provider(for: .speech))
 

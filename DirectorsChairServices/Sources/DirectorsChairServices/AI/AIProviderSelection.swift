@@ -249,6 +249,15 @@ public enum AIModelCatalog {
     /// it. The local "device" service has its own catalog below.
     public static func options(for function: AIFunction,
                                wireId: String) -> [AIModelOption] {
+        // DC-0195: dialogue spoken by Google can ask for a Gemini 3.8 voice
+        // model by name. "Server default" is the model the server speaks
+        // with when a request names none.
+        if function == .speech {
+            guard wireId == "google" else { return [] }
+            return [.serverDefault] + OnlineVoiceModel.named.map {
+                AIModelOption(id: $0, displayName: OnlineVoiceModel.displayName($0))
+            }
+        }
         guard function == .text || function == .chat || function == .image else {
             return []
         }
@@ -362,11 +371,21 @@ extension AIProviderSelection {
 /// map (spec §8.2: an adapter registers only when its key is configured).
 public struct AIProviderHealth: Equatable, Sendable {
     public let providers: [String: Bool]
+    /// DC-0195: the voice models each speech provider can be asked for by
+    /// name, the server's own first. Empty from a server that speaks with
+    /// one fixed model.
+    public let speechModels: [String: [String]]
     public let checkedAt: Date
 
-    public init(providers: [String: Bool], checkedAt: Date) {
+    public init(providers: [String: Bool], speechModels: [String: [String]] = [:], checkedAt: Date) {
         self.providers = providers
+        self.speechModels = speechModels
         self.checkedAt = checkedAt
+    }
+
+    /// Whether the server can be asked for this voice model by name.
+    public func speaks(_ model: String, provider: String = "google") -> Bool {
+        speechModels[provider]?.contains(model) ?? false
     }
 
     /// nil healthKey = on-device = always available.
@@ -398,7 +417,9 @@ public struct AIProviderHealthClient: Sendable {
               let providers = object["providers"] as? [String: Bool] else {
             return nil
         }
-        return AIProviderHealth(providers: providers, checkedAt: Date())
+        let speechModels = object["speech_models"] as? [String: [String]] ?? [:]
+        if baseURL == ServiceEnvironment.aiProxyURL { OnlineVoiceModel.learn(speechModels) }
+        return AIProviderHealth(providers: providers, speechModels: speechModels, checkedAt: Date())
     }
 }
 

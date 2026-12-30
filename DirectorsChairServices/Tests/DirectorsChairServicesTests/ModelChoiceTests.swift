@@ -22,11 +22,16 @@ final class ModelChoiceTests: XCTestCase {
 
     func testModelChoiceExistsOnlyWhereAdaptersHonorIt() {
         // Veo ignores request models (adapter-pinned) — no picker may
-        // pretend otherwise; speech only ElevenLabs would honor.
+        // pretend otherwise.
         for wireId in ["google_veo"] {
             XCTAssertFalse(AIModelCatalog.hasChoice(for: .video, wireId: wireId))
         }
-        XCTAssertFalse(AIModelCatalog.hasChoice(for: .speech, wireId: "google"))
+        // DC-0195: the server's Google voice adapter takes a model by name
+        // (the Gemini 3.8 voice models), so dialogue spoken by Google has a
+        // choice. No other speech service does.
+        XCTAssertTrue(AIModelCatalog.hasChoice(for: .speech, wireId: "google"))
+        XCTAssertFalse(AIModelCatalog.hasChoice(for: .speech, wireId: "elevenlabs"))
+        XCTAssertFalse(AIModelCatalog.hasChoice(for: .speech, wireId: "device"))
         XCTAssertFalse(AIModelCatalog.hasChoice(for: .voiceReplies, wireId: "gemini"))
         // Text/chat/image server providers do offer choice.
         XCTAssertTrue(AIModelCatalog.hasChoice(for: .text, wireId: "google"))

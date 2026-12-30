@@ -438,6 +438,152 @@ struct SoundEmotion: View {
     }
 }
 
+/// Momentary sounds inside a line (DC-0195): a sigh, a laugh, a pause,
+/// written where they happen in the line's own words. Part of the Emotion
+/// block of the side panel. The script's text is not changed.
+struct SoundLineSounds: View {
+    let line: SoundDesk.Line
+    @ObservedObject var desk: SoundDeskModel
+    let tint: Color
+    @State private var editing = false
+    @State private var draft = ""
+    @State private var refusal: String?
+    @FocusState private var focused: Bool
+    @AppStorage(AIFunction.speech.preferenceKey) private var service = "google"
+    @AppStorage(AIProviderSelection.modelKey(function: .speech, wireId: "google")) private var googleModel = ""
+
+    /// Whether the voice chosen for dialogue reads the marks.
+    private var read: Bool { service == "google" && OnlineVoiceModel.readsInlineSounds(googleModel) }
+    private var marked: Bool { !line.marked.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                SoundLook.label("Sounds in the line")
+                Spacer()
+                if marked, !editing {
+                    Button { begin() } label: {
+                        Image(systemName: "pencil").font(.system(size: 11, weight: .semibold))
+                            .frame(width: 24, height: 22).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundColor(SoundLook.soft)
+                    .soundTip("Edit the sounds in the line")
+                    .accessibilityIdentifier("sound-line-sounds-edit")
+                }
+            }
+            Group {
+                if editing {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("The line's words, with a sound where it happens", text: $draft, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .lineLimit(1...8)
+                            .focused($focused)
+                            .onSubmit { finish() }
+                            .onExitCommand { editing = false }
+                            .accessibilityIdentifier("sound-line-sounds-field")
+                        Text("Keep every word. Add a sound in angle brackets where it happens: <sigh>  <laugh>  <gasp>  <short pause>  <long pause>")
+                            .font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let refusal {
+                            Label(refusal, systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11)).foregroundColor(SoundLook.amber)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("sound-line-sounds-problem")
+                        }
+                        HStack(spacing: 8) {
+                            if marked {
+                                Button("Clear") { clear() }.buttonStyle(SoundButtonStyle())
+                                    .soundTip("Clear: the line is spoken as written, with no sounds")
+                            }
+                            Spacer()
+                            Button("Cancel") { editing = false }.buttonStyle(SoundButtonStyle())
+                            Button("Done") { finish() }.buttonStyle(SoundButtonStyle(kind: .solid))
+                        }
+                    }
+                } else if marked {
+                    Text(Self.tinted(line.marked, tint: tint))
+                        .font(.system(size: 13))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { begin() }
+                        .soundTip("Click to edit the sounds in the line")
+                } else {
+                    HStack(spacing: 8) {
+                        Text("A sigh, a laugh or a pause, where it happens.")
+                            .font(.system(size: 12)).foregroundColor(SoundLook.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button("Mark sounds") { begin() }
+                            .buttonStyle(SoundButtonStyle())
+                            .soundTip("Mark sounds: write a sigh, a laugh or a pause into the line where it happens. Google's Gemini 3.8 voices perform them.")
+                            .accessibilityIdentifier("sound-line-sounds-mark")
+                    }
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(marked || editing ? 0.12 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(editing ? SoundLook.accent : tint.opacity(0.28), lineWidth: 1))
+            if (marked || editing), !read {
+                Text("These sounds are performed by Google's Gemini 3.8 voices. Choose one under Dialogue Voices in Settings › AI Services; other voices speak the line as written.")
+                    .font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("sound-line-sounds-note")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sounds in the line")
+        .accessibilityValue(line.marked)
+    }
+
+    /// The marked text with its tags in the character's colour.
+    static func tinted(_ marked: String, tint: Color) -> AttributedString {
+        var text = AttributedString(marked)
+        text.foregroundColor = SoundLook.text
+        var from = text.startIndex
+        while let open = text[from...].range(of: "<"), let close = text[open.upperBound...].range(of: ">") {
+            text[open.lowerBound..<close.upperBound].foregroundColor = tint
+            text[open.lowerBound..<close.upperBound].font = .system(size: 12, weight: .semibold)
+            from = close.upperBound
+        }
+        return text
+    }
+
+    private func begin() {
+        draft = marked ? line.marked : line.text
+        refusal = nil
+        editing = true
+        focused = true
+    }
+
+    private func clear() {
+        editing = false
+        desk.change { try SoundDesk.setMarked("", line: line.uuid, in: &$0) }
+    }
+
+    private func finish() {
+        guard editing else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Nothing was added: there is nothing to keep.
+        let asWritten = InlineSounds.sounds(in: text).isEmpty && InlineSounds.words(of: text) == InlineSounds.words(of: line.text)
+        if text.isEmpty || asWritten {
+            editing = false
+            if marked { desk.change { try SoundDesk.setMarked("", line: line.uuid, in: &$0) } }
+            return
+        }
+        if let problem = InlineSounds.problem(with: text, for: line.text) {
+            refusal = problem
+            return
+        }
+        editing = false
+        if text != line.marked {
+            desk.change { try SoundDesk.setMarked(text, line: line.uuid, in: &$0) }
+        }
+    }
+}
+
 /// Which model will speak a line, with a menu to send dialogue to another
 /// voice service. The choice is the app-wide Dialogue Voices setting.
 struct SoundVoiceSource: View {
@@ -445,10 +591,21 @@ struct SoundVoiceSource: View {
     let project: Project
     @AppStorage(AIFunction.speech.preferenceKey) private var service = "google"
     @AppStorage(LocalVoiceCatalog.preferenceKey) private var preferred = LocalVoiceCatalog.qwen.id
+    @AppStorage(AIProviderSelection.modelKey(function: .speech, wireId: "google")) private var googleModel = ""
+    /// Google's voice models as the server lists them, once it has been
+    /// asked. nil: not asked yet, or it could not be reached.
+    @State private var onTheServer: [String]?
+
+    /// The chosen Gemini 3.8 model is not one the server has (DC-0195).
+    private var notOnTheServer: String? {
+        guard service == "google", OnlineVoiceModel.readsInlineSounds(googleModel),
+              let onTheServer, !onTheServer.contains(googleModel) else { return nil }
+        return "The server cannot speak with \(OnlineVoiceModel.displayName(googleModel)) yet. Choose Server default under Change, or try again once the server has been updated."
+    }
 
     var body: some View {
         // Read through the stored values so a change redraws this.
-        let _ = (service, preferred)
+        let _ = (service, preferred, googleModel, onTheServer)
         let source = SoundDesk.voiceSource(of: line, in: project)
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
@@ -462,6 +619,12 @@ struct SoundVoiceSource: View {
                     if service == "device" {
                         Picker("Preferred model on this Mac", selection: $preferred) {
                             ForEach(LocalVoiceCatalog.options) { Text($0.displayName).tag($0.id) }
+                        }
+                        .pickerStyle(.inline)
+                    }
+                    if service == "google" {
+                        Picker("Google's voice model", selection: $googleModel) {
+                            ForEach(AIModelCatalog.options(for: .speech, wireId: "google")) { Text($0.displayName).tag($0.id) }
                         }
                         .pickerStyle(.inline)
                     }
@@ -490,10 +653,11 @@ struct SoundVoiceSource: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("sound-voice-told")
             }
-            if let problem = source.problem {
+            if let problem = source.problem ?? notOnTheServer {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11)).foregroundColor(SoundLook.amber)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("sound-voice-problem")
             }
             if SoundDesk.voicedOnThisMac,
                let warning = LocalVoicePrompt.speakerWarning(for: SoundTools.localRequest(for: line, in: project)) {
@@ -502,6 +666,10 @@ struct SoundVoiceSource: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("sound-voice-speaker-warning")
             }
+        }
+        // The server says which of Google's models it has; asked at most once in ten minutes.
+        .task(id: service) {
+            if service == "google" { onTheServer = await OnlineVoiceModel.refresh() }
         }
     }
 }

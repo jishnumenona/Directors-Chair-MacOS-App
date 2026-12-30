@@ -114,8 +114,8 @@ public struct CharacterVoicePlan: Equatable, Sendable {
             } else {
                 warning = "No voice is chosen yet. Choose one below."
             }
-            return CharacterVoicePlan(model: "Gemini 2.5 Flash TTS", detail: "Google, online", told: told.isEmpty ? nil : told,
-                                      warning: warning)
+            return CharacterVoicePlan(model: OnlineVoiceModel.displayName(OnlineVoiceModel.speaking(OnlineVoiceModel.chosen(for: .google))),
+                                      detail: "Google, online", told: told.isEmpty ? nil : told, warning: warning)
         }
     }
 }

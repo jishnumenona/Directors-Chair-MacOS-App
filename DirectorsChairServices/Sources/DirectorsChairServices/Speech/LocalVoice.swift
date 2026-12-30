@@ -127,9 +127,11 @@ public struct LocalVoiceSource: Equatable, Sendable {
 
     /// The model behind a dialogue-voice choice for one line.
     /// `copying`: the line's character has a chosen voice and the model
-    /// that copies it is downloaded (DC-0165).
+    /// that copies it is downloaded (DC-0165). `online`: Google's model
+    /// asked for by name, nil for the server's own (DC-0195).
     public static func of(text: String, service wireId: String, price: String,
-                          preferred: LocalVoiceModel, downloaded: Set<String>, copying: Bool = false) -> LocalVoiceSource {
+                          preferred: LocalVoiceModel, downloaded: Set<String>, copying: Bool = false,
+                          online: String? = nil) -> LocalVoiceSource {
         switch wireId {
         case "device":
             if copying, LocalVoiceScript.indianLanguage(of: text) == nil {
@@ -146,7 +148,8 @@ public struct LocalVoiceSource: Equatable, Sendable {
         case "elevenlabs":
             return LocalVoiceSource(model: "ElevenLabs", detail: "online · \(price)", problem: nil)
         default:
-            return LocalVoiceSource(model: "Gemini 2.5 Flash TTS", detail: "Google, online · \(price)", problem: nil)
+            return LocalVoiceSource(model: OnlineVoiceModel.displayName(OnlineVoiceModel.speaking(online)),
+                                    detail: "Google, online · \(price)", problem: nil)
         }
     }
 }
