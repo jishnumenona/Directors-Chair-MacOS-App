@@ -405,8 +405,10 @@ class PlaybackViewModel: ObservableObject {
         // Preload audio
         audioEngine.preloadAudio(cues: cues, basePath: basePath)
 
-        // Preload soundtrack audio
-        audioEngine.preloadSoundtracks(tracks: project.soundtracks, basePath: basePath)
+        // Preload the music tracks and the sound notes that have a file:
+        // each is heard where FilmSound places it, which is where the
+        // Timeline draws it (DC-0190).
+        audioEngine.preloadSounds(FilmSound.sounds(of: project, folder: basePath), basePath: basePath)
 
         // Set initial item
         if !storytellerActive, let first = items.first {
@@ -416,6 +418,28 @@ class PlaybackViewModel: ObservableObject {
             updateCurrentScene()
             updateLinkedScriptItems()
         }
+    }
+
+    // MARK: - Sounds placed while the film is open (DC-0190)
+
+    /// Takes in the film's music and sound notes as they are now, without
+    /// rebuilding the playlist: a sound placed by an agent, from the
+    /// Timeline or in the Sound section is heard the next time the film
+    /// passes it, and the film stays where it is. Does nothing when what
+    /// would be played has not changed. Returns whether it changed.
+    @discardableResult
+    func refreshSounds(from project: Project, basePath: URL?) -> Bool {
+        guard !storytellerActive else { return false }
+        let sounds = FilmSound.sounds(of: project, folder: basePath)
+        guard PlaybackAudioEngine.played(sounds) != audioEngine.soundsLaid else { return false }
+        audioEngine.preloadSounds(sounds, basePath: basePath)
+        // Paused: place what sounds at this moment, silently, so Play goes
+        // on with it. Playing: the next sync starts whatever is due.
+        if !isPlaying {
+            audioEngine.seekSoundtracks(to: internalTime, speed: playbackSpeed, volume: effectiveVolume)
+            audioEngine.pauseAllSoundtracks()
+        }
+        return true
     }
 
     // MARK: - Playback Controls

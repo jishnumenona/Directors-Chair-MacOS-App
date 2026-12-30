@@ -123,6 +123,13 @@ public enum SoundTools {
 
     private static let sceneParam = EditParamSpec("scene", .string, "A scene, by name or id. Default: the whole project.")
 
+    /// How a tool says where a sound goes (DC-0190).
+    private static let anchorParams: [EditParamSpec] = [
+        EditParamSpec("anchor", .string, "Place it against this: the id of a line, action, narration, shot or scene (ids from project_timing with a scene, or project_list)."),
+        EditParamSpec("edge", .choice, "Which edge of the anchor.", default: "start", options: ["start", "end"]),
+        EditParamSpec("offset", .number, "Seconds from that edge. Negative is before it.", default: 0)
+    ]
+
     public static let specs: [EditToolSpec] = [
         EditToolSpec(id: "sound_overview", category: category, title: "Read the project's sound",
                      summary: "The state of the open project's sound in one read: how many lines are voiced and directed, who has a voice, the music tracks, the sound notes, what is still missing, and the same counts scene by scene. Start here before any sound work.",
@@ -201,50 +208,66 @@ public enum SoundTools {
                      summary: "Forget a line's voice take so the line counts as unvoiced again. The file stays in the project folder.",
                      params: [EditParamSpec("line", .string, "The line's id.", required: true)], symbol: "waveform.slash"),
 
+        EditToolSpec(id: "sound_film_mix", category: category, title: "What is heard, and when",
+                     summary: "Every sound of the film on the film's clock, in the order it starts: voice takes, music tracks and sound notes, each with when it starts and ends, how much of that is heard, its level, fades and loop, how it was placed, what is being said and which shot is on screen when it starts, and anything that would stop it being heard as written. This is what Playback plays. Read it after placing a sound to check where it landed. Changes nothing.",
+                     params: [
+                        sceneParam,
+                        EditParamSpec("from", .seconds, "Only sounds that are still going at or after this second of the film.", min: 0),
+                        EditParamSpec("to", .seconds, "Only sounds that start before this second of the film.", min: 0),
+                        EditParamSpec("kind", .choice, "Only this kind.", options: FilmSound.Kind.allCases.map(\.rawValue)),
+                        EditParamSpec("problems", .boolean, "Only sounds with something wrong.", default: false)
+                     ], symbol: "waveform.path", readOnly: true),
+
         EditToolSpec(id: "sound_music_list", category: category, title: "List the music",
-                     summary: "The project's music tracks (name, start, length, level, muted, file) and every music cue written into a scene.",
+                     summary: "The project's music tracks (name, start, length, level, fades, muted, file) and every music cue written into a scene.",
                      symbol: "music.note.list", readOnly: true),
         EditToolSpec(id: "sound_music_add", category: category, title: "Add a music track",
-                     summary: "Bring a music file on this Mac into the project as a track. It plays under the timeline in Playback and is offered to the Editor as a music source.",
+                     summary: "Bring a music file on this Mac into the project as a track: a background score laid under the film. It plays in Playback from where it starts, at its level, fading in and out as set, and is offered to the Editor as a music source. A track stays at its second of the film: it does not move when lines change length. Give start, or an anchor (resolved to a second now). For music that belongs to one scene and should move with it, use sound_note_add with kind music and a file.",
                      params: [
                         EditParamSpec("path", .string, "The file, as an absolute path.", required: true),
                         EditParamSpec("name", .string, "A name for the track. Default: the file's name."),
-                        EditParamSpec("start", .seconds, "Where it starts on the timeline.", default: 0, min: 0),
-                        EditParamSpec("level", .number, "Level, 0 to 1.", default: 1, min: 0, max: 1)
-                     ], symbol: "plus.circle"),
+                        EditParamSpec("start", .seconds, "Where it starts, as a second of the film.", default: 0, min: 0),
+                        EditParamSpec("level", .number, "Level, 0 to 1. Under dialogue, 0.15 to 0.35 keeps the voices clear.", default: 1, min: 0, max: 1),
+                        EditParamSpec("fadeIn", .seconds, "Seconds to come up to its level.", default: 0, min: 0),
+                        EditParamSpec("fadeOut", .seconds, "Seconds to go down to silence at its end.", default: 0, min: 0)
+                     ] + anchorParams, symbol: "plus.circle"),
         EditToolSpec(id: "sound_music_update", category: category, title: "Change a music track",
-                     summary: "Rename a track, set its level, mute it, or move where it starts. Give only what changes.",
+                     summary: "Rename a track, set its level or its fades, mute it, or move where it starts (a second of the film, or an anchor resolved to a second now). Give only what changes.",
                      params: [
                         EditParamSpec("track", .string, "The track, by name or id.", required: true),
                         EditParamSpec("name", .string, "New name."),
                         EditParamSpec("level", .number, "Level, 0 to 1.", min: 0, max: 1),
                         EditParamSpec("muted", .boolean, "Mute or unmute."),
-                        EditParamSpec("start", .seconds, "Where it starts on the timeline.", min: 0)
-                     ], symbol: "slider.horizontal.3"),
+                        EditParamSpec("start", .seconds, "Where it starts, as a second of the film.", min: 0),
+                        EditParamSpec("fadeIn", .seconds, "Seconds to come up to its level.", min: 0),
+                        EditParamSpec("fadeOut", .seconds, "Seconds to go down to silence at its end.", min: 0)
+                     ] + anchorParams, symbol: "slider.horizontal.3"),
         EditToolSpec(id: "sound_music_remove", category: category, title: "Remove a music track",
                      summary: "Take a music track off the project's timeline. The file stays in the project folder.",
                      params: [EditParamSpec("track", .string, "The track, by name or id.", required: true)], symbol: "minus.circle"),
 
         EditToolSpec(id: "sound_notes_list", category: category, title: "List sound notes",
-                     summary: "The sounds written into scenes: ambience, music cues, effects and voice effects, each with its level, loop, fades and whether a sound file is attached.",
+                     summary: "The sounds written into scenes: ambience, music cues, effects and voice effects, each with its level, loop, fades, whether a sound file is attached, and when it starts and ends on the film's clock.",
                      params: [
                         sceneParam,
                         EditParamSpec("kind", .choice, "Only this kind.", options: SoundDesk.noteKinds)
                      ], symbol: "speaker.wave.2", readOnly: true),
         EditToolSpec(id: "sound_note_add", category: category, title: "Add a sound note",
-                     summary: "Write a sound into a scene: what is heard and what it does for the moment (\"rain on a tin roof, steady, closing the room in\"). Kinds: ambient (a bed under the scene), music (a cue for the composer), effects (a spot sound), dialogue_sfx (a treatment of a voice, such as a phone or a radio).",
+                     summary: "Put a sound into the film: what is heard and what it does for the moment (\"rain on a tin roof, steady, closing the room in\"). Kinds: ambient (a bed under the scene), music (music for this scene), effects (a spot sound), dialogue_sfx (a treatment of a voice, such as a phone or a radio). With a file it is heard in Playback where the Timeline draws it, at its level, looping and fading as set. Where it goes: give anchor (with edge and offset) to place it against a line, action, narration, shot or scene, and it moves with that when lines change length; or give at to pin it at a second of the film; with neither, an ambience runs under its whole scene and any other kind sits at the end of the scene. The answer says where it landed and what is being said there.",
                      params: [
-                        EditParamSpec("scene", .string, "The scene, by name or id.", required: true),
+                        EditParamSpec("scene", .string, "The scene, by name or id. Not needed with anchor or at."),
                         EditParamSpec("description", .string, "The sound.", required: true),
                         EditParamSpec("kind", .choice, "What kind of sound.", default: "ambient", options: SoundDesk.noteKinds),
-                        EditParamSpec("level", .integer, "Level, 0 to 100.", default: 100, min: 0, max: 100),
+                        EditParamSpec("level", .integer, "Level, 0 to 100. A bed under dialogue: 15 to 35. A spot effect: 60 to 100.", default: 100, min: 0, max: 100),
                         EditParamSpec("loop", .boolean, "Repeats for as long as it runs.", default: false),
                         EditParamSpec("fadeIn", .seconds, "Fade in.", default: 0, min: 0),
                         EditParamSpec("fadeOut", .seconds, "Fade out.", default: 0, min: 0),
-                        EditParamSpec("file", .string, "A sound file on this Mac to attach, as an absolute path.")
-                     ], symbol: "plus.bubble"),
+                        EditParamSpec("file", .string, "A sound file on this Mac to attach, as an absolute path."),
+                        EditParamSpec("at", .seconds, "Pin it at this second of the film. It stays there.", min: 0),
+                        EditParamSpec("length", .seconds, "How long it runs. Default: its file's length; an ambience runs to the end of its scene.", min: 0)
+                     ] + anchorParams, symbol: "plus.bubble"),
         EditToolSpec(id: "sound_note_update", category: category, title: "Change a sound note",
-                     summary: "Change a sound note's description, kind, level, loop or fades, or attach a sound file to it (an absolute path; it is copied into the project). An empty file detaches it. Give only what changes.",
+                     summary: "Change a sound note's description, kind, level, loop or fades, attach a sound file to it (an absolute path; it is copied into the project; an empty file detaches it), or move it: anchor (with edge and offset) places it against a line, action, narration, shot or scene and it moves with that; at pins it at a second of the film; unplace puts it back at its place in the scene. A note placed in another scene moves to that scene. Give only what changes. The answer says where it is now.",
                      params: [
                         EditParamSpec("note", .string, "The note's id from sound_notes_list.", required: true),
                         EditParamSpec("description", .string, "The sound."),
@@ -253,8 +276,11 @@ public enum SoundTools {
                         EditParamSpec("loop", .boolean, "Repeats for as long as it runs."),
                         EditParamSpec("fadeIn", .seconds, "Fade in.", min: 0),
                         EditParamSpec("fadeOut", .seconds, "Fade out.", min: 0),
-                        EditParamSpec("file", .string, "A sound file to attach, or an empty string to detach.")
-                     ], symbol: "pencil"),
+                        EditParamSpec("file", .string, "A sound file to attach, or an empty string to detach."),
+                        EditParamSpec("at", .seconds, "Pin it at this second of the film. It stays there.", min: 0),
+                        EditParamSpec("length", .seconds, "How long it runs. 0 takes a length set by hand away.", min: 0),
+                        EditParamSpec("unplace", .boolean, "Take away its pin or anchor.")
+                     ] + anchorParams, symbol: "pencil"),
         EditToolSpec(id: "sound_note_remove", category: category, title: "Remove a sound note",
                      summary: "Delete a sound note from its scene. An attached file stays in the project folder.",
                      params: [EditParamSpec("note", .string, "The note's id.", required: true)], symbol: "trash"),
@@ -443,7 +469,75 @@ extension EditorToolHost {
     private static func value(_ track: SoundtrackTrack) -> EditValue {
         ["id": .string(track.id), "name": .string(track.name), "start": .number(track.startTimeOffset),
          "length": .number((track.duration * 100).rounded() / 100), "level": .number(track.volume),
+         "fadeIn": .number(track.fadeIn), "fadeOut": .number(track.fadeOut),
          "muted": .bool(track.isMuted), "file": .string(track.audioFilePath)]
+    }
+
+    private static func hundredths(_ seconds: Double) -> EditValue { .number((seconds * 100).rounded() / 100) }
+
+    /// One sound of the film as a tool reports it (DC-0190).
+    static func value(_ sound: FilmSound.Sound, layout: FilmSound.Layout) -> EditValue {
+        var out: [String: EditValue] = [
+            "id": .string(sound.id), "kind": .string(sound.kind.rawValue),
+            "name": .string(sound.name.count > 80 ? String(sound.name.prefix(80)) + "…" : sound.name),
+            "start": hundredths(sound.span.start), "end": hundredths(sound.span.end),
+            "clock": .string("\(FilmSound.clock(sound.span.start)) to \(FilmSound.clock(sound.span.end))"),
+            "heardSeconds": hundredths(sound.heard),
+            "level": .number((sound.level * 100).rounded() / 100), "loop": .bool(sound.loop),
+            "fadeIn": .number(sound.fadeIn), "fadeOut": .number(sound.fadeOut),
+            "file": .string(sound.file), "placed": .string(sound.placed.rawValue),
+            "movesWithTheStory": .bool(sound.placed != .second && sound.placed != .track && sound.placed != .ownTimes),
+            "startsDuring": .string(FilmSound.describe(sound.span.start, in: layout))
+        ]
+        if !sound.sceneName.isEmpty { out["scene"] = .string(sound.sceneName) }
+        if let file = sound.fileSeconds { out["fileSeconds"] = hundredths(file) }
+        if sound.muted { out["muted"] = true }
+        if sound.placed == .anchor {
+            var anchor: [String: EditValue] = ["id": .string(sound.anchor), "edge": .string(sound.anchorEdge),
+                                               "offset": hundredths(sound.anchorOffset)]
+            if let item = layout.item(sound.anchor) {
+                anchor["kind"] = .string(item.kind)
+                anchor["text"] = .string(String(item.text.prefix(60)))
+            } else {
+                anchor["kind"] = "scene"
+            }
+            out["anchor"] = .object(anchor)
+        }
+        let problems = SoundDesk.problems(of: sound, filmSeconds: layout.total, sceneEnd: layout.scene(sound.scene)?.span.end)
+        if !problems.isEmpty { out["problems"] = .array(problems.map { .string($0) }) }
+        return .object(out)
+    }
+
+    /// Where a tool was asked to put a sound: a second of the film, or an anchor.
+    private func asked(_ args: EditArguments, layout: FilmSound.Layout, secondKey: String, tool: String) throws
+        -> (second: Double?, anchor: FilmSound.Anchor?) {
+        let edge = args.string("edge") ?? "start"
+        guard edge == "start" || edge == "end" else { throw EditError.invalid("\(tool): edge is start or end.") }
+        if let wanted = args.string("anchor"), !wanted.isEmpty {
+            guard !args.has(secondKey) else {
+                throw EditError.invalid("\(tool): give anchor or \(secondKey), not both.")
+            }
+            guard let anchor = FilmSound.anchor(on: wanted, edge: edge, offset: args.double("offset") ?? 0, in: layout) else {
+                throw EditError.notFound("\(tool): no line, action, narration, shot or scene has the id “\(wanted)”. project_timing with a scene lists them with their times.")
+            }
+            return (nil, anchor)
+        }
+        guard !args.has("offset"), !args.has("edge") else {
+            throw EditError.invalid("\(tool): offset and edge go with anchor.")
+        }
+        if let second = args.double(secondKey) {
+            guard second.isFinite, second >= 0 else { throw EditError.invalid("\(tool): \(secondKey) is a second of the film, 0 or more.") }
+            return (second, nil)
+        }
+        return (nil, nil)
+    }
+
+    /// One sound of the open project as the film plays it now.
+    private func heard(_ id: String, bridge: SoundProjectBridge) -> EditValue {
+        guard let project = bridge.project else { return .null }
+        let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+        guard let sound = FilmSound.sounds(of: project, folder: bridge.projectFolder, layout: layout).first(where: { $0.id == id }) else { return .null }
+        return Self.value(sound, layout: layout)
     }
 
     /// Runs a sound tool. The caller has checked `SoundTools.ids`.
@@ -741,6 +835,37 @@ extension EditorToolHost {
             try change(bridge) { try SoundDesk.clearTake(line: line, in: &$0) }
             return ["ok": true, "line": .string(line), "note": "Take discarded"]
 
+        case "sound_film_mix":
+            let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+            var sounds = FilmSound.sounds(of: project, folder: bridge.projectFolder, layout: layout)
+            let all = sounds.count
+            if let wanted = args.string("scene") {
+                guard let scene = SoundDesk.scene(wanted, in: project), let span = layout.scene(scene.uuid)?.span else {
+                    throw EditError.notFound("sound_film_mix: there is no scene called “\(wanted)”.")
+                }
+                // A music track has no scene: it counts when it plays during this one.
+                sounds = sounds.filter { $0.scene == scene.uuid || ($0.scene.isEmpty && $0.span.start < span.end && $0.span.end > span.start) }
+            }
+            if let from = args.double("from") { sounds = sounds.filter { $0.span.end > from } }
+            if let to = args.double("to") { sounds = sounds.filter { $0.span.start < to } }
+            if let kind = args.string("kind") {
+                guard let wanted = FilmSound.Kind(rawValue: kind) else {
+                    throw EditError.invalid("sound_film_mix: kind is one of \(FilmSound.Kind.allCases.map(\.rawValue).joined(separator: ", ")).")
+                }
+                sounds = sounds.filter { $0.kind == wanted }
+            }
+            if args.bool("problems") == true {
+                sounds = sounds.filter { !SoundDesk.problems(of: $0, filmSeconds: layout.total, sceneEnd: layout.scene($0.scene)?.span.end).isEmpty }
+            }
+            let limit = 300
+            let silent = sounds.filter { !$0.isHeard }.count
+            return ["filmSeconds": Self.hundredths(layout.total), "film": .string(FilmSound.clock(layout.total)),
+                    "total": Self.number(sounds.count), "heard": Self.number(sounds.count - silent), "silent": Self.number(silent),
+                    "sounds": .array(sounds.prefix(limit).map { Self.value($0, layout: layout) }),
+                    "note": .string(sounds.count > limit
+                                    ? "The first \(limit) of \(sounds.count) are listed. Give scene, from and to, or kind, for fewer."
+                                    : "\(sounds.count) of the film's \(all) sounds. Times are seconds of the film. heardSeconds is how much of a sound's place has sound in it.")]
+
         case "sound_music_list":
             let cues = SoundDesk.notes(in: project, kind: "music")
             return ["tracks": .array(project.soundtracks.sorted { $0.sortOrder < $1.sortOrder }.map(Self.value)),
@@ -760,23 +885,32 @@ extension EditorToolHost {
                 throw EditError.invalid("sound_music_add: \(file.lastPathComponent) could not be read as sound: \(error.localizedDescription)")
             }
             if let name = args.string("name"), !name.isEmpty { track.name = name }
-            track.startTimeOffset = max(0, args.double("start") ?? 0)
+            let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+            let place = try asked(args, layout: layout, secondKey: "start", tool: name)
+            track.startTimeOffset = max(0, place.anchor.flatMap { FilmSound.second(of: $0, in: layout) } ?? place.second ?? 0)
             track.volume = min(1, max(0, args.double("level") ?? 1))
+            track.fadeIn = max(0, args.double("fadeIn") ?? 0)
+            track.fadeOut = max(0, args.double("fadeOut") ?? 0)
             let added = track
             try change(bridge) { SoundDesk.addMusic(added, to: &$0) }
-            return ["ok": true, "track": Self.value(added),
-                    "note": .string("Added “\(added.name)”, \(SoundDesk.clock(added.duration))")]
+            return ["ok": true, "track": Self.value(added), "heard": heard(added.id, bridge: bridge),
+                    "note": .string("Added “\(added.name)”, \(SoundDesk.clock(added.duration)), from \(FilmSound.clock(added.startTimeOffset)). It stays at that second of the film.")]
 
         case "sound_music_update":
             let track = try args.requireString("track")
+            let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+            let place = try asked(args, layout: layout, secondKey: "start", tool: name)
             let wanted = SoundDesk.MusicChange(name: args.string("name"), level: args.double("level"),
-                                               muted: args.bool("muted"), start: args.double("start"))
+                                               muted: args.bool("muted"),
+                                               start: place.anchor.flatMap { FilmSound.second(of: $0, in: layout) } ?? place.second,
+                                               fadeIn: args.double("fadeIn"), fadeOut: args.double("fadeOut"))
             guard wanted != SoundDesk.MusicChange() else {
-                throw EditError.invalid("sound_music_update: give at least one of name, level, muted, start.")
+                throw EditError.invalid("sound_music_update: give at least one of name, level, muted, start, anchor, fadeIn, fadeOut.")
             }
             try change(bridge) { try SoundDesk.updateMusic(wanted, track: track, in: &$0) }
             let now = bridge.project.flatMap { project in SoundDesk.trackIndex(args.string("name") ?? track, in: project).map { project.soundtracks[$0] } }
-            return ["ok": true, "track": now.map(Self.value) ?? .null, "note": .string("Changed “\(now?.name ?? track)”")]
+            return ["ok": true, "track": now.map(Self.value) ?? .null, "heard": now.map { heard($0.id, bridge: bridge) } ?? .null,
+                    "note": .string("Changed “\(now?.name ?? track)”")]
 
         case "sound_music_remove":
             let track = try args.requireString("track")
@@ -785,29 +919,72 @@ extension EditorToolHost {
 
         case "sound_notes_list":
             let notes = SoundDesk.notes(in: project, scene: args.string("scene"), kind: args.string("kind"))
-            return ["total": Self.number(notes.count), "notes": .array(notes.map(Self.value)),
-                    "note": .string("\(notes.count) sound note\(notes.count == 1 ? "" : "s")")]
+            let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+            let placed = Dictionary(FilmSound.sounds(of: project, folder: bridge.projectFolder, layout: layout).map { ($0.id, $0) },
+                                    uniquingKeysWith: { first, _ in first })
+            return ["total": Self.number(notes.count),
+                    "notes": .array(notes.map { note in
+                        var row = Self.value(note).objectValue ?? [:]
+                        if let sound = placed[note.id] {
+                            row["start"] = Self.hundredths(sound.span.start)
+                            row["end"] = Self.hundredths(sound.span.end)
+                            row["placed"] = .string(sound.placed.rawValue)
+                            row["heardSeconds"] = Self.hundredths(sound.heard)
+                        }
+                        return .object(row)
+                    }),
+                    "note": .string("\(notes.count) sound note\(notes.count == 1 ? "" : "s"). start and end are seconds of the film; sound_film_mix says what is being said there.")]
 
         case "sound_note_add":
-            let scene = try args.requireString("scene")
+            let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+            let place = try asked(args, layout: layout, secondKey: "at", tool: name)
+            // The scene: the one named, else the anchor's, else the one playing at that second.
+            let scene: String
+            if let anchor = place.anchor {
+                scene = anchor.scene
+            } else if let wanted = args.string("scene"), !wanted.isEmpty {
+                scene = wanted
+            } else if let second = place.second, let playing = layout.scene(at: second) {
+                scene = playing.id
+            } else {
+                throw EditError.invalid("sound_note_add: give scene, or anchor, or at.")
+            }
             let wanted = SoundDesk.NoteChange(kind: args.string("kind") ?? "ambient", description: try args.requireString("description"),
                                               level: args.int("level"), loop: args.bool("loop"),
                                               fadeIn: args.double("fadeIn"), fadeOut: args.double("fadeOut"))
+            let spot = SoundDesk.NotePlace(second: place.second, anchor: place.anchor, length: args.double("length").flatMap { $0 > 0 ? $0 : nil })
             var id = ""
-            try change(bridge) { id = try SoundDesk.addNote(wanted, toScene: scene, in: &$0) }
+            try change(bridge) {
+                id = try SoundDesk.addNote(wanted, toScene: scene, in: &$0)
+                if spot != SoundDesk.NotePlace() { try SoundDesk.place(note: id, spot, in: &$0) }
+            }
             if let path = args.string("file"), !path.isEmpty { try attach(path, toNote: id, bridge: bridge, tool: name) }
-            return ["ok": true, "note_id": .string(id), "note": "Sound note added"]
+            let now = heard(id, bridge: bridge)
+            return ["ok": true, "note_id": .string(id), "heard": now,
+                    "note": .string("Sound note added. It starts at \(now["startsDuring"]?.stringValue ?? "its place in the scene").")]
 
         case "sound_note_update":
             let note = try args.requireString("note")
+            let layout = FilmSound.layout(of: project, folder: bridge.projectFolder)
+            let place = try asked(args, layout: layout, secondKey: "at", tool: name)
             let wanted = SoundDesk.NoteChange(kind: args.string("kind"), description: args.string("description"),
                                               level: args.int("level"), loop: args.bool("loop"),
                                               fadeIn: args.double("fadeIn"), fadeOut: args.double("fadeOut"))
             let file = args.values["file"]?.stringValue
-            guard wanted != SoundDesk.NoteChange() || file != nil else {
+            let unplace = args.bool("unplace") ?? false
+            guard !(unplace && (place.second != nil || place.anchor != nil)) else {
+                throw EditError.invalid("sound_note_update: unplace takes a pin or an anchor away; give it without at or anchor.")
+            }
+            // A note pinned at a second belongs to the scene playing then.
+            let spot = SoundDesk.NotePlace(second: place.second, anchor: place.anchor, clears: unplace, length: args.double("length"),
+                                           scene: place.second.flatMap { layout.scene(at: $0)?.id })
+            guard wanted != SoundDesk.NoteChange() || file != nil || spot != SoundDesk.NotePlace() else {
                 throw EditError.invalid("sound_note_update: give at least one thing to change.")
             }
-            try change(bridge) { try SoundDesk.updateNote(wanted, note: note, in: &$0) }
+            try change(bridge) {
+                try SoundDesk.updateNote(wanted, note: note, in: &$0)
+                if spot != SoundDesk.NotePlace() { try SoundDesk.place(note: note, spot, in: &$0) }
+            }
             if let file {
                 if file.isEmpty {
                     try change(bridge) { try SoundDesk.updateNote(.init(file: ""), note: note, in: &$0) }
@@ -815,7 +992,9 @@ extension EditorToolHost {
                     try attach(file, toNote: note, bridge: bridge, tool: name)
                 }
             }
-            return ["ok": true, "note_id": .string(note), "note": "Sound note changed"]
+            let now = heard(note, bridge: bridge)
+            return ["ok": true, "note_id": .string(note), "heard": now,
+                    "note": .string("Sound note changed. It starts at \(now["startsDuring"]?.stringValue ?? "its place in the scene").")]
 
         case "sound_note_remove":
             let note = try args.requireString("note")

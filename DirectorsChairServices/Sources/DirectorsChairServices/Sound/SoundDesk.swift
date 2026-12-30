@@ -319,8 +319,13 @@ public enum SoundDesk {
         public var muted: Bool?
         /// Seconds from the start of the timeline.
         public var start: Double?
-        public init(name: String? = nil, level: Double? = nil, muted: Bool? = nil, start: Double? = nil) {
+        /// Seconds to come up to its level, and to go down to silence at its end (DC-0190).
+        public var fadeIn: Double?
+        public var fadeOut: Double?
+        public init(name: String? = nil, level: Double? = nil, muted: Bool? = nil, start: Double? = nil,
+                    fadeIn: Double? = nil, fadeOut: Double? = nil) {
             self.name = name; self.level = level; self.muted = muted; self.start = start
+            self.fadeIn = fadeIn; self.fadeOut = fadeOut
         }
     }
 
@@ -336,6 +341,8 @@ public enum SoundDesk {
         if let level = change.level { project.soundtracks[index].volume = min(1, max(0, level)) }
         if let muted = change.muted { project.soundtracks[index].isMuted = muted }
         if let start = change.start { project.soundtracks[index].startTimeOffset = max(0, start) }
+        if let fadeIn = change.fadeIn { project.soundtracks[index].fadeIn = max(0, fadeIn) }
+        if let fadeOut = change.fadeOut { project.soundtracks[index].fadeOut = max(0, fadeOut) }
     }
 
     public static func addMusic(_ track: SoundtrackTrack, to project: inout Project) {
@@ -457,6 +464,127 @@ public enum SoundDesk {
     public static func updateNote(_ change: NoteChange, note uuid: String, in project: inout Project) throws {
         guard let at = locate(note: uuid, in: project) else { throw Problem("There is no sound note with the id “\(uuid)”.") }
         try apply(change, to: &project.sequences[at.sequence].scenes[at.scene].soundNotes[at.note])
+    }
+
+    /// Where a sound note goes on the film's clock (DC-0190). The rule that
+    /// reads it is `FilmSound.place`.
+    public struct NotePlace: Equatable, Sendable {
+        /// Pin it at this second of the film. It stays there when lines change length.
+        public var second: Double?
+        /// Place it against a line, action or narration, or its scene. It moves with it.
+        public var anchor: FilmSound.Anchor?
+        /// Take away a pin or an anchor, so it sits at its place in the scene again.
+        public var clears = false
+        /// How long it runs, set by hand. 0 takes the hand-set length away.
+        public var length: Double?
+        /// The scene it belongs in now, by id. nil: it stays in its scene.
+        /// An anchor names its own scene.
+        public var scene: String?
+
+        public init(second: Double? = nil, anchor: FilmSound.Anchor? = nil, clears: Bool = false,
+                    length: Double? = nil, scene: String? = nil) {
+            self.second = second; self.anchor = anchor; self.clears = clears; self.length = length; self.scene = scene
+        }
+    }
+
+    /// Places a sound note. A note placed in another scene moves to it and
+    /// keeps its id; a line it was attached to stays behind.
+    public static func place(note uuid: String, _ place: NotePlace, in project: inout Project) throws {
+        guard let at = locate(note: uuid, in: project) else { throw Problem("There is no sound note with the id “\(uuid)”.") }
+        var note = project.sequences[at.sequence].scenes[at.scene].soundNotes[at.note]
+        if place.clears {
+            note.manualStartTime = nil
+            (note.anchorId, note.anchorEdge, note.anchorOffset) = (nil, nil, nil)
+        }
+        if let second = place.second {
+            note.manualStartTime = max(0, second)
+            (note.anchorId, note.anchorEdge, note.anchorOffset) = (nil, nil, nil)
+        }
+        if let anchor = place.anchor {
+            note.manualStartTime = nil
+            (note.anchorId, note.anchorEdge, note.anchorOffset) = (anchor.id, anchor.edge, anchor.offset)
+        }
+        if let length = place.length { note.manualDuration = length > 0 ? length : nil }
+
+        let home = project.sequences[at.sequence].scenes[at.scene].uuid
+        let wanted = place.anchor?.scene ?? place.scene ?? home
+        guard wanted != home else {
+            project.sequences[at.sequence].scenes[at.scene].soundNotes[at.note] = note
+            return
+        }
+        for s in project.sequences.indices {
+            for c in project.sequences[s].scenes.indices where project.sequences[s].scenes[c].uuid == wanted {
+                let scene = project.sequences[s].scenes[c]
+                note.chronologyNumber = ((scene.soundNotes.map(\.chronologyNumber) + scene.dialogues.map(\.chronologyNumber)).max() ?? 0) + 1
+                note.parentDialogueId = nil
+                project.sequences[at.sequence].scenes[at.scene].soundNotes.remove(at: at.note)
+                project.sequences[s].scenes[c].soundNotes.append(note)
+                return
+            }
+        }
+        throw Problem("There is no scene with the id “\(wanted)”.")
+    }
+
+    /// A sound file put on the Timeline at a second of the film (DC-0190):
+    /// an effect note in the scene playing then, with the file attached,
+    /// held against the line, action or narration under that second (or the
+    /// scene, between lines) so it stays with that moment of the story when
+    /// earlier lines change length. Returns the note's id.
+    @discardableResult
+    public static func addEffect(file: URL, at second: Double, in project: inout Project, projectFolder: URL) throws -> String {
+        // Refused before anything is written: a file with no sound in it
+        // would sit on the Timeline and never be heard.
+        guard TakeLengths.measure(file) != nil else {
+            throw Problem("“\(file.lastPathComponent)” cannot be read as sound. Use a WAV, AIFF, MP3 or M4A file.")
+        }
+        let layout = FilmSound.layout(of: project, folder: projectFolder)
+        guard let anchor = FilmSound.anchor(at: max(0, second), in: layout) else {
+            throw Problem("The film has no scene yet. Add a scene first.")
+        }
+        let name = file.deletingPathExtension().lastPathComponent
+            .replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var changed = project
+        let id = try addNote(NoteChange(kind: "effects", description: name.isEmpty ? "Sound effect" : name),
+                             toScene: anchor.scene, in: &changed)
+        let path = try bringIn(file, named: id, folder: noteFolder, projectFolder: projectFolder)
+        try updateNote(NoteChange(file: path), note: id, in: &changed)
+        try place(note: id, NotePlace(anchor: anchor), in: &changed)
+        project = changed
+        return id
+    }
+
+    /// A sound the film may not play as written, in words for a person or
+    /// an agent. Empty when it will be heard as placed.
+    public static func problems(of sound: FilmSound.Sound, filmSeconds: Double, sceneEnd: Double? = nil) -> [String] {
+        var found: [String] = []
+        func seconds(_ value: Double) -> String { String(format: "%.2f s", value) }
+        if sound.file.isEmpty {
+            found.append("No sound file is attached, so it makes no sound.")
+        } else if sound.fileSeconds == nil {
+            found.append("Its file (\(sound.file)) is missing or cannot be read as sound.")
+        } else if let file = sound.fileSeconds, sound.kind != .voice {
+            // A voice line is left out: its place is its take and a breath,
+            // or a length set by hand, and project_check reports a take
+            // longer than its line.
+            if !sound.loop, file < sound.span.duration - 0.05 {
+                found.append("Its file lasts \(seconds(file)) and its place \(seconds(sound.span.duration)): it is silent from \(FilmSound.clock(sound.span.start + file)). Set loop to fill the place.")
+            } else if file > sound.span.duration + 0.05, !sound.loop {
+                found.append("Its file lasts \(seconds(file)) and is cut after \(seconds(sound.span.duration))\(sound.fadeOut > 0 ? "" : ", with no fade out").")
+            } else if sound.kind == .ambience, sound.placed == .scene, !sound.loop, let sceneEnd, sound.span.end < sceneEnd - 0.05 {
+                found.append("Its file lasts \(seconds(file)) and its scene runs to \(FilmSound.clock(sceneEnd)): the ambience stops at \(FilmSound.clock(sound.span.end)). Set loop to run it under the whole scene.")
+            }
+        }
+        if sound.muted { found.append("It is muted.") }
+        if sound.level <= 0 { found.append("Its level is 0.") }
+        if filmSeconds > 0 {
+            if sound.span.start >= filmSeconds {
+                found.append("It starts at \(FilmSound.clock(sound.span.start)), after the film ends (\(FilmSound.clock(filmSeconds))): Playback never reaches it.")
+            } else if sound.kind != .music, sound.span.start + sound.heard > filmSeconds + 0.05 {
+                found.append("It runs \(seconds(sound.span.start + sound.heard - filmSeconds)) past the film's end and is cut there.")
+            }
+        }
+        return found
     }
 
     public static func removeNote(_ uuid: String, from project: inout Project) throws {

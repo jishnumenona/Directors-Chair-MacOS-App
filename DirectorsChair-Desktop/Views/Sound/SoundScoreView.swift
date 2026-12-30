@@ -150,7 +150,7 @@ struct SoundScoreView: View {
                         desk.addMusic(url)
                         return true
                     }
-                lane(bedHeight) { beds(held.beds) }
+                lane(bedHeight) { beds(held.beds, from: scene.start) }
                 lane(effectHeight) { effects(held.effects, from: scene.start) }
             }
             // The selected scene, as a soft column through every lane.
@@ -349,7 +349,7 @@ struct SoundScoreView: View {
 
     // MARK: - Ambience and effects
 
-    private func beds(_ beds: [SoundScore.Cue]) -> some View {
+    private func beds(_ beds: [SoundScore.Cue], from sceneStart: Double) -> some View {
         // Two ambiences in one scene share its width, one under the other.
         ForEach(Array(beds.prefix(2).enumerated()), id: \.element.id) { row, cue in
             let selected = desk.selection == .note(cue.id)
@@ -366,7 +366,7 @@ struct SoundScoreView: View {
                 .onTapGesture { desk.selection = .note(cue.id); desk.sceneID = cue.note.sceneUUID }
                 .noteDrop(desk, cue.note)
                 .help("Ambience: \(cue.note.description)")
-                .offset(x: 4, y: (bedHeight - 54) / 2 + CGFloat(row) * 30)
+                .offset(x: CGFloat(cue.start - sceneStart) * desk.zoom + 4, y: (bedHeight - 54) / 2 + CGFloat(row) * 30)
         }
     }
 

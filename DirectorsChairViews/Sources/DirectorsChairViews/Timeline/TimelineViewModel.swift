@@ -99,6 +99,13 @@ public class TimelineViewModel: ObservableObject {
     /// Callback when the user clicks "Import Audio" in the controls
     public var onImportSoundtrack: (() -> Void)?
 
+    /// DC-0190: the person asked, from a right-click on the Timeline, to add
+    /// a sound effect at that second of the film (the app asks for the file)
+    public var onAddSoundEffect: ((Double) -> Void)?
+
+    /// DC-0190: the same for a background score (a music track) starting there
+    public var onAddScore: ((Double) -> Void)?
+
     // MARK: - Light Cues
 
     /// Light cues for the lighting lane

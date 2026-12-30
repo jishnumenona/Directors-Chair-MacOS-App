@@ -224,6 +224,8 @@ extension TimelineView {
             viewModel.trimShotLabel(shotId: shotId, sceneName: sceneName, newTime: newTime, newDuration: newDuration)
             onShotLabelResized?(shotId, sceneName, newDuration)
         }
+        if let add = viewModel.onAddSoundEffect { header.onAddSoundEffect = { add(Double($0)) } }
+        if let add = viewModel.onAddScore { header.onAddScore = { add(Double($0)) } }
         return header
     }
 
@@ -445,6 +447,33 @@ extension TimelineView {
             muteItem.representedObject = handler
             menu.addItem(muteItem)
 
+            let screenPoint = nsView.window?.convertPoint(toScreen: nsView.convert(
+                CGPoint(x: point.x, y: nsView.bounds.height - point.y), to: nil
+            )) ?? NSEvent.mouseLocation
+            menu.popUp(positioning: nil, at: screenPoint, in: nil)
+        }
+        canvas.onEmptyRightClicked = { time, point, nsView in
+            // DC-0190: add a sound at the second under the pointer
+            guard viewModel.onAddSoundEffect != nil || viewModel.onAddScore != nil else { return }
+            let menu = NSMenu()
+            if let add = viewModel.onAddSoundEffect {
+                let item = NSMenuItem(title: "Add Sound Effect Here…", action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+                let handler = TrackMenuHandler { add(Double(time)) }
+                item.target = handler
+                item.action = #selector(TrackMenuHandler.execute)
+                item.representedObject = handler
+                menu.addItem(item)
+            }
+            if let add = viewModel.onAddScore {
+                let item = NSMenuItem(title: "Add Background Score Here…", action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+                let handler = TrackMenuHandler { add(Double(time)) }
+                item.target = handler
+                item.action = #selector(TrackMenuHandler.execute)
+                item.representedObject = handler
+                menu.addItem(item)
+            }
             let screenPoint = nsView.window?.convertPoint(toScreen: nsView.convert(
                 CGPoint(x: point.x, y: nsView.bounds.height - point.y), to: nil
             )) ?? NSEvent.mouseLocation

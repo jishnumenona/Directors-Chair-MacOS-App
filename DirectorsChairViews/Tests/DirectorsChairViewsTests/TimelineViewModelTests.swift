@@ -76,6 +76,117 @@ final class TimelineViewModelTests: XCTestCase {
         XCTAssertEqual(Double(second - first), 3, accuracy: 0.05, "the block is as long as the new take")
     }
 
+    // MARK: - Sounds are drawn where they are heard (DC-0190)
+
+    func testASoundBlockSitsWhereTheSoundIsHeard() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dc-timeline-sound-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("assets/audio/sound"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try LocalVoiceSound.wav(samples: [Float](repeating: 0.1, count: Int(1.5 * 24_000)), sampleRate: 24_000)
+            .write(to: folder.appendingPathComponent("assets/audio/sound/slam.wav"))
+
+        var slam = SoundNote(uuid: "slam", description: "Door slams", soundType: "effects", chronologyNumber: 9)
+        slam.audioFilePath = "assets/audio/sound/slam.wav"
+        (slam.anchorId, slam.anchorEdge, slam.anchorOffset) = ("a1", "end", -0.5)
+        var bell = SoundNote(uuid: "bell", description: "Bell", soundType: "effects", chronologyNumber: 1)
+        bell.manualStartTime = 12.25
+        let rain = SoundNote(uuid: "rain", description: "Rain", soundType: "ambient", chronologyNumber: 5)
+        let knock = SoundNote(uuid: "knock", description: "Knock", soundType: "effects", chronologyNumber: 2)
+
+        let opening = Scene(uuid: "s1", name: "Opening",
+                            dialogues: [Dialogue(uuid: "d1", character: "Alice", text: "Who is at the door?", chronologyNumber: 1, manualDuration: 4),
+                                        Dialogue(uuid: "d2", character: "Bob", text: "Nobody you know.", chronologyNumber: 3, manualDuration: 3)],
+                            actions: [Action(uuid: "a1", description: "The door opens.", chronologyNumber: 2, manualDuration: 2)],
+                            soundNotes: [slam, knock])
+        let later = Scene(uuid: "s2", name: "Later",
+                          dialogues: [Dialogue(uuid: "d3", character: "Alice", text: "It is done.", chronologyNumber: 1, manualDuration: 6)],
+                          soundNotes: [rain, bell])
+        let project = Project(name: "Sound", characters: [Character(name: "Alice"), Character(name: "Bob")],
+                              sequences: [Sequence(name: "A", scenes: [opening, later])])
+
+        viewModel.projectFilePath = folder.appendingPathComponent("project.json")
+        viewModel.setProject(project)
+        viewModel.showGlobal()
+
+        func block(_ id: String) throws -> TimelineSegment {
+            try XCTUnwrap(viewModel.segments.first { $0.contentType == .soundNote && $0.sourceItemId == id }, id)
+        }
+        // Held against the end of the action (4…6), half a second before it, for the length of its file.
+        XCTAssertEqual(Double(try block("slam").start), 5.5, accuracy: 0.001)
+        XCTAssertEqual(Double(try block("slam").duration), 1.5, accuracy: 0.01)
+        XCTAssertTrue(try block("slam").hasAudio, "it has a file: Playback plays it")
+        // Nothing of its own: at the action written at its place in the scene.
+        XCTAssertEqual(Double(try block("knock").start), 4, accuracy: 0.001)
+        XCTAssertFalse(try block("knock").hasAudio)
+        // An ambience runs under its whole scene (9…15).
+        XCTAssertEqual(Double(try block("rain").start), 9, accuracy: 0.001)
+        XCTAssertEqual(Double(try block("rain").duration), 6, accuracy: 0.001)
+        // Pinned at a second of the film.
+        XCTAssertEqual(Double(try block("bell").start), 12.25, accuracy: 0.001)
+
+        // The same answers as the list Playback plays from, in every scope.
+        let heard = Dictionary(uniqueKeysWithValues: FilmSound.sounds(of: project, folder: folder).map { ($0.id, $0.span) })
+        for id in ["slam", "knock", "rain", "bell"] {
+            let span = try XCTUnwrap(heard[id])
+            XCTAssertEqual(Double(try block(id).start), span.start, accuracy: 0.001, id)
+            XCTAssertEqual(Double(try block(id).duration), span.duration, accuracy: 0.001, id)
+        }
+        viewModel.showScene(later)
+        XCTAssertEqual(Double(try block("rain").duration), 6, accuracy: 0.001, "a scene on its own draws its sounds the same length")
+    }
+
+    func testASoundBlockMovedOnTheTimelineStaysWithItsMoment() throws {
+        let knock = SoundNote(uuid: "knock", description: "Knock", soundType: "effects", chronologyNumber: 1)
+        let opening = Scene(uuid: "s1", name: "Opening",
+                            dialogues: [Dialogue(uuid: "d1", character: "Alice", text: "Who is at the door?", chronologyNumber: 1, manualDuration: 4),
+                                        Dialogue(uuid: "d2", character: "Bob", text: "Nobody you know.", chronologyNumber: 2, manualDuration: 3)],
+                            soundNotes: [knock])
+        let later = Scene(uuid: "s2", name: "Later",
+                          dialogues: [Dialogue(uuid: "d3", character: "Alice", text: "It is done.", chronologyNumber: 1, manualDuration: 6)])
+        let project = Project(name: "Sound", characters: [Character(name: "Alice"), Character(name: "Bob")],
+                              sequences: [Sequence(name: "A", scenes: [opening, later])])
+        viewModel.setProject(project)
+        viewModel.showGlobal()
+        func block() throws -> TimelineSegment {
+            try XCTUnwrap(viewModel.segments.first { $0.contentType == .soundNote && $0.sourceItemId == "knock" })
+        }
+        func note() throws -> SoundNote {
+            try XCTUnwrap(viewModel.getProject()?.sequences[0].scenes[0].soundNotes.first)
+        }
+
+        // Dropped 1.5 s into the second line (4…7): held against that line.
+        viewModel.moveSegment(id: try block().id, newStart: 5.5)
+        XCTAssertEqual(try note().anchorId, "d2")
+        XCTAssertEqual(try XCTUnwrap(try note().anchorOffset), 1.5, accuracy: 0.001)
+        XCTAssertNil(try note().manualStartTime)
+        XCTAssertEqual(Double(try block().start), 5.5, accuracy: 0.001)
+
+        // The first line gets 2 s longer: the knock is still 1.5 s into the second line.
+        var longer = try XCTUnwrap(viewModel.getProject())
+        longer.sequences[0].scenes[0].dialogues[0].manualDuration = 6
+        viewModel.setProject(longer)
+        viewModel.showGlobal()
+        XCTAssertEqual(Double(try block().start), 7.5, accuracy: 0.001)
+
+        // Trimmed by its leading edge: held again where the edge was put, with the new length.
+        viewModel.trimSegment(id: try block().id, newStart: 6.5, newDuration: 2)
+        XCTAssertEqual(try note().anchorId, "d2")
+        XCTAssertEqual(try XCTUnwrap(try note().anchorOffset), 0.5, accuracy: 0.001)
+        XCTAssertEqual(try note().manualDuration, 2)
+
+        // Dropped into another scene: pinned at that second, and no longer held.
+        viewModel.moveSegment(id: try block().id, newStart: 11)
+        XCTAssertEqual(try note().manualStartTime, 11)
+        XCTAssertNil(try note().anchorId)
+        viewModel.showGlobal()
+        XCTAssertEqual(Double(try block().start), 11, accuracy: 0.001)
+
+        // A group move holds each sound note the same way.
+        viewModel.moveSegments([(segment: try block(), newStart: 1)])
+        XCTAssertEqual(try note().anchorId, "d1")
+        XCTAssertEqual(try XCTUnwrap(try note().anchorOffset), 1, accuracy: 0.001)
+    }
+
     // MARK: - Segment Building Tests
 
     func testBuildSegmentsFromScene() {

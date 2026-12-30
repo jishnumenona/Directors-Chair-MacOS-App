@@ -402,6 +402,11 @@ struct TimelineContainer: View {
                 showSoundtrackImporter = true
             }
 
+            // DC-0190: a right-click on the Timeline adds a sound effect or a
+            // background score at that second of the film.
+            timelineViewModel.onAddSoundEffect = { second in addSoundEffect(at: second) }
+            timelineViewModel.onAddScore = { second in addScore(at: second) }
+
             // DC-0171: the reading speed is saved with the project, so every
             // screen and every launch times the film the same way.
             timelineViewModel.onReadingSpeedChanged = { speed in
@@ -523,6 +528,75 @@ struct TimelineContainer: View {
             PerfCounters.shared.increment("event.TimelineContainer.refresh")
             timelineViewModel.setProject(projectViewModel.project)
             timelineViewModel.refresh()
+        }
+    }
+
+    // MARK: - Sound from the Timeline (DC-0190)
+
+    /// Asks for one sound file. nil when the project has no folder yet (the
+    /// person is told why) or the panel was cancelled.
+    private func chooseSoundFile(title: String, message: String) -> URL? {
+        guard projectViewModel.projectPath != nil else {
+            let alert = NSAlert()
+            alert.messageText = "Save the project first"
+            alert.informativeText = "A sound file is copied into the project's folder, and this project has no folder yet."
+            alert.runModal()
+            return nil
+        }
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.message = message
+        panel.prompt = "Add"
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func soundProblem(_ what: String, _ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = what
+        alert.informativeText = (error as? SoundDesk.Problem)?.message ?? error.localizedDescription
+        alert.runModal()
+    }
+
+    /// A sound effect at a second of the film: an effect note with the file
+    /// attached, held against the line or action under that second.
+    private func addSoundEffect(at second: Double) {
+        guard let file = chooseSoundFile(
+            title: "Add a sound effect",
+            message: "Choose the sound. It is placed at \(FilmSound.clock(second)) and heard there in Playback."),
+              let folder = projectViewModel.projectPath?.deletingLastPathComponent() else { return }
+        var changed = projectViewModel.project
+        do {
+            try SoundDesk.addEffect(file: file, at: second, in: &changed, projectFolder: folder)
+        } catch {
+            soundProblem("The sound effect could not be added", error)
+            return
+        }
+        projectViewModel.commit(changed, undoName: "Add Sound Effect")
+        projectViewModel.isDirty = true
+        timelineViewModel.showSoundNote = true
+        timelineViewModel.hiddenTracks.remove("Sound")
+        coordinator.notifyProjectChanged()
+        Task { await projectViewModel.saveSilently() }
+    }
+
+    /// A background score from a second of the film: a music track that
+    /// starts there.
+    private func addScore(at second: Double) {
+        guard let file = chooseSoundFile(
+            title: "Add a background score",
+            message: "Choose the music. It starts at \(FilmSound.clock(second)) and plays under the film in Playback."),
+              let projectPath = projectViewModel.projectPath else { return }
+        do {
+            var track = try SoundtrackImporter.makeTrack(
+                from: file, projectFile: projectPath, existing: timelineViewModel.soundtrackTracks.count)
+            track.startTimeOffset = max(0, second)
+            timelineViewModel.showSoundtracks = true
+            timelineViewModel.addSoundtrack(track)
+        } catch {
+            soundProblem("The music could not be added", error)
         }
     }
 

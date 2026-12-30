@@ -30,6 +30,7 @@ A project stores no running time. Every length you see (a block on the Timeline,
 | Decide whether to press Analyze | What Analyze does and does not do |
 | Voice one line without leaving the Timeline | Voice a line from the Timeline |
 | Lay a music file under the film | Add music to the Timeline |
+| Put a sound effect or a background score at a moment of the film | Add a sound effect or a score at a moment |
 | Put named flags on the ruler | Mark moments with flags |
 | Place lighting and effects cues against the clock, and know why a support cue cannot be added | Add lighting, effects and support cues |
 | Watch the film shot by shot with voices and music | Watch the film in Playback |
@@ -53,7 +54,7 @@ These rules decide every length on the Timeline, in Playback, in the Sound score
 | Narration standing on its own | Its hand-set length, if it has one. Otherwise the same estimate as a dialogue line, but never less than the shortest action (1.5 s; setting). |
 | Action or narration attached to a dialogue line | No time of its own. It is drawn over its line and lasts as long as the line. |
 | Note | No time. On the Timeline it is a marker at its line's start, or at the end of the scene if it belongs to no line. |
-| Sound note | Adds no time. It is drawn over its line; or from its own start time to its own end time; or, with neither, for 3.0 s (setting) starting at the end of its scene. |
+| Sound note | Adds no time. Its block sits where the sound is heard: see "Where a sound note sits" below. |
 | Scene with no dialogue, action or narration | 5.0 s. Notes and sound notes do not count. |
 | Scene | The sum of its lines and its free-standing actions and narrations. |
 | Film | The sum of its scenes. On the Timeline the film is longer if a music track or a lighting, effects or support cue ends later: one 3-minute music file makes the film at least 3:00. |
@@ -420,6 +421,17 @@ What it changes and what it does not:
 
 > **For agents:** `project_put` (MCP) with `kind: "project"` and `value: {"reading_speed_wpm": 160}` sets it (a whole number, 80 to 260); `null` removes it, so the project follows this Mac's setting again. It changes the project at once, with no approval, and spends nothing. `project_overview` and `project_timing` (MCP, read only) return the speed in use as `readingSpeedWPM`. `project_get` with `kind: "project"` returns the stored key, which is absent while the project follows this Mac's setting (180 unless the person changed it). The Assistant has no tool for this.
 
+**Where a sound note sits**
+
+One rule places every sound note, and the Timeline, the Sound score and Playback all follow it. With a sound file attached, the note is heard in Playback exactly where its block sits.
+
+| | First that applies |
+|---|---|
+| Where it starts | A second of the film it was pinned at. Otherwise the line, action, narration or scene it is held against, plus or minus its offset: it moves with that when earlier lines change length. Otherwise the line it is attached to. Otherwise its own start time. Otherwise, for an ambience, the start of its scene. Otherwise the start of the first line, action or narration at or after its place in the scene, or the end of the scene when it comes after them all. |
+| How long it lasts | A length set by hand (a trim). Otherwise its own start and end times. Otherwise, for an ambience, to the end of its scene; once through its file when the file is shorter and **Loops** is off. Otherwise the length of its sound file. Otherwise the length of the line it is attached to. Otherwise 3.0 s (setting). |
+
+A sound placed from the Timeline (see "Add a sound effect or a score at a moment") or by an agent with an anchor is held against a line. A music track is not a sound note: it stays at its second of the film.
+
 ## Move a block to a fixed time
 
 Dragging a block sideways pins it to a second of the film, for example to overlap two speakers on the Timeline.
@@ -433,11 +445,17 @@ Read this before you use it:
 - The position is a second of the whole film, not of the scene. If anything earlier later gets longer or shorter (a line is voiced, for example), the pinned block stays where it was.
 - Nothing else moves with it. The blocks after it are laid out as if it had not moved, so a drag leaves a hole, an overlap, or both.
 - Playback and the Sound score ignore it: the line still plays in its back-to-back place.
-- For a dialogue line, **Reset to spoken length** un-pins it, and so does **Follow the voice take** on a voiced line with a hand-set length. Nothing un-pins an action, a narration or a sound note.
+- For a dialogue line, **Reset to spoken length** un-pins it, and so does **Follow the voice take** on a voiced line with a hand-set length. Nothing un-pins an action or a narration.
 
-**What it saves:** a hand-placed start on the block, in the project, saved at once.
+A sound block is different. It is not pinned when you drag it:
 
-> **For agents:** no tool drags a block. The drag writes `manual_start_time` (seconds from the start of the film) on the line, action, narration or sound note, and `project_put` (MCP) accepts that key on `kind` `dialogue`, `action`, `narration` and `sound_note`. Use it to un-pin: `value: {"manual_start_time": null}` clears the hand-placed start, which the app cannot do for an action, a narration or a sound note. It changes the project at once and spends nothing. `project_timing` ignores hand-placed starts, as Playback does.
+- Dropped inside its own scene, it is held against the line, action or narration playing where you dropped it (or against the scene, between lines). It then moves with that line when earlier lines change length, and Playback plays it where it sits.
+- Dropped into another scene, it is pinned at that second of the film and stays there. Drag it back into its own scene to hold it against a line again.
+- Dragging its left edge moves where it is held; dragging its right edge sets how long it runs.
+
+**What it saves:** a hand-placed start on the block, in the project, saved at once. For a sound block: what it is held against and how far from it, or the second it is pinned at.
+
+> **For agents:** no tool drags a block. The drag writes `manual_start_time` (seconds from the start of the film) on the line, action or narration, and `project_put` (MCP) accepts that key on `kind` `dialogue`, `action`, `narration` and `sound_note`. Use it to un-pin: `value: {"manual_start_time": null}` clears the hand-placed start, which the app cannot do for an action or a narration. It changes the project at once and spends nothing. `project_timing` ignores hand-placed starts, as Playback does. For a sound note use `sound_note_update` instead: `anchor` (with `edge` and `offset`) holds it against a line, action, narration, shot or scene, `at` pins it at a second, and `unplace` clears both. Its answer says where the sound now starts.
 
 ## Link shots to the lines they cover
 
@@ -559,11 +577,41 @@ A music or sound file laid under the film shows its waveform against the dialogu
 2. Tick **Audio** to see the track's lane under the Shots lane.
 3. Drag the waveform sideways to change where it starts.
 
-A track that ends after the script ends makes the film longer on the Timeline. A track starts at a fixed second of the film: it does not move when the lines before it change length, for example when they are voiced. To mute, rename or remove a track, use **Sound** (see `06-sound.md`): the Timeline has no control for that.
+A track that ends after the script ends makes the film longer on the Timeline. A track starts at a fixed second of the film: it does not move when the lines before it change length, for example when they are voiced. To mute, rename or remove a track, or to set its level and its fade in and fade out, use **Sound** (see `06-sound.md`): the Timeline has no control for that.
 
 **What it saves:** a copy of the file in the project folder, and the track (its start, length and waveform) in the project.
 
-> **For agents:** `sound_music_add` (MCP) with `path` (and `start`, `level`) adds a track; `sound_music_update` moves, mutes or renames it; `sound_music_remove` takes it off. They change the project and spend nothing.
+> **For agents:** `sound_music_add` (MCP) with `path` (and `start`, `level`, `fadeIn`, `fadeOut`) adds a track; `sound_music_update` moves, mutes, renames or fades it; `sound_music_remove` takes it off. They change the project and spend nothing.
+
+## Add a sound effect or a score at a moment
+
+You can put a sound file on the film at the exact moment you point at. Playback then plays it there, with the voices.
+
+**Where:** the Timeline panel: right-click the ruler, or an empty part of any lane, at the moment you want.
+
+| Menu item | What it adds |
+|---|---|
+| **Add Sound Effect Here…** | An **Effect** sound note in the scene playing at that moment, with the file you choose attached. It is named after the file. It is held against the line, action or narration under your click (or the scene, between lines), so it stays with that moment of the story when earlier lines change length. Its block appears on the **Sound** lane with a small speaker icon, as long as its file. |
+| **Add Background Score Here…** | A music track that starts at that second. Its waveform appears on an **Audio** lane. It stays at that second of the film. |
+
+1. Save the project if it has never been saved. Otherwise the app says "Save the project first".
+2. Right-click at the moment and pick one of the two items.
+3. Choose one audio file and press **Add**.
+4. Press Play in Playback to hear it with the dialogue.
+
+To adjust it afterwards:
+
+- Drag the effect's block to move it, or its right edge to cut it shorter (see "Move a block to a fixed time").
+- To set an effect's level, make it loop, or fade it in and out, select it in **Sound › Score** or **Sound › Table Read** and use the side panel (see `06-sound.md`). Do the same for a score's level, fades and mute.
+- ⌘Z removes an effect you just added.
+
+For music that belongs to one scene and should move with it, add the file as a sound note of kind **Music cue** in **Sound** instead of a music track.
+
+**What it saves:** a copy of the file in the project folder (`assets/audio/sound/` for an effect, `assets/audio/soundtracks/` for a score), and the sound note or the track in the project, saved at once.
+
+**Cost and plan:** none. The app does not make sound effects or music: the file must already be on this Mac.
+
+> **For agents:** place an effect with `sound_note_add` (MCP): `description`, `kind: "effects"`, `file` (an absolute path), and where it goes: `anchor` (the id of a line, action, narration, shot or scene) with `edge` (`start` or `end`) and `offset` in seconds (negative is before), or `at` (a second of the film). Place a score with `sound_music_add`: `path`, `start` or `anchor`, `level`, `fadeIn`, `fadeOut`. Each answer carries `heard`: where the sound starts and ends, and what is being said there. `sound_film_mix` (read only) lists every sound of the film on its clock. Get ids from `project_timing` with a `scene`; its item times count from the start of that scene. These tools change the project and spend nothing. See "Place sounds on the film" in `06-sound.md`.
 
 ## Mark moments with flags
 
@@ -633,9 +681,10 @@ Playback is a rough "watch the film" preview. It steps through every shot of eve
 |---|---|
 | Picture | For each shot: its video if it has one, otherwise its shot preview, otherwise a placeholder with the shot number and description. A scene with no shots changes no picture: the previous shot stays up. |
 | Voices | Every line that has a take, for the length of the line (see "A voice take sets a line's length"). |
-| Music | Every music track, from its start, unless muted. |
+| Music | Every music track, from its start, at its level, coming up over its fade in and going down over its fade out, unless muted. |
+| Sounds | Every sound note that has a sound file (ambience, effect, music cue, voice effect), where its block sits on the Timeline: at its level, repeating when **Loops** is on, with its fades. Each starts exactly on its moment. |
 | Subtitles | The speaker's name and the line, for every line with text, voiced or not, for exactly the line's length. |
-| Silent | Sound notes and lighting, effects and support cues are listed in the sidebar and make no sound. Actions and narrations take their time and show nothing. |
+| Silent | A sound note with no file, and lighting, effects and support cues, are listed in the sidebar and make no sound. Actions and narrations take their time and show nothing. |
 
 **How Playback times the film**
 
@@ -729,7 +778,7 @@ Timing in this mode:
 - The narration is the clock. Each scene lasts exactly as long as its narration sound, measured from the sound and never estimated.
 - A scene's shots keep their order and their share of the scene: a shot that had 30 % of the scene has 30 % of the narration.
 - Scenes with nothing to tell are skipped.
-- Voice takes, music and shot video do not play. The picture is the scene's overview picture followed by its shot previews.
+- Voice takes, music, sound notes and shot video do not play. The picture is the scene's overview picture followed by its shot previews.
 - The length of the narration is not tied to the scene's length on the Timeline.
 
 **What it saves:** nothing in the project. The narration sound is kept on this Mac, outside the project folder, so it does not travel with a copied or synced project. A scene is made again only when its script changes, or what the narrator is told changes (the narrator's voice, or the scene's mood, time of day or weather). **Clear narration cache** deletes this project's narration.
@@ -789,7 +838,9 @@ What you cannot do in the app: trim, reset or un-trim many lines at once, set a 
 - At normal zoom a dialogue block is drawn as wide as its text (up to 800 pixels), not as wide as its length, and for the same reason cannot be trimmed short without zooming in.
 - A trim starts from the block's drawn width, not from its length.
 - After a trim, later blocks keep their old places on screen until the Timeline next redraws.
-- A hand-placed start is a second of the whole film. It does not move with the script, moves nothing else, is ignored by Playback and the Sound score, and can be cleared only for a dialogue line (by **Reset to spoken length**, or by **Follow the voice take** on a voiced line with a hand-set length).
+- A hand-placed start of a line, action or narration is a second of the whole film. It does not move with the script, moves nothing else, is ignored by Playback and the Sound score, and can be cleared only for a dialogue line (by **Reset to spoken length**, or by **Follow the voice take** on a voiced line with a hand-set length). A sound block is not pinned this way: see "Move a block to a fixed time".
+- A sound effect is held against one line, action or narration. If that item is deleted, the sound goes back to its place in the scene's order.
+- The Timeline cannot change a sound's level, loop or fades, and cannot remove a sound note. Select the sound in **Sound** and use its side panel.
 - A sound note with its own start and end times is placed at those seconds of the whole film, not of its scene.
 - Dragging a scene or sequence label on the Timeline moves the label only until the next redraw. Nothing is saved.
 - Scenes are matched by name when you click, move or resize on the Timeline, and a shot's hand-placed position is looked up by shot number. Two scenes with the same name, or the same shot number in two scenes, can send an edit to the wrong place.
@@ -822,7 +873,10 @@ What you cannot do in the app: trim, reset or un-trim many lines at once, set a 
 **Playback**
 
 - The list of what to play is built when Playback opens. Edits made while it is open, a new take or a changed reading speed included, are not picked up until you leave and come back (adding or removing a sequence, and finishing **Voice all dialogue**, are the exceptions).
-- A speed or volume change does not reach a take or a music track that is already playing; it applies from the next one. A shot's video always plays from its first frame at normal speed, even after a jump into the middle of the shot.
+- A speed or volume change does not reach a voice take that is already playing; it applies from the next line. Music and sounds follow within a moment. A shot's video always plays from its first frame at normal speed, even after a jump into the middle of the shot.
+- Music does not drop under the dialogue by itself. Set each track's and each sound's level by hand: a bed under speech stays clear at 15 to 35%.
+- A sound starts exactly on its moment, but its end is checked about 15 times a second. A sound cut short by a hand-set length can run up to 0.07 s over; give it a fade out.
+- A sound placed while Playback is open is heard the next time the film passes it. A changed line length is not taken in until you leave Playback and come back.
 - Pressing Play at the end of the film does nothing. Go to the start first.
 - There is no loop, no full screen, no export and no switch for subtitles.
 - The takes filmed for a shot are counted in the sidebar and are not played.
@@ -839,6 +893,7 @@ What you cannot do in the app: trim, reset or un-trim many lines at once, set a 
 - `project_put` checks nothing about timing. A hand-set length shorter than the line's take, a link to an item of another scene and a duration on a linked shot are all accepted. Afterwards `project_check` reports a hand-set length shorter than its take, and a shot none of whose links is in its scene.
 - `project_timing` gives the script's clock. Its film length does not include a music track or a cue that ends after the script, which the Timeline's **Duration:** does, and it ignores the hand-placed starts of lines, actions and narrations. It does not list an action or a narration that is attached to a line, because that item takes no time.
 - The order of lines, actions and narrations is `chronology_number`. `project_move` changes an item's place in its list or its scene, not that number: set `chronology_number` with `project_put` to reorder.
+- An outside agent places sounds with the `sound_*` tools and reads where each is heard with `sound_film_mix` (MCP). Its times are on the same clock as `project_timing`. The Assistant has no tool for placing a sound.
 - No tool, in the MCP server or the Assistant, opens or drives the Timeline panel, adds a flag, or adds, reads or changes a lighting, SFX or support cue. An outside agent opens Playback and runs **Analyze** only through the Assistant's tools (`assistant_run` with `navigate` or `analyze_timeline`).
 
 ## See also

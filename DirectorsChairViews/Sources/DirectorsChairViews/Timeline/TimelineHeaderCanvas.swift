@@ -186,6 +186,11 @@ public struct TimelineHeaderCanvas: View {
     /// Callback while the user drags the Shots track's bottom edge (new lane height)
     public var onShotLaneHeightChanged: ((CGFloat) -> Void)?
 
+    /// Callbacks for the ruler menu's "Add Sound Effect Here…" and
+    /// "Add Background Score Here…" (the second of the film that was clicked)
+    public var onAddSoundEffect: ((CGFloat) -> Void)?
+    public var onAddScore: ((CGFloat) -> Void)?
+
     /// Currently selected shot label (its trim handles get accessibility elements)
     public var selectedShotLabelId: UUID?
 
@@ -1061,6 +1066,29 @@ public struct TimelineHeaderCanvas: View {
                     objc_setAssociatedObject(addItem, "handler", addHandler, .OBJC_ASSOCIATION_RETAIN)
 
                     menu.addItem(addItem)
+
+                    // Add Sound Effect Here… / Add Background Score Here… (DC-0190)
+                    if onAddSoundEffect != nil || onAddScore != nil {
+                        menu.addItem(NSMenuItem.separator())
+                    }
+                    if let onAddSoundEffect {
+                        let item = NSMenuItem(title: "Add Sound Effect Here…", action: nil, keyEquivalent: "")
+                        item.image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+                        let handler = MarkerMenuHandler { onAddSoundEffect(time) }
+                        item.target = handler
+                        item.action = #selector(MarkerMenuHandler.execute)
+                        objc_setAssociatedObject(item, "handler", handler, .OBJC_ASSOCIATION_RETAIN)
+                        menu.addItem(item)
+                    }
+                    if let onAddScore {
+                        let item = NSMenuItem(title: "Add Background Score Here…", action: nil, keyEquivalent: "")
+                        item.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+                        let handler = MarkerMenuHandler { onAddScore(time) }
+                        item.target = handler
+                        item.action = #selector(MarkerMenuHandler.execute)
+                        objc_setAssociatedObject(item, "handler", handler, .OBJC_ASSOCIATION_RETAIN)
+                        menu.addItem(item)
+                    }
 
                     // Add Lighting Cue Here
                     menu.addItem(NSMenuItem.separator())

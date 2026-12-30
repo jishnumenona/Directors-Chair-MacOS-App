@@ -1032,6 +1032,7 @@ Each entry of `soundtracks` is one imported music, ambience or effects file plac
 | `duration` | number | optional | seconds (0) | The length of the sound. Stored, not measured when the file is read: a script must write the real length |
 | `volume` | number | optional | 0 to 1 (1.0) | Level |
 | `is_muted` | bool | optional | (false) | Muted |
+| `fade_in`, `fade_out` | number | optional | seconds, never negative (0) | Playback brings the track up to its level over the fade in, and down to silence over the fade out at its end |
 | `color` | string | optional | hex (`#00BCD4`) | The waveform's colour |
 | `waveform_samples` | [number] | optional | (empty) | About 4,096 loudness values worked out when the file is imported in the app. With an empty list no waveform is drawn; it is not confirmed that the app works them out later |
 | `sort_order` | int | optional | (0) | Order among the tracks |
@@ -1047,12 +1048,16 @@ Each entry of a scene's `sound_notes` describes a sound the scene needs and can 
 | `sound_type` | string | optional | ambient, music, effects, dialogue_sfx (`ambient`) | Kind of sound |
 | `audio_file_path` | path | optional | (none) | The attached sound file, normally under `assets/audio/sound/` |
 | `volume` | int | optional | 0 to 100 (100) | Level. A value outside the range is pulled into it |
-| `loop` | bool | optional | (false) | Repeat the sound |
+| `loop` | bool | optional | (false) | Repeat the sound for as long as it runs |
 | `fade_in_duration`, `fade_out_duration` | number | optional | seconds, never negative (0) | Fades |
-| `start_time`, `end_time` | number | optional | seconds (none) | When the sound starts and ends. The Timeline reads these as seconds of the whole film |
+| `start_time`, `end_time` | number | optional | seconds (none) | When the sound starts and ends, as seconds of the whole film. Used only when the note is attached to no line and has no anchor and no pin |
 | `chronology_number` | int | optional | (0) | Order inside the scene |
-| `parent_dialogue_id` | string | optional | (none) | A line's `uuid`: attaches the note to that line |
-| `manual_start_time`, `manual_duration` | number | optional | seconds (none) | Set by dragging and trimming the note on the Timeline |
+| `parent_dialogue_id` | string | optional | (none) | A line's `uuid`: attaches the note to that line, and it starts with the line |
+| `anchor_id` | string | optional | (none) | What the note is held against: the `uuid` of a line, action or narration of its scene, or the scene's own `uuid`. It starts `anchor_offset` seconds from that item's `anchor_edge` and moves with it. An id that is no longer in the scene is ignored |
+| `anchor_edge` | string | optional | start, end (`start`) | Which edge of the anchor |
+| `anchor_offset` | number | optional | seconds; negative is before the edge (0) | How far from that edge |
+| `manual_start_time` | number | optional | seconds of the whole film (none) | A pin: the note starts at this second and stays there. It wins over an anchor |
+| `manual_duration` | number | optional | seconds (none) | How long it runs, set by trimming the note on the Timeline |
 | `tags` | [string] | optional | (empty) | Tags |
 | `reference_url` | string | optional | (none) | A reference recording |
 | `timestamp_start`, `timestamp_end` | string | optional | for example "01:23" (none) | The part of the reference that matters |
@@ -1641,7 +1646,7 @@ What this means for a file written outside the app:
 - **A voiced line needs no `manual_duration`.** With the key absent, the line follows its take. A `manual_duration` wins over the take: if it is shorter than the take, the take is cut off in **Playback**; if longer, silence follows. To make a line follow its take again, remove the key (in the app: **Follow the voice take** on the line's block on the Timeline).
 - **The take's length is read from the file, not stored.** A path in `audio_file_path` whose file is missing or cannot be read counts as no take, and the line falls back to the estimate.
 - **`linked_action_ids` and `linked_narration_ids` place a shot as `linked_dialogue_ids` do,** for actions and narrations that stand on their own. A shot linked only to an action is on screen exactly while that action plays. A link to an item that has a `parent_dialogue_id`, or to an id that is not in the scene, places nothing.
-- **`manual_start_time` is for the Timeline only.** The Timeline moves the item to that second; **Playback** ignores it. It is a second of the whole film, so it goes stale when anything earlier changes length. The same is true of a shot's `timeline_position`.
+- **`manual_start_time` on a line, action or narration is for the Timeline only.** The Timeline moves the item to that second; **Playback** ignores it. (On a sound note it is a pin that Playback follows.) It is a second of the whole film, so it goes stale when anything earlier changes length. The same is true of a shot's `timeline_position`.
 - **`target_duration` is free text.** No rule reads it.
 - **A shot's `duration` and the script's clock are separate.** The sum of the shots' `duration` values can differ from the length the lines and actions add up to, and nothing reconciles them. A script that writes a project should start from one timing table per scene and write the action lengths and the shot lengths from it.
 

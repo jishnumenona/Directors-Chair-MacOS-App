@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 125 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 126 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 125 tools with a JSON Schema each. 31 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 126 tools with a JSON Schema each. 32 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -266,8 +266,9 @@ Files the tools write inside the project folder:
 | Sound | Cast voices; choose the voice service; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Sound | For dialogue voiced on this Mac: make a few voices from a character's description, make one of them the character's voice so that every line copies it, or let it go | `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
-| Sound | Add, change and remove music tracks (from files on this Mac) | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
-| Sound | Write sound notes into scenes and attach sound files | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
+| Sound | Add, change and remove music tracks (from files on this Mac): where each starts, its level and its fades | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
+| Sound | Write sound notes into scenes, attach sound files, and place each at a moment of the film: against a line, action, narration, shot or scene, or at a second | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
+| Sound | Read what is heard and when: every voice take, music track and sound note on the film's clock, and what would stop any of them being heard | `sound_film_mix` |
 | Sound | Measure, edit and restore a sound file | `sound_file_info`, `sound_file_edit`, `sound_file_restore` |
 | Editing | Build and change the timeline: tracks, clips, titles, trims, speed, framing, moves, keyframes, effects, grades, transitions, sound levels | The timeline tools; batch them with `timeline_apply_edits` |
 | Editing | Look at the result and check it | `render_frame`, `render_contact_sheet`, `timeline_check`, `audio_measure_loudness`, `playhead_set` |
@@ -312,7 +313,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 125 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 33 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 126 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 34 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -330,7 +331,7 @@ The server has 125 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: rendering and export | `agents#tools-rendering-and-export` | `render_frame`, `render_contact_sheet`, `export_movie` |
 | Tools: sources and pictures | `agents#tools-sources-and-pictures` | `sources_list`, `source_get`, `source_view`, `source_import`, `sources_rescan`, `picture_generate` |
 | Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_reference_pictures`, `project_shot_pictures`, `assistant_tools`, `assistant_run`, `project_save` |
-| Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
+| Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_film_mix`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
 | Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
@@ -343,7 +344,7 @@ Each entry gives the tool's name, what it does, three flags and its parameters.
 
 | Flag | Meaning |
 |---|---|
-| Read-only | `yes` for the 31 tools the server marks read-only. They change nothing |
+| Read-only | `yes` for the 32 tools the server marks read-only. They change nothing |
 | Changes the project | `no`; `yes (the edit)`: changes the timeline, saved in `editor/edit.json`; `yes (the project)`: changes the open project's own data; `yes (files)`: writes a file without changing the edit or the project's data; `no (app-wide)`: changes a setting or files of the app on this Mac, for every project |
 | Spends money | `no`, or when and how much. See "Tools that spend money" in "Ground rules for agents" |
 
@@ -1491,7 +1492,7 @@ Things that are part of another item are written through that item: a location's
 
 ### `project_overview`
 
-Reads the open project at a glance: its name, genre, type, languages, picture size (`previewResolution`), reading speed (`readingSpeedWPM`) and length (`filmSeconds`); `counts` of sequences, scenes, lines, actions, shots, characters, locations, props, costumes, vision cards, schedule items and plan tasks; every sequence with its scenes in story order, each scene with its `id`, `name`, `location`, its numbers of `lines`, `actions`, `narrations` and `shots`, and its length in `seconds`; and the `id` and `name` of every character, location, prop and costume. Call it first.
+Reads the open project at a glance: its name, the `folder` it is saved in (two copies of a project have the same name, so check the folder before you change anything), genre, type, languages, picture size (`previewResolution`), reading speed (`readingSpeedWPM`) and length (`filmSeconds`); `counts` of sequences, scenes, lines, actions, shots, characters, locations, props, costumes, vision cards, schedule items and plan tasks; every sequence with its scenes in story order, each scene with its `id`, `name`, `location`, its numbers of `lines`, `actions`, `narrations` and `shots`, and its length in `seconds`; and the `id` and `name` of every character, location, prop and costume. Call it first.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1739,6 +1740,37 @@ Read-only: yes · Changes the project: no · Spends money: no
 
 No parameters.
 
+### `sound_film_mix`
+
+Lists every sound of the film on the film's clock, in the order it starts: voice takes, music tracks and sound notes. This is what **Playback** and the Score play. Call it after placing a sound to check where it landed, and with `problems` to find the sounds that will not be heard as written.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `scene` | string | no | default the whole film | Only this scene's sounds, by name or id, and the music tracks that play during it |
+| `from` | seconds | no | 0 or more | Only sounds still going at or after this second of the film |
+| `to` | seconds | no | 0 or more | Only sounds that start before this second of the film |
+| `kind` | choice | no | `voice`, `music`, `ambience`, `effect`, `music_cue`, `voice_effect` | Only this kind |
+| `problems` | boolean | no | default `false` | Only sounds with something wrong |
+
+The answer has `filmSeconds` (the same figure `project_timing` gives), `total`, `heard`, `silent` and `sounds`. At most 300 sounds are returned: narrow with `scene`, `from`, `to` or `kind`. Each sound has these fields; `sound_note_add`, `sound_note_update`, `sound_music_add` and `sound_music_update` return the same object as `heard`.
+
+| Field | Meaning |
+|---|---|
+| `id`, `kind`, `name` | The line's, the track's or the note's id; its kind; and the line's words, the track's name or the note's description (80 characters at most) |
+| `start`, `end`, `clock` | Where it sits, in seconds of the film, and the same as text ("0:41.50 to 0:43.00") |
+| `heardSeconds` | How much of that has sound in it: 0 without a readable file; the file's length when the file is shorter and does not loop |
+| `level`, `loop`, `fadeIn`, `fadeOut` | Level from 0 to 1 (a sound note's 0 to 100 is divided by 100), whether it repeats, and its fades in seconds |
+| `muted` | Present, and `true`, only for a muted music track |
+| `file`, `fileSeconds` | The sound file's path in the project, and its length. `fileSeconds` is absent when there is no file or it cannot be read |
+| `placed` | How its start was decided: `take` (a voice line), `track` (a music track), `second` (pinned at a second), `anchor` (held against something), `line` (attached to a line), `own_times`, `scene` (an ambience under its scene), `order` (its place in its scene) |
+| `movesWithTheStory` | `false` for `second`, `track` and `own_times`: those stay at a second of the film when lines change length |
+| `anchor` | Only for `placed` `anchor`: `id`, `edge`, `offset`, `kind` (`dialogue`, `action`, `narration` or `scene`) and the first 60 characters of its `text` |
+| `startsDuring` | One sentence: the time, the scene, how far into which line or action it starts, and the shot on screen |
+| `scene` | The scene's name. Absent for a music track |
+| `problems` | Absent when nothing is wrong. A voice line is checked only for a missing or unreadable take. Otherwise a list of sentences: no sound file is attached; the file is missing or cannot be read; the file is shorter than its place and does not loop; an ambience stops before its scene ends; the file is cut before its end, with or without a fade out; it is muted; its level is 0; it starts after the film ends; it runs past the film's end |
+
 ### `sound_lines_list`
 
 Lists dialogue lines in story order. Each line has its `id`, `scene`, `character`, `text`, `tags`, `direction` (the line's emotion) and `take` (the path of its voice take; empty when it has none). The result also gives `total`.
@@ -1982,11 +2014,13 @@ Read-only: yes · Changes the project: no · Spends money: no
 
 ## Tools: music
 
-A music track belongs to the project: it plays under the timeline in Playback, and after `sources_rescan` it is offered to the edit as a source with the role `music`. Nothing in the app composes music: the file must already be on this Mac.
+A music track belongs to the project: a background score laid under the film. It plays in Playback and in the Score from where it starts, at its level, coming up over its fade in and going down over its fade out, and after `sources_rescan` it is offered to the edit as a source with the role `music`. Nothing in the app composes music: the file must already be on this Mac.
+
+A track stays at its second of the film. It does not move when lines change length. For music that belongs to one scene and should move with it, use `sound_note_add` with `kind` `music` and a `file`. Nothing lowers a track under the dialogue in Playback: under speech, a `level` of 0.15 to 0.35 keeps the voices clear.
 
 ### `sound_music_list`
 
-Lists the project's music tracks (`id`, `name`, `start`, `length`, `level`, `muted`, `file`) and every music cue written into a scene.
+Lists the project's music tracks (`id`, `name`, `start`, `length`, `level`, `fadeIn`, `fadeOut`, `muted`, `file`) and every music cue written into a scene.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -1994,7 +2028,7 @@ No parameters.
 
 ### `sound_music_add`
 
-Brings a music file on this Mac into the project as a track. The file is copied into `assets/audio/soundtracks/`.
+Brings a music file on this Mac into the project as a track. The file is copied into `assets/audio/soundtracks/`. The answer has the `track`, and `heard`: the track as `sound_film_mix` lists it.
 
 Read-only: no · Changes the project: yes (the project, and files) · Spends money: no
 
@@ -2002,12 +2036,19 @@ Read-only: no · Changes the project: yes (the project, and files) · Spends mon
 |---|---|---|---|---|
 | `path` | string | yes | — | The file, as an absolute path. `~` is expanded |
 | `name` | string | no | default the file's name | A name for the track |
-| `start` | seconds | no | 0 or more; default 0 | Where it starts on the project's timeline |
+| `start` | seconds | no | 0 or more; default 0 | Where it starts, as a second of the film |
 | `level` | number | no | 0 to 1; default 1 | Level |
+| `fadeIn` | seconds | no | 0 or more; default 0 | Seconds to come up to its level |
+| `fadeOut` | seconds | no | 0 or more; default 0 | Seconds to go down to silence at its end |
+| `anchor` | string | no | — | In place of `start`: the id of a line, action, narration, shot or scene (a scene also by name). It is worked out to a second now; the track does not follow it afterwards |
+| `edge` | choice | no | `start`, `end`; default `start` | Which edge of the anchor. Only with `anchor` |
+| `offset` | number | no | default 0 | Seconds from that edge; negative is before it. Only with `anchor` |
+
+Giving both `start` and `anchor` is refused.
 
 ### `sound_music_update`
 
-Renames a track, sets its level, mutes it, or moves where it starts. Give at least one thing to change.
+Renames a track, sets its level or its fades, mutes it, or moves where it starts. Give at least one thing to change. The answer has `heard`: the track as `sound_film_mix` lists it.
 
 Read-only: no · Changes the project: yes (the project) · Spends money: no
 
@@ -2017,7 +2058,12 @@ Read-only: no · Changes the project: yes (the project) · Spends money: no
 | `name` | string | no | — | New name |
 | `level` | number | no | 0 to 1 | Level |
 | `muted` | boolean | no | — | Mute or unmute |
-| `start` | seconds | no | 0 or more | Where it starts on the project's timeline |
+| `start` | seconds | no | 0 or more | Where it starts, as a second of the film |
+| `fadeIn` | seconds | no | 0 or more | Seconds to come up to its level |
+| `fadeOut` | seconds | no | 0 or more | Seconds to go down to silence at its end |
+| `anchor` | string | no | — | In place of `start`: the id of a line, action, narration, shot or scene, worked out to a second now |
+| `edge` | choice | no | `start`, `end`; default `start` | Which edge of the anchor. Only with `anchor` |
+| `offset` | number | no | default 0 | Seconds from that edge; negative is before it. Only with `anchor` |
 
 ### `sound_music_remove`
 
@@ -2031,11 +2077,23 @@ Read-only: no · Changes the project: yes (the project) · Spends money: no
 
 ## Tools: sound notes
 
-A sound note is a sound written into a scene. There are four kinds: `ambient` (a bed under the scene), `music` (a cue for the composer), `effects` (a spot sound) and `dialogue_sfx` (a treatment of a voice, such as a phone or a radio).
+A sound note is a sound written into a scene. There are four kinds: `ambient` (a bed under the scene), `music` (music for this scene, or a cue for the composer), `effects` (a spot sound) and `dialogue_sfx` (a treatment of a voice, such as a phone or a radio). With a sound file attached, a note is heard in Playback and in the Score where the Timeline draws it, at its `level`, repeating when `loop` is on, with its fades.
+
+Where a note is heard:
+
+| You give | Where it starts | Does it move when lines change length? |
+|---|---|---|
+| `anchor`, with `edge` and `offset` | `offset` seconds from the start or the end of that line, action, narration or scene. A shot given as the anchor is stored as the line or action playing at that moment | Yes, with what it is held against |
+| `at` | That second of the film | No. It is pinned |
+| Neither | An `ambient` note: the start of its scene, running to the scene's end. Any other kind: its place in the scene's order, which for a new note is the end of the scene | Yes, with its scene |
+
+How long it runs, first that applies: `length`; for an `ambient` note, to the end of its scene (once through its file when the file is shorter and `loop` is off); the file's length; 3 seconds when it has no file. Get the ids and the times of lines, actions, narrations and shots from `project_timing` with a `scene`.
+
+Levels that work: a spot effect 60 to 100; an ambience or music under dialogue 15 to 35. Nothing lowers a sound under the dialogue automatically. Give a sound that is cut before its file ends a `fadeOut`.
 
 ### `sound_notes_list`
 
-Lists the sounds written into scenes, each with its `id`, `scene`, `kind`, `description`, `file`, `level`, `loop`, `fadeIn` and `fadeOut`.
+Lists the sounds written into scenes, each with its `id`, `scene`, `kind`, `description`, `file`, `level`, `loop`, `fadeIn` and `fadeOut`, and where it is on the film's clock: `start`, `end`, `placed` and `heardSeconds` (see `sound_film_mix`).
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2046,13 +2104,13 @@ Read-only: yes · Changes the project: no · Spends money: no
 
 ### `sound_note_add`
 
-Writes a sound into a scene: what is heard and what it does for the moment ("rain on a tin roof, steady, closing the room in"). It returns the new note's id as `note_id`.
+Puts a sound into the film: what is heard and what it does for the moment ("rain on a tin roof, steady, closing the room in"). It returns the new note's id as `note_id`, and `heard`: where the sound landed, as `sound_film_mix` lists it.
 
 Read-only: no · Changes the project: yes (the project; with `file`, also a copied file) · Spends money: no
 
 | Parameter | Type | Required | Allowed values or default | Meaning |
 |---|---|---|---|---|
-| `scene` | string | yes | — | The scene, by name or id |
+| `scene` | string | no | — | The scene, by name or id. Needed only when neither `anchor` nor `at` is given |
 | `description` | string | yes | — | The sound |
 | `kind` | choice | no | `ambient`, `music`, `effects`, `dialogue_sfx`; default `ambient` | What kind of sound |
 | `level` | integer | no | 0 to 100; default 100 | Level |
@@ -2060,10 +2118,17 @@ Read-only: no · Changes the project: yes (the project; with `file`, also a copi
 | `fadeIn` | seconds | no | 0 or more; default 0 | Fade in |
 | `fadeOut` | seconds | no | 0 or more; default 0 | Fade out |
 | `file` | string | no | — | A sound file on this Mac to attach, as an absolute path. It is copied into the project |
+| `at` | seconds | no | 0 or more | Pin it at this second of the film. The note goes into the scene playing then |
+| `length` | seconds | no | 0 or more | How long it runs. Left out, or 0: as long as its file, or for an ambience to the end of its scene |
+| `anchor` | string | no | — | Hold it against this: the id of a line, action, narration, shot or scene (a scene also by name). The note goes into that item's scene |
+| `edge` | choice | no | `start`, `end`; default `start` | Which edge of the anchor. Only with `anchor` |
+| `offset` | number | no | default 0 | Seconds from that edge; negative is before it. Only with `anchor` |
+
+Refused: none of `scene`, `anchor` and `at`; both `anchor` and `at`; `edge` or `offset` without `anchor`; an `anchor` that is no line, action, narration, shot or scene. A refusal adds nothing.
 
 ### `sound_note_update`
 
-Changes a sound note's description, kind, level, loop or fades, or attaches a sound file to it. Give at least one thing to change.
+Changes a sound note's description, kind, level, loop or fades, attaches a sound file to it, or moves it. Give at least one thing to change. The answer has `heard`: where the sound is now.
 
 Read-only: no · Changes the project: yes (the project; with `file`, also a copied file) · Spends money: no
 
@@ -2077,6 +2142,12 @@ Read-only: no · Changes the project: yes (the project; with `file`, also a copi
 | `fadeIn` | seconds | no | 0 or more | Fade in |
 | `fadeOut` | seconds | no | 0 or more | Fade out |
 | `file` | string | no | — | A sound file to attach, as an absolute path; it is copied into the project. An empty string detaches the file |
+| `at` | seconds | no | 0 or more | Pin it at this second of the film. A second in another scene moves the note to that scene |
+| `length` | seconds | no | 0 or more | How long it runs. 0 takes a hand-set length away |
+| `unplace` | boolean | no | — | `true` takes its pin or its anchor away, so it goes back to its place in its scene. Not with `anchor` or `at` |
+| `anchor` | string | no | — | Hold it against a line, action, narration, shot or scene, by id. An anchor in another scene moves the note to that scene; it keeps its id |
+| `edge` | choice | no | `start`, `end`; default `start` | Which edge of the anchor. Only with `anchor` |
+| `offset` | number | no | default 0 | Seconds from that edge; negative is before it. Only with `anchor` |
 
 ### `sound_note_remove`
 
@@ -2290,6 +2361,21 @@ Voicing on this Mac is free and sends nothing to a server. It needs a downloaded
 10. Check the result. `sound_lines_list` with `show: "unvoiced"` should now be empty for the scene. For each line, `sound_file_info` with `{"line": "<line id>"}`, and compare `seconds`, `peakDb` and `levelDb` across the lines: a take that is far shorter than its words need, much quieter than the others, or peaking at 0 dB stands out.
 11. If a line is wrong, `sound_line_perform` with `{"line": "<line id>", "direction": "<how>", "count": 2}`, measure the answers, and `sound_take_use` with the one you choose.
 12. Tell the person which lines you voiced and that you measured them but could not hear them. Ask them to listen in the **Sound** section.
+
+### Lay sound effects and a score where they belong
+
+Every sound goes on the film's clock with one call, and the answer says where it landed. You cannot hear the result: place by the script and the measured times, then ask the person to listen.
+
+1. Ask the person for the sound files on this Mac, as absolute paths. Nothing in the app makes sound effects or music.
+2. `project_timing` with `{"scene": "<scene>"}`. Read each line's, action's and narration's `id`, and each shot's. Decide each sound's moment from what happens there: a door slam at the end of "She shuts the door"; a phone ring just before the line that answers it. An item's `start` in this answer counts from the start of its scene: to get a second of the film, add the scene's own `start`. Placing with `anchor` needs no arithmetic.
+3. For each effect, `sound_note_add` with `{"description": "Door slams shut", "kind": "effects", "file": "<path>", "anchor": "<action id>", "edge": "end", "offset": -0.3, "level": 85}`. Read `heard`: `start`, `end`, `startsDuring` and any `problems`.
+4. For a bed under the scene, `sound_note_add` with `{"scene": "<scene>", "description": "Rain on the roof", "kind": "ambient", "file": "<path>", "loop": true, "level": 25, "fadeIn": 1, "fadeOut": 2}`. It runs under the whole scene.
+5. `sound_file_info` with `{"note": "<note_id>"}` for each placed sound (a file can be measured only once it is in the project). If the file begins with silence, the answer lists it as its first pause: start the sound that much earlier by lowering its `offset` with `sound_note_update`, or trim the silence with `sound_file_edit`.
+6. For the score, `sound_music_add` with `{"path": "<file>", "anchor": "<scene>", "offset": -1, "level": 0.25, "fadeIn": 2, "fadeOut": 4}`. A track stays at its second of the film; for music that must stay with one scene, use `sound_note_add` with `kind: "music"` and a `file` instead.
+7. `sound_film_mix` with `{"scene": "<scene>"}`. Check the order, that no two effects fall on the same word unless you mean it, and that every level under a line is low enough. Then `sound_film_mix` with `{"problems": true}` for the whole film: fix a file shorter than its place (`loop`), a sound cut with no fade out (`fadeOut`), or a sound after the film's end.
+8. `project_save`. Tell the person what you placed and where, and ask them to play the scene in **Playback**.
+
+To move a sound later, `sound_note_update` with a new `anchor` or `offset`. An anchored sound follows its line when the line is voiced again; a sound placed with `at` does not.
 
 ### Add music under a scene and duck it under dialogue
 

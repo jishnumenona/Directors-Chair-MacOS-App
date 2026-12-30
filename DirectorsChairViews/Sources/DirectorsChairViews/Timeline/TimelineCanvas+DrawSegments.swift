@@ -242,6 +242,17 @@ extension TimelineCanvas {
             )
         }
 
+        // A sound note with a sound file: it is heard in Playback (DC-0190)
+        if segment.contentType == .soundNote, segment.hasAudio, rect.width >= 30 {
+            context.draw(
+                Text(Image(systemName: "speaker.fill"))
+                    .font(.system(size: 9))
+                    .foregroundColor(.white.opacity(0.75)),
+                at: CGPoint(x: rect.maxX - 9, y: rect.minY + 9),
+                anchor: .center
+            )
+        }
+
         // Audio indicator icon for dialogue segments
         if segment.contentType == .dialogue, let sourceId = segment.sourceItemId {
             let isGenerating = generatingAudioSourceIds.contains(sourceId)

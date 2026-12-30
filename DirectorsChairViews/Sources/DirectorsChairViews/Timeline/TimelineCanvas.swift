@@ -118,6 +118,10 @@ public struct TimelineCanvas: View {
     /// Callback when a segment is right-clicked (segment, point, nsView)
     public var onSegmentRightClicked: ((TimelineSegment, CGPoint, NSView) -> Void)?
 
+    /// Callback when empty space of a track is right-clicked (the second of
+    /// the film under the pointer, the point, the view)
+    public var onEmptyRightClicked: ((CGFloat, CGPoint, NSView) -> Void)?
+
     /// Source IDs of dialogues currently generating audio
     public var generatingAudioSourceIds: Set<String> = []
 
@@ -465,6 +469,8 @@ public struct TimelineCanvas: View {
                     onSegmentRightClicked?(segment, point, nsView)
                 } else if let character = findTrackCharacter(at: point) {
                     onTrackRightClicked?(character, point, nsView)
+                } else if point.x >= originX {
+                    onEmptyRightClicked?(max(0, (point.x - originX) / pxPerSec), point, nsView)
                 }
             }
         )

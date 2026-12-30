@@ -586,6 +586,8 @@ public enum ProjectTools {
         counts["ganttTasks"] = count(project.ganttTasks.count)
         var answer: [String: EditValue] = [:]
         answer["project"] = .string(project.name)
+        // Two copies of a project have the same name: the folder says which one is open.
+        if let folder { answer["folder"] = .string(folder.standardizedFileURL.path) }
         answer["genre"] = .string(project.genre)
         answer["type"] = .string(project.projectType)
         answer["languages"] = .array(project.languages.map { .string($0) })

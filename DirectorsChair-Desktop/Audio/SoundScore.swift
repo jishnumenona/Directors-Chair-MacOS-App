@@ -38,11 +38,11 @@ struct SoundScore: Equatable {
         var id: String { line.uuid }
     }
 
-    /// A sound note at its moment in the film.
+    /// A sound note at its moment in the film: where `FilmSound.place` puts
+    /// it, which is where the Timeline draws it and Playback plays it.
     struct Cue: Identifiable, Equatable {
         var note: SoundDesk.Note
         var start: Double
-        /// A bed runs for its whole scene; a spot sound has no length.
         var duration: Double
         var id: String { note.id }
     }
@@ -92,18 +92,19 @@ struct SoundScore: Equatable {
         for sequence in project.sequences {
             for scene in sequence.scenes {
                 let sceneStart = t
-                // (chronology, kind order, start) for placing sound notes afterwards.
-                var moments: [(order: Int, time: Double)] = []
-                var items: [(order: Int, length: Double, dialogue: Dialogue?)] = []
+                // (place in the scene, start) for placing sound notes afterwards.
+                var moments: [(order: Int, start: Double)] = []
+                var spans: [String: FilmClock.Span] = [:]
+                var items: [(order: Int, length: Double, dialogue: Dialogue?, id: String)] = []
                 // DC-0171: the one clock every screen uses.
                 for dialogue in scene.dialogues {
-                    items.append((dialogue.chronologyNumber, FilmClock.seconds(of: dialogue, wpm: wpm, folder: folder), dialogue))
+                    items.append((dialogue.chronologyNumber, FilmClock.seconds(of: dialogue, wpm: wpm, folder: folder), dialogue, dialogue.id))
                 }
                 for action in scene.actions where action.parentDialogueId == nil {
-                    items.append((action.chronologyNumber, FilmClock.seconds(of: action), nil))
+                    items.append((action.chronologyNumber, FilmClock.seconds(of: action), nil, action.id))
                 }
                 for narration in scene.narrations where narration.parentDialogueId == nil {
-                    items.append((narration.chronologyNumber, FilmClock.seconds(of: narration, wpm: wpm), nil))
+                    items.append((narration.chronologyNumber, FilmClock.seconds(of: narration, wpm: wpm), nil, narration.id))
                 }
                 // The same order Playback uses: by place in the scene, ties as listed.
                 let ordered = items.enumerated().sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
@@ -112,6 +113,7 @@ struct SoundScore: Equatable {
                 var held = SceneContent()
                 for item in ordered {
                     moments.append((item.order, t))
+                    spans[item.id] = FilmClock.Span(start: t, duration: item.length)
                     if let dialogue = item.dialogue, let line = lines[dialogue.uuid] {
                         held.clips.append(Clip(line: line, start: t, duration: item.length))
                         spoken += 1
@@ -128,14 +130,19 @@ struct SoundScore: Equatable {
                                         duration: t - sceneStart, still: scene.sceneOverviewImage ?? "",
                                         caption: caption, lines: spoken, voiced: voiced))
 
-                let orders = Dictionary(scene.soundNotes.map { ($0.uuid, $0.chronologyNumber) }, uniquingKeysWith: { first, _ in first })
+                // DC-0190: one rule for where a sound note sits, shared with the
+                // Timeline and with what Playback plays.
+                let written = Dictionary(scene.soundNotes.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
+                let place = FilmSound.ScenePlace(id: scene.uuid, start: sceneStart, end: t, items: spans, order: moments)
                 for note in notes[scene.uuid] ?? [] {
-                    let order = orders[note.id] ?? 0
-                    let at = moments.first { $0.order >= order }?.time ?? (moments.isEmpty ? sceneStart : t)
+                    guard let stored = written[note.id] else { continue }
+                    let span = FilmSound.place(stored, in: place,
+                                               fileSeconds: note.hasFile ? TakeLengths.shared.seconds(of: note.file, in: folder) : nil).span
+                    let cue = Cue(note: note, start: span.start, duration: span.duration)
                     switch note.kind.lowercased() {
-                    case "ambient": held.beds.append(Cue(note: note, start: sceneStart, duration: t - sceneStart))
-                    case "music": held.musicCues.append(Cue(note: note, start: at, duration: 0))
-                    default: held.effects.append(Cue(note: note, start: at, duration: 0))
+                    case "ambient": held.beds.append(cue)
+                    case "music": held.musicCues.append(cue)
+                    default: held.effects.append(cue)
                     }
                 }
                 clips += held.clips

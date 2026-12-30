@@ -71,6 +71,7 @@ final class ProjectToolsTests: XCTestCase {
         let host = host(bridge)
         let overview = try await call(host, "project_overview")
         XCTAssertEqual(overview["project"]?.stringValue, "Fixture")
+        XCTAssertEqual(overview["folder"]?.stringValue, folder.standardizedFileURL.path, "which copy of the project is open")
         XCTAssertEqual(overview["counts"]?["lines"]?.intValue, 2)
         XCTAssertEqual(overview["sequences"]?.arrayValue?.first?["scenes"]?.arrayValue?.first?["id"]?.stringValue, "s1")
         XCTAssertEqual(overview["characters"]?.arrayValue?.map { $0["name"]?.stringValue }, ["Mara", "Ilya"])

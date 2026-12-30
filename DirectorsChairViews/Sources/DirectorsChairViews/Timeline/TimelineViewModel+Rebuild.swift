@@ -139,6 +139,10 @@ extension TimelineViewModel {
                              newShotLabels: inout [TimelineShotLabel]) {
         // Add scene boundary
         newSceneBoundaries.append(TimelineBoundary(time: t, name: scene.name))
+        let sceneStart = Double(t)
+        // Each line, action and narration in the order it plays: (place in the scene, start).
+        // A sound note with no place of its own sits at its place in this order (DC-0190).
+        var playOrder: [(order: Int, start: Double)] = []
 
         // Build dialogue timing map for this scene
         var dialogueTiming: [String: (start: CGFloat, duration: CGFloat, character: String)] = [:]
@@ -176,6 +180,7 @@ extension TimelineViewModel {
 
         // Process items in chronology order
         for item in allItems {
+            playOrder.append((item.chronologyNumber, Double(t)))
             switch item {
             case .dialogue(let dialogue):
                 // DC-0171: by hand, else the voice take's length, else the words.
@@ -315,22 +320,19 @@ extension TimelineViewModel {
             ))
         }
 
-        // Process SoundNotes for this scene
+        // Process SoundNotes for this scene. Where a sound's block is drawn is
+        // where Playback plays it: one rule, FilmSound.place (DC-0190).
+        let soundScene = FilmSound.ScenePlace(
+            id: scene.uuid, start: sceneStart,
+            end: scene.dialogues.isEmpty && scene.actions.isEmpty && scene.narrations.isEmpty
+                ? sceneStart + Double(TimelineWPMConstants.minSceneDuration) : Double(t),
+            items: itemSpans, order: playOrder)
         for soundNote in scene.soundNotes {
-            let soundStart: CGFloat
-            let soundDuration: CGFloat
-
-            if let parentId = soundNote.parentDialogueId,
-               let parentTiming = dialogueTiming[parentId] {
-                soundStart = parentTiming.start
-                soundDuration = parentTiming.duration
-            } else if let startTime = soundNote.startTime, let endTime = soundNote.endTime {
-                soundStart = CGFloat(startTime)
-                soundDuration = CGFloat(endTime - startTime)
-            } else {
-                soundStart = t
-                soundDuration = TimelineWPMConstants.soundNoteDuration
-            }
+            let file = soundNote.audioFilePath ?? ""
+            let placed = FilmSound.place(
+                soundNote, in: soundScene,
+                fileSeconds: file.isEmpty ? nil : TakeLengths.shared.seconds(of: file, in: projectFolder)
+            ).span
 
             let icon: String
             switch soundNote.soundType {
@@ -340,11 +342,8 @@ extension TimelineViewModel {
             }
 
             newSegments.append(TimelineSegment(
-                start: soundStart,
-                duration: DurationEstimator.effectiveDuration(
-                    manualDuration: soundNote.manualDuration,
-                    fallback: soundDuration
-                ),
+                start: CGFloat(placed.start),
+                duration: CGFloat(placed.duration),
                 character: "Sound",
                 color: TimelineDefaultColors.soundNoteBubble,
                 textColor: TimelineDefaultColors.defaultText,
@@ -352,6 +351,7 @@ extension TimelineViewModel {
                 sceneName: scene.name,
                 contentType: .soundNote,
                 chronologyNumber: soundNote.chronologyNumber,
+                hasAudio: !file.isEmpty,
                 sourceItemId: soundNote.uuid
             ))
         }

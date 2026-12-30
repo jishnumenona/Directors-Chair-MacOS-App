@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import Combine
 import DirectorsChairCore
 import DirectorsChairViews
 import DirectorsChairServices
@@ -137,6 +138,12 @@ struct PlaybackView: View {
         // of the film.
         .onReceive(coordinator.projectEvents) { _ in
             if coordinator.selectedView != .playback { changedWhileAway = true }
+        }
+        // DC-0190: a sound placed while the film is open (by an agent, from
+        // the Timeline under this view, or by dragging its block) is taken
+        // in at once and heard the next time the film passes it.
+        .onReceive(projectViewModel.$project.dropFirst().debounce(for: .milliseconds(200), scheduler: RunLoop.main)) { project in
+            playbackVM.refreshSounds(from: project, basePath: projectViewModel.projectPath?.deletingLastPathComponent())
         }
         .onChange(of: coordinator.selectedView) { _, view in
             guard view == .playback else { return }

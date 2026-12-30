@@ -26,6 +26,14 @@ public struct SoundNote: Codable, Identifiable, Hashable, Sendable {
     public var parentDialogueId: String?  // ID of parent dialogue if connected as sub-bubble
     public var manualStartTime: Double?  // User-specified timeline position override (seconds)
     public var manualDuration: Double?  // User-specified duration override (seconds) — set by trimming the block on the timeline
+    /// DC-0190: what the sound is placed against, so it moves with it when
+    /// earlier lines change length: the id of a line, action or narration
+    /// of its scene, or the scene's own id. nil = not placed against anything.
+    public var anchorId: String?
+    /// "start" (also when nil) or "end" of the anchor.
+    public var anchorEdge: String?
+    /// Seconds from that edge; negative is before it.
+    public var anchorOffset: Double?
 
     public init(
         uuid: String = UUID().uuidString,
@@ -45,7 +53,10 @@ public struct SoundNote: Codable, Identifiable, Hashable, Sendable {
         timestampEnd: String? = nil,
         parentDialogueId: String? = nil,
         manualStartTime: Double? = nil,
-        manualDuration: Double? = nil
+        manualDuration: Double? = nil,
+        anchorId: String? = nil,
+        anchorEdge: String? = nil,
+        anchorOffset: Double? = nil
     ) {
         self.uuid = uuid
         self.description = description
@@ -65,6 +76,9 @@ public struct SoundNote: Codable, Identifiable, Hashable, Sendable {
         self.parentDialogueId = parentDialogueId
         self.manualStartTime = manualStartTime
         self.manualDuration = manualDuration
+        self.anchorId = anchorId
+        self.anchorEdge = anchorEdge
+        self.anchorOffset = anchorOffset
     }
 
     enum CodingKeys: String, CodingKey {
@@ -86,6 +100,9 @@ public struct SoundNote: Codable, Identifiable, Hashable, Sendable {
         case parentDialogueId = "parent_dialogue_id"
         case manualStartTime = "manual_start_time"
         case manualDuration = "manual_duration"
+        case anchorId = "anchor_id"
+        case anchorEdge = "anchor_edge"
+        case anchorOffset = "anchor_offset"
     }
 
     // MARK: - Custom Decoder (Python Compatibility)
@@ -128,5 +145,9 @@ public struct SoundNote: Codable, Identifiable, Hashable, Sendable {
         manualStartTime = try container.decodeIfPresent(Double.self, forKey: .manualStartTime)
         // Additive (timeline trim, 2026-08-29): absent or malformed → no override.
         manualDuration = (try? container.decodeIfPresent(Double.self, forKey: .manualDuration)) ?? nil
+        // Additive (sound on the timeline, 2026-12-29): absent or malformed → not anchored.
+        anchorId = (try? container.decodeIfPresent(String.self, forKey: .anchorId)) ?? nil
+        anchorEdge = (try? container.decodeIfPresent(String.self, forKey: .anchorEdge)) ?? nil
+        anchorOffset = (try? container.decodeIfPresent(Double.self, forKey: .anchorOffset)) ?? nil
     }
 }

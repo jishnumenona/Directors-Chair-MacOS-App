@@ -162,6 +162,11 @@ struct SoundView: View {
             playback.buildPlaylist(from: project, basePath: projectViewModel.projectPath?.deletingLastPathComponent())
             playback.seekTo(time: min(wasAt, playback.totalDuration))
         }
+        .task(id: soundsKey(score)) {
+            // DC-0190: a sound note given a file, a level, a loop or a fade is
+            // heard the next time the Score passes it, without stopping the film.
+            playback.refreshSounds(from: project, basePath: projectViewModel.projectPath?.deletingLastPathComponent())
+        }
         .onDisappear {
             coordinator.setTransport(.sound, engaged: false)
             // Let go of the timeline first: stopping would send its playhead to the start.
@@ -203,6 +208,15 @@ struct SoundView: View {
         let takes = score.clips.map { $0.line.hasTake ? "1" : "0" }.joined()
         let music = project.soundtracks.map { "\($0.id)\($0.startTimeOffset)\($0.volume)\($0.isMuted)" }.joined()
         return "\(score.total)|\(takes)|\(music)|\(desk.soundRevision)"
+    }
+
+    /// Changes when a sound note or a music fade changes what is heard.
+    private func soundsKey(_ score: SoundScore) -> String {
+        let notes = (score.beds + score.effects + score.musicCues).map {
+            "\($0.id)\($0.start)\($0.duration)\($0.note.file)\($0.note.level)\($0.note.loop)\($0.note.fadeIn)\($0.note.fadeOut)"
+        }.joined(separator: "|")
+        let fades = project.soundtracks.map { "\($0.id)\($0.fadeIn)\($0.fadeOut)" }.joined()
+        return "\(notes)|\(fades)|\(desk.soundRevision)"
     }
 
     private func ask(_ lines: [SoundDesk.Line]) {

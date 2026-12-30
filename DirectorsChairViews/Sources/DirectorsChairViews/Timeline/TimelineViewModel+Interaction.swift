@@ -152,8 +152,37 @@ extension TimelineViewModel {
         computeShotDialogueConnections()
     }
 
+    /// DC-0190: a sound note moved on the whole film's timeline stays with
+    /// the moment it was dropped on. It is held against the line, action or
+    /// narration playing there (or its scene, between lines), so it moves
+    /// with that when earlier lines change length, and Playback plays it
+    /// there. Dropped into another scene, or when the timeline shows less
+    /// than the film, it is pinned at the second instead.
+    func holdSoundNote(_ sourceId: String, at second: Double, layout given: FilmSound.Layout? = nil) {
+        guard project != nil else { return }
+        for seqIdx in project!.sequences.indices {
+            for scnIdx in project!.sequences[seqIdx].scenes.indices {
+                guard let i = project!.sequences[seqIdx].scenes[scnIdx].soundNotes.firstIndex(where: { $0.uuid == sourceId }) else { continue }
+                let scene = project!.sequences[seqIdx].scenes[scnIdx].uuid
+                let layout = mode == .global ? (given ?? FilmSound.layout(of: project!, folder: projectFolder)) : nil
+                if let layout, let anchor = FilmSound.anchor(at: second, in: layout), anchor.scene == scene {
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].anchorId = anchor.id
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].anchorEdge = anchor.edge
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].anchorOffset = anchor.offset
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].manualStartTime = nil
+                } else {
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].manualStartTime = second
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].anchorId = nil
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].anchorEdge = nil
+                    project!.sequences[seqIdx].scenes[scnIdx].soundNotes[i].anchorOffset = nil
+                }
+                return
+            }
+        }
+    }
+
     /// Move a segment to a new start time and persist to project model
-    public func moveSegment(id: UUID, newStart: CGFloat, recomputeSubLanes: Bool = true) {
+    public func moveSegment(id: UUID, newStart: CGFloat, recomputeSubLanes: Bool = true, soundLayout: FilmSound.Layout? = nil) {
         let clampedStart = max(0, newStart)
 
         // Find the segment to get its sourceItemId and content type
@@ -190,8 +219,8 @@ extension TimelineViewModel {
                         return
                     }
                 case .soundNote:
-                    if let itemIdx = scene.soundNotes.firstIndex(where: { $0.uuid == sourceId }) {
-                        self.project!.sequences[seqIdx].scenes[scnIdx].soundNotes[itemIdx].manualStartTime = Double(clampedStart)
+                    if scene.soundNotes.contains(where: { $0.uuid == sourceId }) {
+                        holdSoundNote(sourceId, at: Double(clampedStart), layout: soundLayout)
                         if recomputeSubLanes { recomputeAllSubLanes() }
                         return
                     }
@@ -205,8 +234,11 @@ extension TimelineViewModel {
 
     /// Move multiple segments at once (for group drag)
     public func moveSegments(_ moves: [(segment: TimelineSegment, newStart: CGFloat)]) {
+        // One reading of the film's clock for every sound note in the group.
+        let soundLayout = mode == .global && moves.contains(where: { $0.segment.contentType == .soundNote })
+            ? project.map { FilmSound.layout(of: $0, folder: projectFolder) } : nil
         for move in moves {
-            moveSegment(id: move.segment.id, newStart: move.newStart, recomputeSubLanes: false)
+            moveSegment(id: move.segment.id, newStart: move.newStart, recomputeSubLanes: false, soundLayout: soundLayout)
         }
         recomputeAllSubLanes()
     }
@@ -251,9 +283,9 @@ extension TimelineViewModel {
                 },
                 soundNote: { row in
                     row.manualDuration = duration
-                    if let start { row.manualStartTime = start }
                 }
             )
+            if segment.contentType == .soundNote, let start { holdSoundNote(sourceId, at: start) }
         }
 
         // A block trimmed past the end of the scope extends the timeline

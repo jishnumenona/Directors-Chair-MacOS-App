@@ -204,12 +204,18 @@ struct SoundInspector: View {
                    shown: SoundDesk.clock(track.startTimeOffset)) { start in
                 desk.change { try SoundDesk.updateMusic(.init(start: start.rounded()), track: track.id, in: &$0) }
             }
+            slider("Fade in", value: track.fadeIn, range: 0...10, shown: String(format: "%.1f s", track.fadeIn)) { seconds in
+                desk.change { try SoundDesk.updateMusic(.init(fadeIn: (seconds * 2).rounded() / 2), track: track.id, in: &$0) }
+            }
+            slider("Fade out", value: track.fadeOut, range: 0...10, shown: String(format: "%.1f s", track.fadeOut)) { seconds in
+                desk.change { try SoundDesk.updateMusic(.init(fadeOut: (seconds * 2).rounded() / 2), track: track.id, in: &$0) }
+            }
             Button("Remove from the film") {
                 desk.selection = .none
                 desk.change { try SoundDesk.removeMusic(track: track.id, from: &$0) }
             }
             .buttonStyle(SoundButtonStyle())
-            hint("The track plays under the film from where it starts, in the Score and in Playback. Removing it leaves the file in the project folder.")
+            hint("The track plays under the film from where it starts, in the Score and in Playback, coming up over its fade in and going down over its fade out. It stays at its second of the film when lines change length. Removing it leaves the file in the project folder.")
         }
     }
 
@@ -277,6 +283,12 @@ struct SoundInspector: View {
                     desk.change { try SoundDesk.removeNote(note.id, from: &$0) }
                 }
                 .buttonStyle(SoundButtonStyle())
+            }
+            // DC-0190: where it sits on the film's clock, which is where it is heard.
+            if let cue = (score.beds + score.effects + score.musicCues).first(where: { $0.id == note.id }) {
+                hint(note.hasFile
+                     ? "Heard in Playback and in the Score from \(FilmSound.clock(cue.start)) for \(String(format: "%.1f s", cue.duration))\(note.loop ? ", looping" : ""), at its level and with its fades. Drag or trim its block on the Timeline to move it or change its length."
+                     : "Its place is \(FilmSound.clock(cue.start)). With a sound file it is heard there in Playback.")
             }
         }
     }

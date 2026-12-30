@@ -38,6 +38,7 @@ Three words are used the same way throughout this chapter:
 | Bring back an earlier performance | [Bring back an earlier take](#bring-back-an-earlier-take) |
 | Lay music under the film | [Add and mix music tracks](#add-and-mix-music-tracks) |
 | Write ambience, effects and music cues into a scene | [Add sound notes and attach sound files](#add-sound-notes-and-attach-sound-files) |
+| Put an effect or a score at an exact moment, and hear it with the dialogue | [Place sounds on the film](#place-sounds-on-the-film) |
 | Set the narrator and how lines are directed before voicing | [Change the Sound settings](#change-the-sound-settings) |
 | Hand lists to a sound team | [Export lists for the sound team](#export-lists-for-the-sound-team) |
 | Know what it costs | [What voicing costs](#what-voicing-costs) |
@@ -76,8 +77,8 @@ The Score shows the whole film left to right: scene pictures on top, then four l
 | **Scenes** | One picture per scene | Click to select the scene. Double-click to open its Table Read. |
 | **Voice** | One block per line, in the character's colour. A voiced line shows its waveform; an unvoiced line is a dashed outline; a line being voiced shows a spinner. The line's emotion is written in italics above the block when there is room. | Click to select the line. Double-click a voiced line to open its take in the waveform editor. Right-click for the line menu. Drop a sound file on a block to use it as that line's take. |
 | **Music** | Each music track as a block from where it starts, with its name, length and waveform. Music cues written in the script are small capsules with an amber diamond, dashed when no file is attached. | **Add** a track, or drop a music file anywhere on the lane. Click a track to select it; double-click to open it in the waveform editor. |
-| **Ambience** | Each ambience across the width of its scene. | Click to select; double-click one with a file to open it; drop a file on a dashed one to attach it. |
-| **Effects** | Each effect as a dot with its description at the moment it falls. A filled amber dot has a file. | The same as Ambience. |
+| **Ambience** | Each ambience from where it starts for as long as it runs: the width of its scene, unless it was placed elsewhere or its file is shorter and does not loop. | Click to select; double-click one with a file to open it; drop a file on a dashed one to attach it. |
+| **Effects** | Each effect as a dot with its description at the moment it is heard. A filled amber dot has a file. | The same as Ambience. |
 
 Under each lane name is a count ("voiced of total", "N tracks", "with a file of total").
 
@@ -90,9 +91,11 @@ Other controls:
 
 What the Score's clock is: each line is drawn as long as it lasts on the Timeline and in Playback. That is the length you set by hand; without one, the length of the line's take plus 0.15 seconds; and with no take, an estimate from the line's words at the project's reading speed (180 words a minute unless changed). See [Voice lines](#voice-lines) and `03-timing.md`.
 
+What the Score plays: what Playback plays. That is every voice take, every music track at its level and with its fades, and every sound note that has a file, where it is drawn, at its level, with its loop and fades. A dashed shape has no file and is silent.
+
 **What it saves:** looking and playing change nothing.
 
-> **For agents:** `sound_overview`, `sound_lines_list`, `sound_music_list` and `sound_notes_list` (MCP) give the same picture as data. All four only read.
+> **For agents:** `sound_overview`, `sound_lines_list`, `sound_music_list` and `sound_notes_list` (MCP) give the same picture as data, and `sound_film_mix` lists every sound on the film's clock with when it starts and ends. All five only read.
 
 ## Hear a scene read aloud
 
@@ -617,15 +620,18 @@ Music tracks are music files you bring, laid under the film: where each starts, 
 | **Mute** / **Muted** | Silences the track without removing it |
 | **Level** | 0 to 100%. Off while muted. |
 | **Starts at** | From 0:00 to the end of the film, in whole seconds |
+| **Fade in**, **Fade out** | 0 to 10 seconds, in half-second steps. The track comes up to its level over the fade in and goes down to silence over the fade out at its end. |
 | **Remove from the film** | Takes the track off. The file stays in the project folder. |
 
-The track plays under the film from where it starts, in the Score and in Playback. These are the same music tracks the Timeline shows. A file that cannot be read as sound is refused: "“name” could not be added: …".
+The track plays under the film from where it starts, in the Score and in Playback, at its level and with its fades. It stays at its second of the film when lines change length. These are the same music tracks the Timeline shows; to start a track at a moment you point at, see [Place sounds on the film](#place-sounds-on-the-film). A file that cannot be read as sound is refused: "“name” could not be added: …".
 
-**What it saves:** the file is copied into the project folder under `assets/audio/soundtracks/`, and a track is added to the project with its name, start, length, level and mute.
+The music does not drop under the dialogue by itself. Under speech, a level of 15 to 35% keeps the voices clear.
+
+**What it saves:** the file is copied into the project folder under `assets/audio/soundtracks/`, and a track is added to the project with its name, start, length, level, fades and mute.
 
 **Cost and plan:** none.
 
-> **For agents:** `sound_music_list` (MCP) lists the tracks and every music cue written into a scene. `sound_music_add` brings a file in: `path` (absolute), optional `name`, `start` (seconds), `level` (0 to 1). `sound_music_update` changes `name`, `level`, `muted` or `start` of a `track` (name or id); it accepts any start in seconds, where the screen snaps to whole seconds. `sound_music_remove` takes a track off and leaves the file. The last three change the project; none spends.
+> **For agents:** `sound_music_list` (MCP) lists the tracks and every music cue written into a scene. `sound_music_add` brings a file in: `path` (absolute), optional `name`, `start` (seconds), `level` (0 to 1), `fadeIn`, `fadeOut` (seconds). In place of `start` it takes `anchor` with `edge` and `offset`, worked out to a second once: the track does not follow the anchor afterwards. `sound_music_update` changes `name`, `level`, `muted`, `start`, `fadeIn` or `fadeOut` of a `track` (name or id); it accepts any start in seconds, where the screen snaps to whole seconds. `sound_music_remove` takes a track off and leaves the file. The last three change the project; none spends.
 
 ## Add sound notes and attach sound files
 
@@ -656,18 +662,56 @@ Sound notes written in the Script or Bubble views appear here too.
 | **Play** / **Stop**, **Edit**, **Replace…**, **Detach** | With a file attached. Edit opens the waveform editor. |
 | **Level** | 0 to 100% |
 | **Fade in**, **Fade out** | 0 to 10 seconds, in half-second steps |
-| **Loops** | Marks the sound as repeating |
+| **Loops** | Repeats the file for as long as the sound runs |
 | **Remove** | Deletes the note |
 
-You can also drop a file on the note's shape in the Score or on its row in the Table Read. The project must have been saved once.
+Under the controls, one line says where the sound is: "Heard in Playback and in the Score from 0:41.50 for 1.5 s…" when it has a file, or "Its place is 0:41.50…" when it has none.
 
-In the Score, an ambience runs the width of its scene, and a music cue or effect sits at the start of the first line or action at or after its place in the scene.
+You can also drop a file on the note's shape in the Score or on its row in the Table Read. The project must have been saved once.
 
 **What it saves:** the note in its scene, with its kind, description, level, loop and fades. An attached file is copied into the project folder under `assets/audio/sound/`; a file already inside the project folder is used where it is. Detach and Remove leave the file in the project folder.
 
 **Cost and plan:** none.
 
-> **For agents:** `sound_notes_list` (MCP) lists the notes; filter with `scene` and `kind` (`ambient`, `music`, `effects`, `dialogue_sfx`). `sound_note_add` writes one: `scene`, `description`, optional `kind` (default `ambient`), `level` (0 to 100), `loop`, `fadeIn`, `fadeOut`, `file` (an absolute path to attach). `sound_note_update` changes a `note` by id; an empty `file` detaches. `sound_note_remove` deletes one. The last three change the project and may copy a file in; none spends.
+> **For agents:** `sound_notes_list` (MCP) lists the notes with when each starts and ends on the film's clock; filter with `scene` and `kind` (`ambient`, `music`, `effects`, `dialogue_sfx`). `sound_note_add` writes one: `description`, optional `kind` (default `ambient`), `level` (0 to 100), `loop`, `fadeIn`, `fadeOut`, `file` (an absolute path to attach), and where it goes (`scene`, or `anchor`, or `at`: see the next section). `sound_note_update` changes a `note` by id; an empty `file` detaches. `sound_note_remove` deletes one. The last three change the project and may copy a file in; none spends.
+
+## Place sounds on the film
+
+A sound note with a file is heard in Playback and in the Score, with the voices and the music. Where it is heard is where its block sits on the Timeline. This section says how that place is decided and how to set it.
+
+**Where a sound is heard, when you have not placed it**
+
+| Kind | Starts | Lasts |
+|---|---|---|
+| **Ambience** | At the start of its scene | To the end of its scene. With **Loops** off and a shorter file, once through the file. |
+| **Effect**, **Music cue** | At the start of the first line, action or narration at or after its place in the scene. A note added in **Sound** comes after everything, so it starts at the end of the scene. | As long as its file. With no file, 3.0 s on the Timeline (a setting). |
+| **Voice effect**, or any note attached to a line | With its line | As long as its file; with no file, as long as the line |
+
+**To place a sound at an exact moment**
+
+1. On the Timeline, right-click the ruler or an empty part of a lane at the moment you want, and choose **Add Sound Effect Here…**. Choose the file. See "Add a sound effect or a score at a moment" in `03-timing.md`.
+2. Or drag an existing sound's block along the **Sound** lane of the Timeline.
+3. Select the sound in the Score to set its **Level**, **Loops**, **Fade in** and **Fade out**.
+4. Press Play in Playback, or in the Score, to hear it against the dialogue.
+
+A sound placed this way is held against the line, action or narration under it. When an earlier line is voiced again and its length changes, the sound moves with its line. A sound dragged into another scene is pinned at that second of the film instead, and stays there.
+
+**Levels that work**
+
+| Sound | Level |
+|---|---|
+| A spot effect that must be noticed (a door, a shot) | 60 to 100% |
+| An ambience under dialogue | 15 to 35% |
+| A music track or music cue under dialogue | 15 to 35% |
+| Music with no dialogue over it | 60 to 100% |
+
+Nothing lowers music or ambience under the voices automatically. A sound that is cut before its file ends (a hand-set length, or the end of its scene) stops dead unless it has a fade out.
+
+**What it saves:** on the sound note, what it is held against (a line, action, narration or the scene), which edge, and how many seconds from it; or the second it is pinned at; and a length when you trimmed it.
+
+**Cost and plan:** none.
+
+> **For agents:** every placement is one call, and the answer says where the sound landed. Say where with exactly one of: `anchor` (the id of a line, action, narration, shot or scene, from `project_timing` with a `scene`) with `edge` (`start`, the default, or `end`) and `offset` in seconds (negative is before the edge); or `at`, a second of the film, which pins it. With an `anchor` or `at`, `sound_note_add` needs no `scene`. An anchored note moves with what it is held against; a shot given as the anchor is stored as the line or action playing at that moment. `length` sets how long it runs (0 on `sound_note_update` takes a hand-set length away) and `unplace: true` on `sound_note_update` clears a pin or an anchor. The answer's `heard` gives `start`, `end`, `heardSeconds`, `placed`, `movesWithTheStory`, `startsDuring` (the scene, how far into which line, and the shot on screen) and `problems` when something would stop it being heard. `sound_film_mix` (read only) lists every sound of the film in the order it starts; filter with `scene`, `from`, `to`, `kind` or `problems: true`. Work in this order: `project_timing` for the moment, the placing call, then `sound_film_mix` for the scene to check what overlaps. An item's `start` from `project_timing` with a `scene` counts from the start of that scene, where `at` is a second of the whole film: add the scene's `start`, or use `anchor`. No tool plays sound to an agent: say what you placed and ask the person to listen. Full entries are in `11-agents-and-mcp.md`.
 
 ## Change the Sound settings
 
@@ -756,9 +800,10 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 
 **What is heard**
 
-- **The Score plays dialogue takes and music tracks only.** Files attached to ambience, effect and music-cue notes are not played there. Dropping a file on a dashed shape fills it, and it stays silent in the Score.
-- **The Table Read plays one ambience and nothing else from the notes.** It always loops, at 35% of its level.
-- **A sound note's Level, Loops, Fade in and Fade out are stored and exported but not performed** by the Score or the Table Read. Whether Playback or the Timeline performs them is not confirmed.
+- **The Table Read plays one ambience and nothing else from the notes.** It always loops, at 35% of its level, whatever the note's own loop and fades. Effects, music cues and music tracks are heard in the Score and in Playback, not in the Table Read.
+- **Nothing lowers music or ambience under the dialogue.** Each sound plays at its own level. Ducking exists only in the Editor's cut.
+- **A sound's end is checked about 15 times a second.** A sound cut short can run up to 0.07 s over. Starts are exact.
+- **Nobody has compared the mix by ear.** The tests check which sounds start and stop at which moments, not how the result sounds.
 - **At most two ambiences per scene are drawn in the Score.**
 - **The Table Read's add row offers three kinds.** Voice effect can be chosen only afterwards, in the side panel, or with `sound_note_add`.
 
