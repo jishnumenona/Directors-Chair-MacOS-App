@@ -132,7 +132,7 @@ The app's prices do not change with the model you pick, except for dialogue voic
 | **Gemini 3.8 Flash-Lite TTS** | The same way of working, cheaper | About a third less than Flash |
 
 - Sounds marked in a line are read only by the two Gemini 3.8 models. Every other voice, the server's own model included, is given the line's plain words. Marking is described in "Google's Gemini 3.8 voices" in [Sound](06-sound.md#googles-gemini-3-8-voices).
-- A Gemini 3.8 model can be used only once the server offers it. Until then a line sent to it is refused: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The picker shows both models whether or not the server has them.
+- A Gemini 3.8 model can be used only on a server that offers it. The DirectorsChair server has offered both since 30 December 2026. On a server that does not, a line sent to it is refused: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The picker shows both models whether or not the server has them.
 - A line for a Gemini 3.8 model is estimated at ten characters a second and never shown as less than "about $0.01".
 - **Custom…** is offered here as on the other rows. Only the two names above are known to work.
 
@@ -375,7 +375,7 @@ Before you start: Seed-VC must already work in a folder on this Mac. The app doe
 
 1. Open the row's details with **Set Up**.
 2. Beside **Seed-VC folder**, press **Choose…** and choose the folder.
-3. Read the line under it. A working folder reads "Ready. Its program starts with the first take, which takes about 19 seconds longer." and the row's state becomes **Ready · starts when needed**.
+3. Read the line under it. A working folder reads "Ready. Its program starts with the first take, which takes about 15 seconds longer." and the row's state becomes **Ready · starts when needed**.
 
 | The details say | Meaning |
 |---|---|
@@ -386,14 +386,15 @@ Before you start: Seed-VC must already work in a folder on this Mac. The app doe
 | "Changing a take now." | A take is being changed |
 | "The last attempt failed: …" | The program's own message follows |
 
-Other controls: **Change…** names another folder. **Forget** makes the app forget the folder; nothing in the folder is removed. **Stop Its Program**, shown while the program is started, frees about 2.4 GB of memory; the program starts again with the next take.
+Other controls: **Change…** names another folder. **Forget** makes the app forget the folder; nothing in the folder is removed. **Stop Its Program**, shown while the program is started, frees 4 to 7 GB of memory; the program starts again with the next take.
 
 How it runs:
 
 - The app starts the folder's own Python as a separate program and passes it one take at a time. Seed-VC is under the GPL-3.0 licence; the app starts it and does not contain it.
 - The program starts with the first take and stops by itself five minutes after the last one. It also stops when you quit the app.
 - A dialogue voice model that is in memory is let go before the program starts, and the program is stopped before a dialogue voice model loads, unless it is changing a take at that moment. The two do not hold memory together.
-- Speed: about 3.7 times a take's length on an M3 Max with 36 GB of memory, plus about 19 seconds when the program starts.
+- Speed: about 4 times a take's length plus about 6 seconds for each take on an M3 Max with 36 GB of memory (a 3-second line takes about 20 seconds), and about 15 seconds more when the program starts.
+- Memory: the program holds 4 to 7 GB while it is started.
 
 **What it saves:** the folder's path, in the app's preferences on this Mac. It applies to every project.
 
@@ -550,7 +551,7 @@ Prices that disagree:
 - **The Assistant is always costed at one rate.** Its token use is added to the usage figures at $0.30 and $2.50 per million tokens whichever service answered, so the figure is wrong when the Assistant runs on Claude or DeepSeek.
 - **The Assistant's approval cards show online prices for work that will be free.** A picture is listed at about $0.04 and voicing at about $0.30 per 1,000 characters even when the task is set to this Mac.
 - **Prices do not follow the model, except for dialogue voices.** Choosing a larger online model does not change any estimate in the app. Choosing a Gemini 3.8 voice model does: its lines are estimated by the second of sound.
-- **Nothing on this page says whether the server offers the Gemini 3.8 voice models.** The Model picker for Dialogue Voices lists them always. If the server does not have the one you chose, voicing is refused with "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. …" and nothing is spent; **Server default** keeps working. As this is written the server does not offer them yet.
+- **Nothing on this page says whether the server offers the Gemini 3.8 voice models.** The Model picker for Dialogue Voices lists them always. If the server does not have the one you chose, voicing is refused with "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. …" and nothing is spent; **Server default** keeps working. The DirectorsChair server has offered both since 30 December 2026.
 - **Google lists its older voice models for shutdown as early as 30 Jan 2027.** Gemini 2.5 Flash TTS, the server's own voice model today, is one of them.
 
 Settings that do nothing:

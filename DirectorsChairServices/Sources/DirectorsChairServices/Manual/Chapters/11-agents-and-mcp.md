@@ -2033,13 +2033,13 @@ Read-only: no · Changes the project: yes (files) · Spends money: yes, always w
 
 When it speaks, the answer has `path`, `spoken` (`true`), `seconds` (the length of the sound), `model`, `voice`, `direction`, `sounds` (the tags found in the text), `estimatedCost` (from the length of the sound) and a `note`. When the file was already there, it has `path`, `spoken` (`false`), `estimatedCost` 0 and a `note`.
 
-It is refused, and nothing is sent, when `text` is empty, when `path` does not end in `.wav`, or when a tag in the text is not a sound the model knows (it would be read aloud). What the voice service answers is passed on as the refusal. Until the DirectorsChair server offers the Gemini 3.8 models, the answer is "sound_speak: the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent. It works once the server has been updated.", and this tool cannot speak at all: it has no older model to fall back on. The app does not check `voice` against the list: use a name from `sound_voices_list`. Speaking needs the person to be signed in.
+It is refused, and nothing is sent, when `text` is empty, when `path` does not end in `.wav`, or when a tag in the text is not a sound the model knows (it would be read aloud). What the voice service answers is passed on as the refusal. The DirectorsChair server has offered the Gemini 3.8 models since 30 December 2026. On a server that does not, the answer is "sound_speak: the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent. It works once the server has been updated.", and this tool cannot speak at all: it has no older model to fall back on. The app does not check `voice` against the list: use a name from `sound_voices_list`. Speaking needs the person to be signed in.
 
 ### `sound_voice_changer`
 
 Reads the voice changer on this Mac (Seed-VC). A voice changer does not read text: it takes a take that is already voiced and a short recording of another voice, and gives the take back in that voice, with the same words and timing, in any language.
 
-It answers with `model` ("Seed-VC"), `setUp`, `state` (`not set up`, `ready`, `running` while a take is being changed, or `failed`), `folder`, `lacks` (what the folder is missing, when it cannot run), `programStarted` (whether its program is in memory), `measuredSpeed` (3.7: the time a take needs, as a multiple of its length, measured on an M3 Max), `loadingSeconds` (19), `licence`, `about` and a `note`. After a take it adds `device` and `lastSpeed`.
+It answers with `model` ("Seed-VC"), `setUp`, `state` (`not set up`, `ready`, `running` while a take is being changed, or `failed`), `folder`, `lacks` (what the folder is missing, when it cannot run), `programStarted` (whether its program is in memory), `perTakeSeconds` (6) and `measuredSpeed` (4): a take needs about 6 seconds plus 4 times its length, measured on an M3 Max, `loadingSeconds` (15), `licence`, `about` and a `note`. After a take it adds `device` and `lastSpeed`.
 
 With a project open it adds `characters`, one entry for each: `character`, `hasReference`, `reference` (the recording's name), `lines`, `takes` (lines with a take), `changed` (takes in the reference voice as it is now), `changedToAnEarlierReference`, `toChange` and `secondsToChange` (the length of the takes still to change; multiply by `measuredSpeed` for the time).
 
@@ -2060,13 +2060,13 @@ Read-only: no · Changes the project: no (app-wide: a setting of the app on this
 | Parameter | Type | Required | Allowed values or default | Meaning |
 |---|---|---|---|---|
 | `folder` | string | no | — | The Seed-VC folder, as an absolute path. `~` is expanded. An empty string forgets the folder |
-| `stop` | boolean | no | default `false` | Stop the changer's program and free its memory, about 2.4 GB. It starts again with the next take |
+| `stop` | boolean | no | default `false` | Stop the changer's program and free its memory, 4 to 7 GB. It starts again with the next take |
 
 ### `sound_voice_change`
 
 Changes takes that are already voiced into their character's reference voice: the same words and timing, the reference's voice. The reference is the character's recording (`sound_voice_sample`, with or without words) or chosen voice (`sound_voice_choose`). No text is read, so it works on lines in any language, Malayalam included, and on takes from any voice service.
 
-Give `character` to change every take of theirs that is not in the reference voice yet, or `lines` to change those lines, each to its own character's reference. At most 12 takes are changed in one call. The answer's `remaining` says how many are left: call again until it is 0. A call can run for several minutes: each take needs about 3.7 times its length on an M3 Max, plus about 19 seconds once while the program loads.
+Give `character` to change every take of theirs that is not in the reference voice yet, or `lines` to change those lines, each to its own character's reference. At most 12 takes are changed in one call. The answer's `remaining` says how many are left: call again until it is 0. A call can run for several minutes: each take needs about 6 seconds plus 4 times its length on an M3 Max (a 3-second line about 20 seconds, twelve of them about four minutes), plus about 15 seconds once while the program loads.
 
 What happens to takes:
 
@@ -2585,7 +2585,7 @@ What makes this fiddly: a `marked` text must hold the line's words letter for le
 
 ### Give a character an actor's voice in any language
 
-The voice changer changes takes that exist. So the lines are voiced first, by whichever service speaks their language, and their takes are then changed into the actor's voice. It is free and slow: about 3.7 times the length of the takes on an M3 Max. Use a voice only with its owner's permission, and ask the person before you start.
+The voice changer changes takes that exist. So the lines are voiced first, by whichever service speaks their language, and their takes are then changed into the actor's voice. It is free and slow: about 6 seconds a take plus 4 times its length on an M3 Max, so about 20 seconds for a 3-second line. Use a voice only with its owner's permission, and ask the person before you start.
 
 1. `sound_voice_changer`. If `setUp` is false, read `lacks` and `note` and tell the person: Seed-VC has to be installed by them, and `sound_voice_changer_set` with `{"folder": "<path>"}` names its folder. Stop here until it is set up.
 2. `sound_voice_sample` with `{"character": "<name>", "path": "<the recording>"}`. Leave `words` out unless the person gave you the words spoken in it.
@@ -2688,7 +2688,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **Sources do not refresh by themselves.** New takes, pictures and music appear only after `sources_rescan`.
 - **Export has no progress and no cancel**, always covers the whole timeline, and replaces a file at the same path.
 - **Two prices for dialogue voices.** Every voicing tool estimates $0.30 per 1,000 characters, while the usage figure in the app's toolbar counts speech at $0.015 per 1,000 characters. With a Gemini 3.8 voice model the tools estimate by the second of sound instead. The server's accounting decides what is charged.
-- **The Gemini 3.8 voices need the DirectorsChair server to offer them.** `sound_voice_engine_set` accepts the model either way. Until the server has been updated, `sound_lines_voice` and `sound_line_perform` voice nothing with such a model chosen, and `sound_speak` cannot speak at all. The first two report "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. …"; `sound_speak` reports "the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent." No tool reads which voice models the server offers. As this is written the server does not offer them yet, so nothing has been voiced with them through the app.
+- **The Gemini 3.8 voices need a server that offers them.** The DirectorsChair server has since 30 December 2026. `sound_voice_engine_set` accepts the model either way. On a server that does not offer it, `sound_lines_voice` and `sound_line_perform` voice nothing with such a model chosen, and `sound_speak` cannot speak at all. The first two report "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. …"; `sound_speak` reports "the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent." No tool reads which voice models the server offers. Malayalam lines have been spoken with Gemini 3.8 Flash TTS through `sound_speak`; as this is written nobody has yet judged them by ear.
 - **Marked sounds are read only by a Gemini 3.8 model.** With the server's own Google model, with ElevenLabs and on this Mac, a line is spoken from its plain words, and `sound_line_voice_plan` warns for the server's own model.
 - **`sound_speak` cannot be checked before it spends, and you cannot hear the result.** It has no dry run. Speak a few lines, ask the person to listen, then go on.
 - **`sound_takes_export` writes over files of the same name** in the folder, and reports a line without a take in `lines.csv` and `notExported` instead of failing.
@@ -2698,7 +2698,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **The voice-copying model speaks only for characters with a chosen voice.** Download `copy` when you use `sound_voice_choose` or `sound_voice_sample`; for every other character it changes nothing.
 - **A recording copies a voice only for lines the copying model can speak.** For lines in an Indian script `sound_voice_sample` changes nothing about how they are spoken: svara-TTS speaks those in a voice of its own. `sound_voice_change` can change their takes afterwards.
 - **The voice changer is not installed by any tool.** `sound_voice_changer_set` names a Seed-VC folder that already works; the person installs Seed-VC.
-- **`sound_voice_change` is slow and changes at most 12 takes a call.** About 3.7 times each take's length, measured on one Mac (an M3 Max with 36 GB). Call again while `remaining` is above 0.
+- **`sound_voice_change` is slow and changes at most 12 takes a call.** About 6 seconds a take plus 4 times its length, measured on one Mac (an M3 Max with 36 GB). Call again while `remaining` is above 0.
 - **A changed take keeps the timing and performance of the take it was made from**, and is at 44.1 kHz where voiced takes are at 24 kHz. `sound_take_use` with a `phrase` refuses to join sound at two rates.
 - **Nothing checks that a changed take sounds like the reference.** The tools check only that sound came back. A person has to listen.
 - **`picture_generate` cannot be made to report its cost first**, and its pictures stay loose in the edit's sources until you store a path with `project_put`.

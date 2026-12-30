@@ -265,6 +265,52 @@ final class VoiceChangerTests: XCTestCase {
         XCTAssertEqual(VoiceChanger.matched([0.1, .nan, -0.1], to: [0, 0, 0]), [0.1, 0, -0.1])
     }
 
+    /// What the real model gave on 30 Dec 2026: a take 3 dB quieter than its
+    /// source whose loudest moments are already at full scale. Turned up as a
+    /// whole it would clip, and held under the ceiling as a whole it stays 3 dB
+    /// short. Only the loudest moments are held down; the take gets its level.
+    func testAQuietTakeWithLoudMomentsGetsItsLevelWithoutClipping() {
+        let rate = 44_100
+        let source = tone(2, level: 0.3, rate: rate)
+        var changed = tone(2, hz: 300, level: 0.3 * Float(pow(10, -3.0 / 20)), rate: rate)
+        for burst in stride(from: 2_000, to: changed.count - 100, by: 9_000) {
+            for index in burst..<(burst + 20) { changed[index] = index % 2 == 0 ? 1.0 : -1.0 }
+        }
+        let matched = VoiceChanger.matched(changed, to: source)
+        XCTAssertEqual(matched.count, changed.count)
+        XCTAssertLessThanOrEqual(matched.map(abs).max() ?? 9, 0.98)
+        XCTAssertEqual(Double(level(matched) / level(source)), 1, accuracy: 0.02, "within 0.2 dB of the source")
+        // Away from a loud moment the sound is only turned up: the same shape, one gain.
+        let gain = matched[1_000] / changed[1_000]
+        XCTAssertGreaterThan(gain, 1.3)
+        for index in [500, 1_200, 6_000, 40_000, 80_000] where abs(changed[index]) > 0.01 {
+            XCTAssertEqual(matched[index] / changed[index], gain, accuracy: 0.001, "sample \(index)")
+        }
+
+        // The limiter by itself: nothing passes the ceiling, a sound under it is untouched,
+        // and the gain eases in and out instead of jumping.
+        XCTAssertEqual(VoiceChanger.limited([0.1, -0.5, 0.9]), [0.1, -0.5, 0.9])
+        var spike = [Float](repeating: 0.5, count: 2_000)
+        spike[1_000] = 2
+        let held = VoiceChanger.limited(spike)
+        XCTAssertLessThanOrEqual(held.map(abs).max() ?? 9, 0.98)
+        XCTAssertEqual(held[0], 0.5)
+        XCTAssertEqual(held[1_999], 0.5)
+        XCTAssertEqual(held[700], 0.5, "more than two reaches away it is left alone")
+        XCTAssertLessThan(held[990], 0.5)
+        let steps = zip(held.dropFirst(), held).map { abs($0 - $1) }
+        XCTAssertLessThan(steps.enumerated().filter { $0.offset != 999 && $0.offset != 1_000 }.map(\.element).max() ?? 1, 0.01)
+    }
+
+    func testTheTimeATakeNeedsCountsEveryTakeAndItsLength() {
+        // Measured with the models loaded: 3.4 s in 16 to 23 s, 20.1 s in 83 s.
+        XCTAssertEqual(VoiceChanger.estimate(seconds: 3.4, takes: 1, loaded: true), 19.6, accuracy: 0.01)
+        XCTAssertEqual(VoiceChanger.estimate(seconds: 20.1, takes: 1, loaded: true), 86.4, accuracy: 0.01)
+        // Forty-two short takes cost more than their length alone, and the first one loads the models.
+        XCTAssertEqual(VoiceChanger.estimate(seconds: 150, takes: 42, loaded: false), 42 * 6 + 150 * 4 + 15, accuracy: 0.01)
+        XCTAssertEqual(VoiceChanger.speedWords, "about 6 seconds a take plus 4 times its length")
+    }
+
     func testChangingAFileGoesThroughTheSeam() async throws {
         let changer = ScriptedChanger()
         let take = try sound("take.wav", seconds: 3, level: 0.25)
@@ -793,7 +839,8 @@ final class VoiceChangerTests: XCTestCase {
         XCTAssertEqual(state["state"]?.stringValue, "not set up")
         XCTAssertEqual(state["lacks"]?.arrayValue?.compactMap(\.stringValue), ["a Seed-VC folder (none is chosen)"])
         XCTAssertEqual(state["licence"]?.stringValue, "GPL-3.0")
-        XCTAssertEqual(state["measuredSpeed"]?.doubleValue, 3.7)
+        XCTAssertEqual(state["measuredSpeed"]?.doubleValue, 4)
+        XCTAssertEqual(state["perTakeSeconds"]?.doubleValue, 6)
         XCTAssertTrue(state["note"]?.stringValue?.contains("sound_voice_changer_set") ?? false)
         XCTAssertNil(state["characters"], "no project is open")
 

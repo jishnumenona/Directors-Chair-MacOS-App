@@ -134,17 +134,33 @@ public enum VoiceChanger {
         await LocalVoiceEngine.shared.release()
     }
 
-    // What is known about Seed-VC on this Mac (measured 30 Dec 2026, M3 Max, macOS 15.0).
+    // What is known about Seed-VC on this Mac. Measured through the app on
+    // 30 Dec 2026 (M3 Max, 36 GB, macOS 15.0), with its models loaded, on
+    // takes of 1.5, 3.4, 5.9, 8.3, 11.6 and 20.1 seconds: 10, 16, 26, 36, 48
+    // and 83 seconds in one run, and 16, 23, 35, 52, 49 and 83 in another
+    // while the Mac was busier. So about 4 times a take's length plus 4 to 12
+    // seconds for each take, which matters most for short lines. The first
+    // take of a run took 8 to 14 seconds more.
     public static let modelName = "Seed-VC"
-    /// Seconds of work for a second of sound.
-    public static let measuredSpeed = 3.7
+    /// Seconds every take costs, whatever its length.
+    public static let perTakeSeconds = 6.0
+    /// Seconds of work for a second of sound, on top of `perTakeSeconds`.
+    public static let measuredSpeed = 4.0
     /// Loading the models, once, when the program starts.
-    public static let loadingSeconds = 19.0
+    public static let loadingSeconds = 15.0
+    /// What its program holds while its models are loaded (measured: 4.4 GB
+    /// after short takes, 6.9 GB after a 20-second one).
+    public static let memoryWords = "4 to 7 GB"
     public static let licence = "GPL-3.0"
 
-    /// About how long changing takes of this total length takes, in seconds.
-    public static func estimate(seconds: Double, loaded: Bool) -> Double {
-        seconds * measuredSpeed + (loaded ? 0 : loadingSeconds)
+    /// "about 6 seconds a take plus 4 times its length".
+    public static var speedWords: String {
+        "about \(Int(perTakeSeconds)) seconds a take plus \(String(format: "%g", measuredSpeed)) times its length"
+    }
+
+    /// About how long changing this many takes of this total length takes, in seconds.
+    public static func estimate(seconds: Double, takes: Int, loaded: Bool) -> Double {
+        Double(max(0, takes)) * perTakeSeconds + seconds * measuredSpeed + (loaded ? 0 : loadingSeconds)
     }
 
     /// "about 4 minutes", "about 40 seconds".
@@ -166,9 +182,13 @@ public enum VoiceChanger {
         }
     }
 
-    /// The changer's answer set to the level of the take it was made from.
-    /// Seed-VC's takes come out 3 to 4 dB louder than what they were given;
-    /// left like that, a changed line would jump out of its scene.
+    /// The changer's answer set to the level of the take it was made from,
+    /// so that a changed line does not jump out of its scene. Seed-VC does
+    /// not keep the level: its takes have come back 3 to 4 dB louder, and
+    /// (30 Dec 2026, through the app) 1 to 3 dB quieter with their loudest
+    /// moments at full scale. Turning such a take up as a whole would clip
+    /// it, so only the moments that would pass the ceiling are held down
+    /// (`limited`), and the rest of the take gets the level of its source.
     public static func matched(_ changed: [Float], to source: [Float]) -> [Float] {
         func level(_ samples: [Float]) -> (average: Float, peak: Float) {
             var sum: Double = 0
@@ -179,11 +199,54 @@ public enum VoiceChanger {
             }
             return (samples.isEmpty ? 0 : Float((sum / Double(samples.count)).squareRoot()), peak)
         }
-        let was = level(source), now = level(changed)
-        guard was.average > 0.0005, now.average > 0.0005, now.peak > 0 else { return changed.map { $0.isFinite ? $0 : 0 } }
-        // Never so far up that the loudest moment clips.
-        let gain = min(was.average / now.average, 0.98 / now.peak)
-        return changed.map { $0.isFinite ? $0 * gain : 0 }
+        let clean = changed.map { $0.isFinite ? $0 : 0 }
+        let was = level(source), raw = level(clean)
+        guard was.average > 0.0005, raw.average > 0.0005, raw.peak > 0 else { return clean }
+        // Never more than 12 dB up: a take that came back nearly silent is not turned into noise.
+        let most: Float = 4
+        var gain = min(was.average / raw.average, most)
+        var result = limited(clean.map { $0 * gain })
+        // Holding the loudest moments down takes a little off the level; it is given back.
+        for _ in 0..<2 {
+            let now = level(result).average
+            guard now > 0, abs(was.average / now - 1) > 0.01, gain < most else { break }
+            gain = min(gain * was.average / now, most)
+            result = limited(clean.map { $0 * gain })
+        }
+        return result
+    }
+
+    /// A sound held under the ceiling: only the moments that pass it are
+    /// turned down, beginning `reach` samples before (3 ms at 44.1 kHz) and
+    /// easing back as long after. Everything else is left as it is.
+    static func limited(_ samples: [Float], ceiling: Float = 0.98, reach: Int = 132) -> [Float] {
+        let count = samples.count
+        guard count > 0, reach > 0, samples.contains(where: { abs($0) > ceiling }) else { return samples }
+        // What each sample needs by itself.
+        let need = samples.map { abs($0) > ceiling ? ceiling / abs($0) : 1 }
+        // The least of those within reach on either side.
+        var least = [Float](repeating: 1, count: count)
+        var queue: [Int] = []
+        var head = 0, next = 0
+        for index in 0..<count {
+            let last = min(count - 1, index + reach)
+            while next <= last {
+                while queue.count > head, need[queue[queue.count - 1]] >= need[next] { queue.removeLast() }
+                queue.append(next)
+                next += 1
+            }
+            while queue[head] < index - reach { head += 1 }
+            least[index] = need[queue[head]]
+        }
+        // Eased over the same reach, so the gain moves smoothly. Every value
+        // averaged here is at most what this sample needs, so nothing passes the ceiling.
+        var sums = [Double](repeating: 0, count: count + 1)
+        for index in 0..<count { sums[index + 1] = sums[index] + Double(least[index]) }
+        return (0..<count).map { index in
+            let from = max(0, index - reach), to = min(count - 1, index + reach)
+            let gain = Float((sums[to + 1] - sums[from]) / Double(to - from + 1))
+            return min(max(samples[index] * gain, -ceiling), ceiling)
+        }
     }
 
     /// Changes a sound file into the voice of another and sets the result

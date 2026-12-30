@@ -398,11 +398,11 @@ struct AIServicesPane: View {
                             }
                         }
                         .controlSize(.small)
-                        .help("Frees about 2.4 GB of memory. It starts again with the next take.")
+                        .help("Frees \(VoiceChanger.memoryWords) of memory. It starts again with the next take.")
                     }
                 }
             }
-            Text("About \(String(format: "%.1f", VoiceChanger.measuredSpeed)) times a take's length on an M3 Max, plus about \(Int(VoiceChanger.loadingSeconds)) seconds when its program starts. Free; nothing leaves this Mac. Seed-VC is a separate program under the \(VoiceChanger.licence) licence: Directors Chair starts it and does not contain it. Use a voice only with its owner's permission.")
+            Text("On an M3 Max, \(VoiceChanger.speedWords): a 3-second line takes about 20 seconds. About \(Int(VoiceChanger.loadingSeconds)) seconds more when its program starts. Free; nothing leaves this Mac. Seed-VC is a separate program under the \(VoiceChanger.licence) licence: Directors Chair starts it and does not contain it. Use a voice only with its owner's permission.")
                 .font(.system(size: 9))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -538,7 +538,7 @@ struct SoundCastView: View {
                                 }
                                 .buttonStyle(SoundButtonStyle(kind: .tinted))
                                 .disabled(desk.isBusy)
-                                .help("Changes \(person.name)'s \(takes.toChange == 1 ? "take" : "takes") into this voice, one after another: \(VoiceChanger.roughly(VoiceChanger.estimate(seconds: takes.secondsToChange, loaded: changerStatus?.loaded ?? false))). Each take as it is now is kept and can be put back.")
+                                .help("Changes \(person.name)'s \(takes.toChange == 1 ? "take" : "takes") into this voice, one after another: \(VoiceChanger.roughly(VoiceChanger.estimate(seconds: takes.secondsToChange, takes: takes.toChange, loaded: changerStatus?.loaded ?? false))). Each take as it is now is kept and can be put back.")
                                 .accessibilityIdentifier("sound-cast-change-voice")
                             }
                             if takes.restorable > 0 {
@@ -571,7 +571,7 @@ struct SoundCastView: View {
         if takes.toChange == 0 {
             words.append(takes.voiced == 1 ? "\(name)'s one take is in this voice." : "All \(takes.voiced) of \(name)'s takes are in this voice.")
         } else {
-            let time = VoiceChanger.roughly(VoiceChanger.estimate(seconds: takes.secondsToChange, loaded: changerStatus?.loaded ?? false))
+            let time = VoiceChanger.roughly(VoiceChanger.estimate(seconds: takes.secondsToChange, takes: takes.toChange, loaded: changerStatus?.loaded ?? false))
             words.append("The voice changer gives \(name)'s \(takes.toChange == 1 ? "take" : "\(takes.toChange) takes") this voice: the same words and timing, in any language. It takes \(time), and each take as it is now is kept.")
         }
         if takes.changedEarlier > 0 {

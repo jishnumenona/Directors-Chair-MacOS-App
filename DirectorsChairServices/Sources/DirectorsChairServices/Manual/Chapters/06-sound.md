@@ -313,7 +313,7 @@ How takes are treated:
 - A line that is changed a second time is changed from its original take, never from changed sound.
 - A line voiced again after a change counts as not changed, and **Change N takes** includes it.
 - When the character's recording is replaced, the takes changed to the old one are reported ("3 are in the voice of an earlier recording.") and **Change N takes** changes them to the new one.
-- A changed take is set to the loudness of the take it was made from.
+- A changed take is set to the loudness of the take it was made from. Where turning it up would distort it, only its loudest moments are held down.
 
 What this part can say:
 
@@ -326,7 +326,7 @@ What this part can say:
 
 A run ends by itself when three takes in a row fail.
 
-**How long it takes:** on an M3 Max with 36 GB of memory, about 3.7 times the length of each take, plus about 19 seconds once while the program loads its models. Two minutes of takes need about eight minutes. The program keeps about 2.4 GB of memory for five minutes after its last take, then stops by itself.
+**How long it takes:** on an M3 Max with 36 GB of memory, about 4 times the length of each take plus about 6 seconds for every take, and about 15 seconds once while the program loads its models. A 3-second line took 16 to 25 seconds in trials; a 20-second one took 83 seconds. Forty lines of 3 to 4 seconds need about 13 minutes. The program keeps 4 to 7 GB of memory for five minutes after its last take, then stops by itself.
 
 **What it saves:** each changed take is a new file in the line's takes folder (`assets/audio/dialogues/takes/<line uuid>/`), listed in `takes.json` with the take it was made from, and the line's own file becomes a copy of it. A changed take is a WAV file at 44.1 kHz, mono, 16-bit. The keys are in [The project file](12-project-file.md#sound).
 
@@ -973,7 +973,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **At most 15 seconds of a recording are used, and Qwen3-TTS Voice Copy needs its words typed.** The app does not write the words down for you. A recording kept without its words serves the voice changer only.
 - **A take longer than 15 seconds cannot be chosen as a voice.**
 - **The voice changer needs Seed-VC, which you install yourself.** The app does not download or install it yet; it runs the folder you name in Settings › AI Services. Until then **Takes in this voice** only says what is missing.
-- **The voice changer is slow.** About 3.7 times a take's length, measured on an M3 Max with 36 GB of memory and macOS 15.0. No other Mac has been measured.
+- **The voice changer is slow, and slowest on short lines.** About 4 times a take's length plus 4 to 12 seconds for each take, measured twice on six takes of 1.5 to 20 seconds on an M3 Max with 36 GB of memory and macOS 15.0. A busy Mac is slower. No other Mac has been measured.
 - **The voice changer keeps a take's timing and performance.** It cannot change the pace, lift a flat reading or add an emotion. A slow take stays slow in the new voice.
 - **Whether a changed take sounds like the reference is for you to hear.** The app checks only that sound came back, and sets its loudness. Change a few takes and listen before you change a film.
 - **A changed take is at 44.1 kHz; a voiced take is at 24 kHz.** Both play everywhere in the app. **Use this part** refuses to join a phrase from a 24 kHz answer into a changed take: put the original back, direct the phrase there, then change the take again.
@@ -981,7 +981,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **Changing takes has one button, for a whole character.** One line, a second pass over takes already changed, more steps and a pitch shift are reached only by the MCP tool `sound_voice_change`.
 - **New takes are not changed by themselves.** After voicing a line again, press **Change N takes** again.
 - **The voice changer is in the desktop app only.**
-- **The Gemini 3.8 voices work only once the DirectorsChair server has been updated to offer them.** Until then, with one of them chosen, every line is refused and nothing is spent: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The Model picker offers them whether or not the server has them. As this is written the server does not offer them yet, so no line has been voiced with them through the app and nobody has heard the result.
+- **The Gemini 3.8 voices need a server that offers them.** The DirectorsChair server has offered both since 30 December 2026. If the server the app talks to does not, every line sent with one of them chosen is refused and nothing is spent: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The Model picker offers them whether or not the server has them. Malayalam lines have been spoken with Gemini 3.8 Flash TTS through the app; as this is written nobody has yet judged them by ear.
 - **Sounds marked in a line are read only by a Gemini 3.8 model.** Every other voice speaks the line's plain words. Marks stop being used, without a message on the line, once the line's words are edited.
 - **A Google voice is a fixed person, with a Gemini 3.8 model too.** The direction changes the performance, not who is heard: choose a named voice that fits the character.
 - **Google does not copy a recording.** An actor's recording is copied only on this Mac, by Qwen3-TTS Voice Copy, and not for lines in an Indian script. A Malayalam line voiced by Google is spoken in one of the 30 named voices. The voice changer can then change that take into the recording's voice.
