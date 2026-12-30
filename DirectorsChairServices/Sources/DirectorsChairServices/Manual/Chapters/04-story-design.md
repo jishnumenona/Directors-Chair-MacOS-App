@@ -269,6 +269,7 @@ How the angles stay the same person:
 
 - **Online**, the prompt says to draw "the EXACT SAME person as shown in the reference image" and to match the face, skin tone, hair, clothing and art style.
 - **On this Mac**, an angle with a reference does not use the Look. It follows the reference's own style: a photo base gives photo angles, an ink base gives ink angles.
+- **With your ComfyUI**, the app also says each turned view by what the camera sees, first and last ("the head is turned a full 90 degrees to face the left edge of the frame … not a front view"). A left view faces the left edge of the picture and a right view the right edge. Look at each angle after it is drawn: a small local model can still return the front portrait, and **Redo** draws it again.
 - Because Front and a generated base share one file, regenerate **Front** before the other angles, not after them.
 - Only the base picture (or, failing that, the Front angle) is ever used as a reference for shots and scenes. The other five angles are for people to look at.
 

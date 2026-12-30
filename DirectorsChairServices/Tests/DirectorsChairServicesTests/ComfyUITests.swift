@@ -676,6 +676,59 @@ final class ComfyPlanTests: XCTestCase {
         XCTAssertEqual(edit.prompt, "the picture")
     }
 
+    // MARK: A person's turned views (29 Dec 2026: both profiles came out as the front portrait)
+
+    func testATurnedViewOfAPersonIsSaidFirstAndLastInWhatTheCameraSees() throws {
+        let sandbox = try ComfySandbox()
+        let settings = sandbox.settings
+        let entries = ComfyLibrary.workflows(in: settings)
+        let words = "Character reference, front-facing portrait: a 36-year-old woman.\n\nSame person as the reference image, exact left profile, identical appearance and lighting."
+        // As the surfaces ask: the person's front portrait attached, the angle as the brief's framing.
+        func plan(_ angle: String, portrait: Bool = true) throws -> ComfyImageEngine.Plan {
+            var request = ImageGenerationRequest(prompt: words, provider: .comfyUI)
+            if portrait { request.referenceImageBase64 = Data("front".utf8).base64EncodedString() }
+            request.brief = VisualBrief(purpose: .character, subject: "a 36-year-old woman",
+                                        framing: StoryboardSubjects.characterFraming(angle: angle))
+            return try ComfyImageEngine.plan(for: request, settings: settings, entries: entries)
+        }
+        let expected: [(angle: String, first: String, last: String)] = [
+            ("profile_left", "Side view of the head and shoulders, in profile:", "facing the left edge of the frame, not a front view."),
+            ("profile_right", "Side view of the head and shoulders, in profile:", "facing the right edge of the frame, not a front view."),
+            ("three_quarter_left", "Three-quarter view of the head and shoulders:", "toward the left edge of the frame, not a front view."),
+            ("three_quarter_right", "Three-quarter view of the head and shoulders:", "toward the right edge of the frame, not a front view."),
+            ("back", "Back view of the head and shoulders:", "the face is not visible."),
+        ]
+        for (angle, first, last) in expected {
+            for portrait in [true, false] {
+                let made = try plan(angle, portrait: portrait)
+                XCTAssertTrue(made.prompt.hasPrefix(first), "\(angle): \(made.prompt.prefix(80))")
+                XCTAssertTrue(made.prompt.hasSuffix(last), "\(angle): \(made.prompt.suffix(80))")
+                XCTAssertTrue(made.prompt.contains(words), "the person's own words stay whole")
+                XCTAssertEqual(made.compose, portrait)
+                XCTAssertEqual(made.fixedLine, .lookOnly(people: true))
+            }
+        }
+        XCTAssertTrue(try plan("profile_right").prompt.contains("to face the right edge of the frame"))
+        // The front portrait is asked for as before.
+        XCTAssertEqual(try plan("base").prompt, words)
+        XCTAssertEqual(try plan("front", portrait: false).prompt, words)
+
+        // Only a person's own picture: a costume's back view and a shot keep their words.
+        var costume = ImageGenerationRequest(prompt: "the costume", provider: .comfyUI)
+        costume.brief = VisualBrief(purpose: .costume, subject: "a coat", framing: StoryboardSubjects.costumeFraming(angle: "back"))
+        XCTAssertEqual(try ComfyImageEngine.plan(for: costume, settings: settings, entries: entries).prompt, "the costume")
+        var shot = ImageGenerationRequest(prompt: "the shot", provider: .comfyUI)
+        shot.brief = VisualBrief(purpose: .shot, subject: "a quay", framing: "profile shot, at eye level")
+        XCTAssertFalse(try ComfyImageEngine.plan(for: shot, settings: settings, entries: entries).prompt.contains("Side view of the head"))
+
+        // An edit of a person's picture is never reworded.
+        var edit = ImageGenerationRequest(prompt: "remove the scarf", provider: .comfyUI)
+        edit.referenceImageBase64 = Data("front".utf8).base64EncodedString()
+        edit.isEdit = true
+        edit.brief = VisualBrief(purpose: .character, subject: "a woman", framing: StoryboardSubjects.characterFraming(angle: "profile_left"))
+        XCTAssertEqual(try ComfyImageEngine.plan(for: edit, settings: settings, entries: entries).prompt, "remove the scarf")
+    }
+
     // MARK: A shot's words for ComfyUI (28 Dec 2026: the scene's costume never reached the model)
 
     func testAShotCarriesItsCastAndWardrobeInWordsAndItsOwnPictureList() throws {

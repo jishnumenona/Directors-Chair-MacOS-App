@@ -88,6 +88,35 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         return framing
     }
 
+    /// A person's turned view (three-quarter, profile, back) in words a
+    /// local model follows: said first, and again as the last word.
+    ///
+    /// The surfaces ask for "the same person as the reference image, exact
+    /// left profile" after the person's description, with the front
+    /// portrait attached. FLUX.2 klein drew the front portrait again for
+    /// both profiles of two people and for one back view of two (29 Dec
+    /// 2026); with the view described by what the camera sees, first and
+    /// last, the same request gave a true profile. Left and right are the
+    /// edges of the frame, which is how the model reads them.
+    static func view(of request: ImageGenerationRequest) -> (first: String, last: String)? {
+        guard let brief = request.brief, brief.purpose == .character,
+              let framing = brief.framing?.lowercased() else { return nil }
+        let edge = framing.contains("right") ? "right" : "left"
+        if framing.contains("profile") {
+            return ("Side view of the head and shoulders, in profile: the head is turned a full 90 degrees to face the \(edge) edge of the frame, so the camera sees one ear, one eye, and the outline of the forehead, nose and chin.",
+                    "The picture is a side view in profile, facing the \(edge) edge of the frame, not a front view.")
+        }
+        if framing.contains("three-quarter") {
+            return ("Three-quarter view of the head and shoulders: the head and shoulders are turned halfway toward the \(edge) edge of the frame, so the camera sees both eyes and the far cheek is narrow.",
+                    "The picture is a three-quarter view, turned halfway toward the \(edge) edge of the frame, not a front view.")
+        }
+        if framing.hasPrefix("back view") {
+            return ("Back view of the head and shoulders: the person stands with their back to the camera and faces away from it, so the camera sees the back of the head, the neck and the shoulders, and no face.",
+                    "The picture is a back view, seen from behind: the face is not visible.")
+        }
+        return nil
+    }
+
     /// What the picture is of: what the surface said, or, when it said
     /// nothing, what its prompt shows (the same reading the model inside
     /// the app uses, so a prop asked for without a brief is still a prop).
@@ -178,7 +207,9 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
         let pictures = references.pictures
         /// A new picture drawn from reference pictures, at the requested shape.
         let empty = Self.emptiness(for: request)
-        let asked = empty.isEmpty ? request.prompt : request.prompt + "\n\n" + empty
+        let view = Self.view(of: request)
+        var asked = empty.isEmpty ? request.prompt : request.prompt + "\n\n" + empty
+        if let view { asked = view.first + " " + asked + "\n\n" + view.last }
         func composing(with edit: ComfyWorkflowEntry) -> Plan {
             let count = min(pictures.count, edit.workflow.pictureSlots)
             // The place first (its plain picture or a camera angle's), then
@@ -202,14 +233,17 @@ public struct ComfyImageEngine: ComfyImageGenerating, @unchecked Sendable {
             // named: "keep its layout" about the place is otherwise the
             // last word on how the picture is framed.
             if let framing { words = framing.prefix(1).uppercased() + framing.dropFirst() + ". " + words }
+            if let view { words = view.first + " " + words }
             if let cast { words += "\n\n" + cast }
             if !empty.isEmpty { words += "\n\n" + empty }
             var legend = Self.legend(for: labels, dressedByText: cast?.contains("wearing ") ?? false)
             if let framing, !legend.isEmpty {
                 legend += " The place is where the scene happens; the framing is this: \(framing)."
             }
+            var text = legend.isEmpty ? words : words + "\n\n" + legend
+            if let view { text += "\n\n" + view.last }
             return Plan(entry: edit, pictures: chosen.map(\.0), width: size.width, height: size.height,
-                        compose: true, prompt: legend.isEmpty ? words : words + "\n\n" + legend,
+                        compose: true, prompt: text,
                         fixedLine: .lookOnly(people: Self.showsPeople(request, labels: labels)))
         }
         let generate = ComfyLibrary.chosen(.generate, in: settings, from: entries)
