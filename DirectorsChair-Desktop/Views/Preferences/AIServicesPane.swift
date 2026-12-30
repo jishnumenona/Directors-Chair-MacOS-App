@@ -27,6 +27,9 @@ struct AIServicesPane: View {
     /// The engines whose details are open. Settable so a caller can open one (the Sound settings link, tests).
     @State var expanded: Set<AILocalEngine> = []
     @State private var facts = MacFacts.current
+    /// The Seed-VC folder (DC-0196): the same storage VoiceChangerInstall reads.
+    @AppStorage(VoiceChangerInstall.folderKey) private var changerFolder = ""
+    @State private var changerStatus: VoiceChangerStatus?
 
     private var readiness: AILocalReadiness {
         AILocalReadiness(localText: health.insightsAvailability == .ready,
@@ -162,7 +165,8 @@ struct AIServicesPane: View {
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(users.isEmpty ? "Not used by any task"
+                    Text(engine == .voiceChanger ? "Used from Sound › Cast, and by agents"
+                         : users.isEmpty ? "Not used by any task"
                          : "Used for: " + users.map(\.title).joined(separator: ", "))
                         .font(.system(size: 9, weight: .medium))
                         .foregroundColor(users.isEmpty ? .secondary : .accentColor)
@@ -191,6 +195,7 @@ struct AIServicesPane: View {
                     case .storyboard: storyboardDetail
                     case .comfyUI: ComfyUISettingsView(model: comfy)
                     case .localVoice: localVoiceDetail
+                    case .voiceChanger: voiceChangerDetail
                     case .systemVoice: EmptyView()
                     }
                 }
@@ -219,6 +224,7 @@ struct AIServicesPane: View {
         case .localVoice:
             let ready = LocalVoiceCatalog.options.filter { health.voiceStates[$0.id] == .ready }
             return ready.isEmpty ? "" : ready.map(\.displayName).joined(separator: " + ")
+        case .voiceChanger: return VoiceChanger.modelName
         case .systemVoice: return "macOS"
         }
     }
@@ -247,6 +253,12 @@ struct AIServicesPane: View {
             if !comfy.isConfigured { return ("Not set up", .idle, "Set Up") }
             if comfy.running == true { return ("Running", .good, "Settings") }
             return (comfy.settings.startWhenNeeded ? "Ready · starts when needed" : "Not running", .good, "Settings")
+        case .voiceChanger:
+            let install = VoiceChangerInstall(folder: changerFolder.isEmpty ? nil : URL(fileURLWithPath: changerFolder, isDirectory: true))
+            if install.folder == nil { return ("Not set up", .idle, "Set Up") }
+            if !install.isReady { return ("Folder incomplete", .warning, "Why") }
+            if case .running? = changerStatus?.state { return ("Changing a take", .busy, "Settings") }
+            return (changerStatus?.loaded == true ? "Running" : "Ready · starts when needed", .good, "Settings")
         case .localText, .storyboard, .localVoice:
             switch engineAvailability(engine) {
             case .ready: return ("Ready", .good, "Settings")
@@ -309,6 +321,98 @@ struct AIServicesPane: View {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.system(size: 10)).foregroundColor(.orange)
             }
         }
+    }
+
+    /// The voice changer (DC-0196): the Seed-VC folder it runs from, what
+    /// that folder lacks when it cannot run, and its program when started.
+    private var voiceChangerDetail: some View {
+        let install = VoiceChangerInstall(folder: changerFolder.isEmpty ? nil : URL(fileURLWithPath: changerFolder, isDirectory: true))
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("A voice changer does not read text. It takes a take that is already voiced, by any model or service, and gives it back in the voice of a recording: the same words and timing, in any language. Give a character a recording in Sound › Cast, voice their lines, then change their takes there.")
+                .font(.system(size: 10))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Text("Seed-VC folder").font(.system(size: 10)).foregroundColor(.secondary).frame(width: 96, alignment: .leading)
+                Text(changerFolder.isEmpty ? "Not chosen" : (changerFolder as NSString).abbreviatingWithTildeInPath)
+                    .font(.system(size: 10))
+                    .foregroundColor(changerFolder.isEmpty ? .secondary : .primary)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(changerFolder)
+                    .accessibilityIdentifier("voice-changer-folder")
+                Spacer()
+                Button(changerFolder.isEmpty ? "Choose…" : "Change…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    panel.allowsMultipleSelection = false
+                    panel.message = "Choose the folder where Seed-VC is installed: the one that holds inference.py, .venv and checkpoints."
+                    if panel.runModal() == .OK, let folder = panel.url {
+                        Task {
+                            // A program started from the folder before is let go.
+                            await VoiceChanger.shared.stop()
+                            VoiceChangerInstall.choose(folder)
+                            changerStatus = await VoiceChanger.shared.status()
+                        }
+                    }
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("voice-changer-choose")
+                if !changerFolder.isEmpty {
+                    Button("Forget") {
+                        Task {
+                            await VoiceChanger.shared.stop()
+                            VoiceChangerInstall.choose(nil)
+                            changerStatus = await VoiceChanger.shared.status()
+                        }
+                    }
+                    .controlSize(.small)
+                    .help("Directors Chair forgets the folder. Nothing in it is removed.")
+                }
+            }
+            if install.folder == nil {
+                Text("Directors Chair does not download Seed-VC yet. Choose a folder where it already works: its program (inference.py), its own Python environment (.venv) and its weights (checkpoints).")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let problem = install.problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 10))
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("voice-changer-problem")
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    Label(VoiceChanger.words(for: changerStatus ?? VoiceChangerStatus(state: .ready)),
+                          systemImage: changerFailed ? "exclamationmark.triangle" : "checkmark.circle")
+                        .font(.system(size: 10))
+                        .foregroundColor(changerFailed ? .orange : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("voice-changer-state")
+                    Spacer()
+                    if changerStatus?.loaded == true {
+                        Button("Stop Its Program") {
+                            Task {
+                                await VoiceChanger.shared.stop()
+                                changerStatus = await VoiceChanger.shared.status()
+                            }
+                        }
+                        .controlSize(.small)
+                        .help("Frees about 2.4 GB of memory. It starts again with the next take.")
+                    }
+                }
+            }
+            Text("About \(String(format: "%.1f", VoiceChanger.measuredSpeed)) times a take's length on an M3 Max, plus about \(Int(VoiceChanger.loadingSeconds)) seconds when its program starts. Free; nothing leaves this Mac. Seed-VC is a separate program under the \(VoiceChanger.licence) licence: Directors Chair starts it and does not contain it. Use a voice only with its owner's permission.")
+                .font(.system(size: 9))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .task(id: changerFolder) { changerStatus = await VoiceChanger.shared.status() }
+    }
+
+    private var changerFailed: Bool {
+        if case .failed? = changerStatus?.state { return true }
+        return false
     }
 
     /// The dialogue voice models (DC-0158): each one's languages, its
@@ -718,6 +822,8 @@ private struct AITaskRow: View {
                 let ready = LocalVoiceCatalog.options.filter { model.voiceStates[$0.id] == .ready }
                 modelText(ready.isEmpty ? "No voice model downloaded yet: see Dialogue voices under On this Mac"
                           : ready.map(\.displayName).joined(separator: " + "))
+            case .voiceChanger?:
+                EmptyView()
             case .systemVoice?:
                 modelText("The voice chosen in macOS System Settings")
             case nil:
@@ -745,6 +851,7 @@ private struct AITaskRow: View {
         case .storyboard?: return "the built-in picture model is not downloaded yet"
         case .localText?: return "the built-in text model is not downloaded yet"
         case .localVoice?: return "no voice model is downloaded yet"
+        case .voiceChanger?: return "the voice changer is not set up yet"
         case .systemVoice?: return "the system voice is not available"
         case nil: return "it is not enabled on the server right now"
         }

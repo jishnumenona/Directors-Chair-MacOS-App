@@ -313,15 +313,15 @@ final class SoundDeskTests: XCTestCase {
     }
 
     func testToolCatalogue() {
-        XCTAssertEqual(SoundTools.specs.count, 37)
-        XCTAssertEqual(SoundTools.ids.count, 37, "no id is used twice")
+        XCTAssertEqual(SoundTools.specs.count, 42)
+        XCTAssertEqual(SoundTools.ids.count, 42, "no id is used twice")
         for spec in SoundTools.specs {
             XCTAssertTrue(spec.id.hasPrefix("sound_"), spec.id)
             XCTAssertEqual(spec.category, "Project sound")
             XCTAssertTrue(EditorToolHost.hostSpecs.contains { $0.id == spec.id })
         }
         let readOnly = Set(SoundTools.specs.filter(\.readOnly).map(\.id))
-        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info", "sound_line_words", "sound_takes_list", "sound_voice_engine", "sound_line_voice_plan", "sound_film_mix"])
+        XCTAssertEqual(readOnly, ["sound_overview", "sound_voices_list", "sound_lines_list", "sound_music_list", "sound_notes_list", "sound_file_info", "sound_line_words", "sound_takes_list", "sound_voice_engine", "sound_line_voice_plan", "sound_film_mix", "sound_voice_changer"])
         XCTAssertTrue(EditorGuide.full.contains("sound_overview"))
     }
 

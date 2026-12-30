@@ -70,7 +70,7 @@ public struct CharacterVoicePlan: Equatable, Sendable {
                         : "Every line copies \(character.name)'s chosen voice; the line's emotion is given with it. A line in an Indian script is spoken by svara-TTS instead.",
                     warning: VoiceChoice.descriptionChanged(for: character)
                         ? "The description below has changed since this voice was chosen. Choose again to hear the new description." : nil)
-            case .described, .chosenWithoutModel, .fileMissing:
+            case .described, .chosenWithoutModel, .fileMissing, .recordingWithoutWords:
                 break
             }
             guard !downloaded.isEmpty else {
@@ -93,6 +93,8 @@ public struct CharacterVoicePlan: Equatable, Sendable {
                 warning = VoiceChoice.isRecording(character)
                     ? "\(character.name)'s recording is missing from the project's files. Use the recording again."
                     : "\(character.name)'s chosen voice is missing from the project's files. Choose again."
+            case .recordingWithoutWords:
+                warning = "\(character.name)'s recording has no words typed for it, so lines are still made from the description. The voice changer can change their takes into it; type its words and \(LocalVoiceCatalog.qwenCopy.displayName) can speak new lines in it too."
             case .described, .chosen:
                 break
             }

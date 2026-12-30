@@ -24,6 +24,7 @@ The choices in this chapter belong to the app on this Mac, with one exception: a
 | Draw pictures on this Mac | [Built-in picture model](#built-in-picture-model) |
 | Draw pictures with your own ComfyUI | [Your ComfyUI](#your-comfyui) |
 | Voice dialogue on this Mac | [Dialogue voices on this Mac](#dialogue-voices-on-this-mac) |
+| Change takes into the voice of a recording, on this Mac | [Voice changer (Seed-VC)](#voice-changer-seed-vc) |
 | Have the Assistant speak with the macOS voice | [System voice](#system-voice) |
 | Check which online services the server offers | [Check which online services are available](#check-which-online-services-are-available) |
 | See each picture prompt before it is sent; set the Assistant's temperature | [Review picture prompts and set the temperature](#review-picture-prompts-and-set-the-temperature) |
@@ -141,7 +142,7 @@ The app's prices do not change with the model you pick, except for dialogue voic
 
 ## See what this Mac can run
 
-The **ON THIS MAC** card lists the five engines that work without the server, whether each is ready, and which tasks use it.
+The **ON THIS MAC** card lists the six engines that work without the server, whether each is ready, and which tasks use it.
 
 **Where:** **Settings › AI Services › ON THIS MAC**.
 
@@ -153,12 +154,13 @@ The card starts with a line about this Mac, for example "Apple M3 Max · 36 GB m
 | **Built-in picture model** | Draws sketch and comic frames, edits pictures and uses references | 4.62 GB | Image Generation set to **On-device**, and any project whose own look is **Sketch** or **Comic** |
 | **Your ComfyUI** | Makes pictures with the models and workflows you installed yourself | None; the app downloads nothing | Image Generation set to **ComfyUI**, and any project whose own look is **Realistic** |
 | **Dialogue voices** | Speaks dialogue in each character's voice, with the line's emotion | 3.08 GB, 3.10 GB and 3.61 GB, one per model | Dialogue Voices set to **On this Mac** |
+| **Voice changer** | Changes a take that is already voiced into the voice of a recording, keeping its words and timing | None; the app downloads nothing. You install Seed-VC yourself | **Sound › Cast**, under **Takes in this voice**, and agents. No task in the list above is set to it |
 | **System voice** | Reads the Assistant's replies aloud | None; it is part of macOS | Voice Replies set to **On-device (free)** |
 
 Each engine's row shows:
 
-- A state: **Ready**, **Not downloaded · <size>**, **Downloading NN%**, **Not available on this Mac** or **Checking…**. Your ComfyUI shows **Not set up**, **Running**, **Ready · starts when needed** or **Not running**.
-- **Used for:** and the tasks now set to this engine, or **Not used by any task**.
+- A state: **Ready**, **Not downloaded · <size>**, **Downloading NN%**, **Not available on this Mac** or **Checking…**. Your ComfyUI shows **Not set up**, **Running**, **Ready · starts when needed** or **Not running**. The voice changer shows **Not set up**, **Folder incomplete**, **Ready · starts when needed**, **Running** or **Changing a take**.
+- **Used for:** and the tasks now set to this engine, or **Not used by any task**. The voice changer's row reads "Used from Sound › Cast, and by agents".
 - A button that opens its details: **Set Up**, **Settings**, **Details** or **Why**. **Hide** closes them. The system voice has no button.
 - A progress bar while a download runs.
 
@@ -362,6 +364,44 @@ Things to know before voicing on this Mac:
 **Cost and plan:** free and not counted in the usage figures; nothing is sent to a server. Writing a line's emotion from its scene is a separate, online text request: see [Which jobs still go online when everything is set to this Mac](#which-jobs-still-go-online-when-everything-is-set-to-this-mac).
 
 > **For agents:** four MCP tools manage this engine, all app-wide and none spending money. They read nothing from the project, but an outside agent can reach them only while a saved project is open in the app, because the MCP server runs only then. `sound_voice_engine` reads the service and the models. `sound_voice_engine_set` takes `service` (`google`, `elevenlabs`, `device`), `preferred` (`qwen`, `svara`) and `model` (Google's online voice model; it has nothing to do with the models on this Mac). `sound_voice_model_download` takes `model` (`qwen`, `svara`, `copy`), returns when the download has finished (minutes) and needs the size plus 2 GB free. `sound_voice_model_remove` takes the same `model`. `sound_voice_set` (MCP) sets the character's `gender` and `years` that these models build the voice from. `sound_voice_candidates`, `sound_voice_choose` and `sound_voice_release` (MCP) make, choose and let go of a character's chosen voice; they change the project, and the copying needs `copy` downloaded. The in-app Assistant has no tool for any of this.
+
+## Voice changer (Seed-VC)
+
+A voice changer does not read text. It takes a take that is already voiced, by any model or service, and gives it back in the voice of a recording: the same words and timing, in any language. The app uses Seed-VC for this, a separate program that you install yourself.
+
+**Where:** **Settings › AI Services › ON THIS MAC › Voice changer › Set Up**. You use it in **Sound › Cast**: see "Change takes into a recorded voice" in [Sound](06-sound.md#change-takes-into-a-recorded-voice).
+
+Before you start: Seed-VC must already work in a folder on this Mac. The app does not download or install it. The folder holds Seed-VC's program (`inference.py`), its own Python environment (`.venv`) and its weights (`checkpoints`). Seed-VC fetches its weights the first time its own `inference.py` is run with the 44.1 kHz settings.
+
+1. Open the row's details with **Set Up**.
+2. Beside **Seed-VC folder**, press **Choose…** and choose the folder.
+3. Read the line under it. A working folder reads "Ready. Its program starts with the first take, which takes about 19 seconds longer." and the row's state becomes **Ready · starts when needed**.
+
+| The details say | Meaning |
+|---|---|
+| "Directors Chair does not download Seed-VC yet. Choose a folder where it already works: its program (inference.py), its own Python environment (.venv) and its weights (checkpoints)." | No folder is chosen |
+| "<folder> is not a working Seed-VC folder. It lacks …" | Something the program needs is not in the folder. The message names each missing part |
+| "The voice changer's folder is gone: there is no folder at <path>. Choose it again in Settings › AI Services." | The folder was moved or deleted |
+| "Ready. Its program is started and holds its models in memory; it stops by itself after a few idle minutes." | A take was changed in the last five minutes |
+| "Changing a take now." | A take is being changed |
+| "The last attempt failed: …" | The program's own message follows |
+
+Other controls: **Change…** names another folder. **Forget** makes the app forget the folder; nothing in the folder is removed. **Stop Its Program**, shown while the program is started, frees about 2.4 GB of memory; the program starts again with the next take.
+
+How it runs:
+
+- The app starts the folder's own Python as a separate program and passes it one take at a time. Seed-VC is under the GPL-3.0 licence; the app starts it and does not contain it.
+- The program starts with the first take and stops by itself five minutes after the last one. It also stops when you quit the app.
+- A dialogue voice model that is in memory is let go before the program starts, and the program is stopped before a dialogue voice model loads, unless it is changing a take at that moment. The two do not hold memory together.
+- Speed: about 3.7 times a take's length on an M3 Max with 36 GB of memory, plus about 19 seconds when the program starts.
+
+**What it saves:** the folder's path, in the app's preferences on this Mac. It applies to every project.
+
+**Cost and plan:** free on every plan and not counted in the usage figures. Nothing leaves this Mac.
+
+Use a voice only when you have the right to: your own, or one whose owner has agreed.
+
+> **For agents:** `sound_voice_changer` (MCP) reads the state, the folder, what the folder lacks (`lacks`) and, with a project open, each character's takes. `sound_voice_changer_set` with `folder` names the folder (it is refused, with what is lacking, when the folder cannot run), and with `stop: true` stops the program. Both are app-wide, and an outside agent can reach them only while a saved project is open in the app. No tool installs Seed-VC.
 
 ## System voice
 

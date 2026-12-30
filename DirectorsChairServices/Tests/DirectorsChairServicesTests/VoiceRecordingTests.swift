@@ -130,11 +130,6 @@ final class VoiceRecordingTests: XCTestCase {
         XCTAssertThrowsError(try VoiceChoice.use(recording: notes, words: "Hello.", for: &person, projectFolder: folder)) {
             XCTAssertEqual(($0 as? VoiceChoice.Problem)?.message, "“notes.txt” cannot be read as sound. Use a WAV, AIFF, MP3 or M4A file.")
         }
-        let good = try recording("good.wav", [(5, true)])
-        XCTAssertThrowsError(try VoiceChoice.use(recording: good, words: "   ", for: &person, projectFolder: folder)) {
-            XCTAssertEqual(($0 as? VoiceChoice.Problem)?.message.hasPrefix("Type the words spoken in the recording."), true)
-        }
-
         XCTAssertEqual(person, before)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(VoiceChoice.chosenPath(of: person)).path))
     }
@@ -247,8 +242,7 @@ final class VoiceRecordingTests: XCTestCase {
         let edits = bridge.edits
         for (args, said) in [
             (["character": "Nobody", "path": .string(file.path), "words": "Hello."] as EditValue, "there is no character called “Nobody”"),
-            (["character": "Teo", "path": "/nowhere/at/all.wav", "words": "Hello."], "there is no file at /nowhere/at/all.wav"),
-            (["character": "Teo", "path": .string(file.path), "words": " "], "Type the words spoken in the recording")
+            (["character": "Teo", "path": "/nowhere/at/all.wav", "words": "Hello."], "there is no file at /nowhere/at/all.wav")
         ] {
             do {
                 _ = try await call(host, "sound_voice_sample", args)

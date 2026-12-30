@@ -133,6 +133,18 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     var isBusy: Bool { !busyLines.isEmpty || directing || !auditioning.isEmpty }
 
+    /// Takes being changed into a character's reference voice (DC-0196).
+    struct VoiceChangeProgress: Equatable {
+        /// The character's id.
+        var character: String
+        var done: Int
+        var all: Int
+        /// Asked to stop: the take in hand is finished, no other is started.
+        var stopping = false
+    }
+    @Published private(set) var voiceChange: VoiceChangeProgress?
+    private var stopVoiceChange = false
+
     // MARK: - Changing the project
 
     /// Applies a change through the bridge; a refusal shows as the problem line.
@@ -353,6 +365,58 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
             let wrote = directed?.written ?? 0
             notice = "\(result.voiced) line\(result.voiced == 1 ? "" : "s") voiced"
                 + (wrote > 0 ? ", \(wrote) direction\(wrote == 1 ? "" : "s") written first" : "")
+        }
+    }
+
+    // MARK: - Changing voices (DC-0196)
+
+    /// Changes a character's takes into their reference voice, one after
+    /// another. Each take it was made from is kept in the line's takes.
+    /// With `again`, takes already in the voice are changed once more.
+    func changeVoice(of person: Character, in project: Project, again: Bool = false) async {
+        guard voiceChange == nil, let folder = bridge.projectFolder else { return }
+        let lines = VoiceChangerTakes.linesToChange(of: person, in: project, projectFolder: folder, again: again)
+        guard !lines.isEmpty else {
+            notice = "Every take of \(person.name)'s is already in the reference voice."
+            return
+        }
+        stop()
+        stopVoiceChange = false
+        let ids = lines.map(\.uuid)
+        busyLines.formUnion(ids)
+        voiceChange = VoiceChangeProgress(character: person.characterId, done: 0, all: lines.count)
+        let result = await VoiceChangeRun.change(
+            lines: lines, of: person, bridge: bridge,
+            progress: { [weak self] done, _ in self?.voiceChange?.done = done },
+            shouldStop: { [weak self] in self?.stopVoiceChange ?? true })
+        busyLines.subtract(ids)
+        voiceChange = nil
+        if result.changed == 0 {
+            problem = result.problem ?? "No take could be changed."
+        } else {
+            problem = result.failed > 0 ? result.problem : nil
+            notice = "\(result.summary) to \(person.name)'s reference voice"
+        }
+    }
+
+    /// The take in hand is finished; no other is started.
+    func stopChangingVoice() {
+        stopVoiceChange = true
+        voiceChange?.stopping = true
+    }
+
+    /// Makes the take each of a character's lines had before its voice was
+    /// changed the take in use again.
+    func restoreVoice(of person: Character, in project: Project) {
+        guard voiceChange == nil else { return }
+        stop()
+        let result = VoiceChangeRun.restore(lines: SoundDesk.lines(in: project, character: person.name, filter: .voiced), bridge: bridge)
+        if let trouble = result.problem, result.restored == 0 {
+            problem = trouble
+        } else {
+            problem = result.problem
+            notice = result.restored == 0 ? "None of \(person.name)'s lines plays a changed take."
+                : "\(result.restored) take\(result.restored == 1 ? "" : "s") of \(person.name)'s put back as \(result.restored == 1 ? "it was" : "they were")"
         }
     }
 

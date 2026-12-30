@@ -19,6 +19,9 @@ struct SoundCastView: View {
     @State private var showAllVoices = false
     /// DC-0191: a recording chosen to be the selected character's voice, waiting for its words.
     @StateObject private var recordingDraft = VoiceRecordingDraft()
+    /// DC-0196: where the voice changer stands, and where the selected character's takes stand with it.
+    @State private var changerStatus: VoiceChangerStatus?
+    @State private var changerStanding: (character: String, takes: VoiceChangerTakes.Standing)?
 
     // The same lists as the character's Voice page, where a voice is defined.
     static let tones = VoiceAttributes.tones
@@ -42,6 +45,8 @@ struct SoundCastView: View {
                 return ("exclamationmark.triangle.fill", "A voice is chosen, but \(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description.", SoundLook.amber)
             case .fileMissing:
                 return ("exclamationmark.triangle.fill", "The chosen voice is missing from the project's files. Choose again in Character design.", SoundLook.amber)
+            case .recordingWithoutWords:
+                return ("waveform.badge.mic", "The recording above has no words typed, so every line is still made from the description. The voice changer can change the takes into it.", SoundLook.soft)
             }
         }()
         Label(words, systemImage: symbol)
@@ -377,6 +382,8 @@ struct SoundCastView: View {
     @ViewBuilder
     private func actorsVoice(_ person: Character) -> some View {
         let recorded = VoiceChoice.isRecording(person)
+        // A recording with its words is copied on every line; one without serves the voice changer alone (DC-0196).
+        let copied = recorded && !(person.voiceReferenceText ?? "").isEmpty
         VStack(alignment: .leading, spacing: 8) {
             SoundLook.label("Actor's voice")
             if recordingDraft.isOpen {
@@ -407,7 +414,7 @@ struct SoundCastView: View {
                 castNote(recordingDraft.guidance)
                 if let caution = recordingDraft.caution { castWarning(caution) }
                 HStack(spacing: 8) {
-                    Button("Use this voice") { useRecording(for: person) }
+                    Button(recordingDraft.hasWords ? "Use this voice" : "Use without words") { useRecording(for: person) }
                         .buttonStyle(SoundButtonStyle(kind: .tinted))
                         .disabled(!recordingDraft.canUse)
                         .accessibilityIdentifier("sound-cast-recording-use")
@@ -424,13 +431,15 @@ struct SoundCastView: View {
                                 .lineLimit(1).truncationMode(.middle)
                             if let words = person.voiceReferenceText, !words.isEmpty {
                                 Text("“\(words)”").font(.system(size: 11).italic()).foregroundColor(SoundLook.dim).lineLimit(2)
+                            } else {
+                                Text("No words typed: for the voice changer only").font(.system(size: 11)).foregroundColor(SoundLook.dim)
                             }
                         }
                         Spacer(minLength: 8)
                     }
                     .accessibilityIdentifier("sound-cast-recording")
                 } else {
-                    castNote("Choose a recording of an actor speaking, 3 to 15 seconds, and type its words. Every line of \(person.name)'s voiced on this Mac then copies that voice.")
+                    castNote("Choose a recording of an actor speaking, 3 to 15 seconds. With its words typed, every line of \(person.name)'s voiced on this Mac copies that voice. With or without them, the voice changer can change takes already made into it.")
                 }
                 HStack(spacing: 8) {
                     Button {
@@ -442,17 +451,21 @@ struct SoundCastView: View {
                     .buttonStyle(SoundButtonStyle())
                     .accessibilityIdentifier("sound-cast-recording-choose")
                     if recorded {
-                        Button("Stop copying") {
+                        Button(copied ? "Stop copying" : "Stop using it") {
                             desk.stop()
                             desk.change { try VoiceChoice.letGo(of: person.characterId, in: &$0) }
                         }
                         .buttonStyle(SoundButtonStyle())
-                        .help("\(person.name)'s voice is made from the description again. The recording stays in the project's files.")
+                        .help("\(person.name)'s voice is made from the description again. The recording stays in the project's files, and takes already changed stay as they are.")
                     }
                 }
             }
             if let problem = recordingDraft.problem { castWarning(problem) }
-            if recorded || recordingDraft.isOpen {
+            if recorded, !copied, !recordingDraft.isOpen {
+                // DC-0196: which model can use a recording kept without its words.
+                castNote(VoiceChoice.recordingUse(words: ""))
+            }
+            if copied || (recordingDraft.isOpen && recordingDraft.hasWords) {
                 // What stands between the recording and a line spoken in it.
                 if !SoundDesk.voicedOnThisMac {
                     castWarning("Dialogue is voiced by an online service, which cannot copy a voice. Set Dialogue Voices to On this Mac in Settings › AI Services to use the recording.")
@@ -460,10 +473,111 @@ struct SoundCastView: View {
                     castWarning("\(LocalVoiceCatalog.qwenCopy.displayName) is not downloaded, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac.")
                 }
                 if let note = VoiceChoice.scriptNote(for: person, in: project) { castWarning(note) }
-                if recorded { castNote("Lines already voiced keep the voice they have. Voice them again to hear them in this one.") }
+                if recorded { castNote("Lines already voiced keep the voice they have. Voice them again to hear them in this one, or change the takes below.") }
             }
+            if !recordingDraft.isOpen { changeTakes(person) }
         }
         .onChange(of: person.characterId) { _, _ in recordingDraft.cancel() }
+    }
+
+    // MARK: - The takes in the reference voice (DC-0196)
+
+    /// What the counts below were made from: they are made again when any of it changes.
+    private func changerKey(_ person: Character) -> String {
+        let voiced = SoundDesk.lines(in: project, character: person.name, filter: .voiced).count
+        return [person.characterId, person.voiceReference ?? "", person.voiceReferenceRecording ?? "",
+                String(voiced), String(desk.soundRevision), desk.voiceChange == nil ? "idle" : "changing"].joined(separator: "|")
+    }
+
+    /// Changes this character's takes into their reference voice, and puts
+    /// the takes from before back. Shown once the character has a voice to
+    /// change to: a recording, or a voice chosen in Character design.
+    @ViewBuilder
+    private func changeTakes(_ person: Character) -> some View {
+        if VoiceChoice.changerReference(for: person, projectFolder: folder) != nil {
+            let running = desk.voiceChange.flatMap { $0.character == person.characterId ? $0 : nil }
+            let takes = changerStanding.flatMap { $0.character == person.characterId ? $0.takes : nil }
+            VStack(alignment: .leading, spacing: 8) {
+                Rectangle().fill(SoundLook.hairline).frame(height: 1).padding(.vertical, 2)
+                HStack(spacing: 6) {
+                    Image(systemName: "person.wave.2").font(.system(size: 11)).foregroundColor(SoundLook.soft)
+                    Text("Takes in this voice").font(.system(size: 12, weight: .semibold))
+                    Spacer(minLength: 8)
+                    if let takes, takes.voiced > 0 {
+                        Text("\(takes.changed) of \(takes.voiced)").font(.system(size: 11).monospacedDigit()).foregroundColor(SoundLook.soft)
+                            .accessibilityIdentifier("sound-cast-changed-count")
+                    }
+                }
+                if let running {
+                    ProgressView(value: Double(running.done), total: Double(max(1, running.all)))
+                        .progressViewStyle(.linear).tint(SoundLook.accent)
+                    HStack(spacing: 8) {
+                        Text(running.stopping ? "Stopping after this take…"
+                             : "Changing take \(min(running.done + 1, running.all)) of \(running.all)…")
+                            .font(.system(size: 11).monospacedDigit()).foregroundColor(SoundLook.soft)
+                        Spacer(minLength: 8)
+                        Button("Stop") { desk.stopChangingVoice() }
+                            .buttonStyle(SoundButtonStyle())
+                            .disabled(running.stopping)
+                            .help("The take in hand is finished; no other is started. Takes already changed stay changed.")
+                    }
+                    .accessibilityIdentifier("sound-cast-changing")
+                } else if let status = changerStatus, !status.isSetUp {
+                    castNote("The voice changer gives takes that are already made this voice: the same words and timing, in any language. It is not set up on this Mac. Choose the Seed-VC folder in Settings › AI Services, under On this Mac.")
+                } else if let takes {
+                    if takes.voiced == 0 {
+                        castNote("None of \(person.name)'s lines has a take yet. Voice them first; the voice changer then gives the takes this voice.")
+                    } else {
+                        castNote(changerSummary(takes, name: person.name))
+                        HStack(spacing: 8) {
+                            if takes.toChange > 0 {
+                                Button {
+                                    Task { await desk.changeVoice(of: person, in: project) }
+                                } label: {
+                                    Label("Change \(takes.toChange) take\(takes.toChange == 1 ? "" : "s")", systemImage: "person.wave.2").lineLimit(1).fixedSize()
+                                }
+                                .buttonStyle(SoundButtonStyle(kind: .tinted))
+                                .disabled(desk.isBusy)
+                                .help("Changes \(person.name)'s \(takes.toChange == 1 ? "take" : "takes") into this voice, one after another: \(VoiceChanger.roughly(VoiceChanger.estimate(seconds: takes.secondsToChange, loaded: changerStatus?.loaded ?? false))). Each take as it is now is kept and can be put back.")
+                                .accessibilityIdentifier("sound-cast-change-voice")
+                            }
+                            if takes.restorable > 0 {
+                                Button("Put the originals back") { desk.restoreVoice(of: person, in: project) }
+                                    .buttonStyle(SoundButtonStyle())
+                                    .disabled(desk.isBusy)
+                                    .help("Each changed line plays the take it had before again. The changed takes stay in the line's takes.")
+                                    .accessibilityIdentifier("sound-cast-restore-voice")
+                            }
+                        }
+                        if case .failed(let why)? = changerStatus?.state { castWarning("The last change failed: \(why)") }
+                    }
+                }
+            }
+            .task(id: changerKey(person)) {
+                changerStatus = await VoiceChanger.shared.status()
+                guard let folder else { return }
+                let film = project
+                let counted = await Task.detached(priority: .userInitiated) {
+                    VoiceChangerTakes.standing(of: person, in: film, projectFolder: folder)
+                }.value
+                changerStanding = (person.characterId, counted)
+            }
+        }
+    }
+
+    /// One or two sentences: how many takes are in the voice, and what changing the rest costs.
+    private func changerSummary(_ takes: VoiceChangerTakes.Standing, name: String) -> String {
+        var words: [String] = []
+        if takes.toChange == 0 {
+            words.append(takes.voiced == 1 ? "\(name)'s one take is in this voice." : "All \(takes.voiced) of \(name)'s takes are in this voice.")
+        } else {
+            let time = VoiceChanger.roughly(VoiceChanger.estimate(seconds: takes.secondsToChange, loaded: changerStatus?.loaded ?? false))
+            words.append("The voice changer gives \(name)'s \(takes.toChange == 1 ? "take" : "\(takes.toChange) takes") this voice: the same words and timing, in any language. It takes \(time), and each take as it is now is kept.")
+        }
+        if takes.changedEarlier > 0 {
+            words.append("\(takes.changedEarlier) \(takes.changedEarlier == 1 ? "is" : "are") in the voice of an earlier recording.")
+        }
+        return words.joined(separator: " ")
     }
 
     private func castNote(_ words: String) -> some View {

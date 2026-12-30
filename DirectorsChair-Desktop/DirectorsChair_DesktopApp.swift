@@ -264,6 +264,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // DC-0138: a ComfyUI the app started holds gigabytes of memory —
         // it goes when the app goes. One the user started is left alone.
         ComfyServer.shared.stopAtQuit()
+        // DC-0196: the voice changer's program (Seed-VC) goes with the app too.
+        SeedVCWorker.shared.stopAtQuit()
         // DC-0137: do not leave a Claude Code child process or an open port behind.
         MainActor.assumeIsolated { EditorWorkspaceHolder.shared.shutdown() }
     }

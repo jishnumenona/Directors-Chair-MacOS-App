@@ -34,7 +34,12 @@ public final class VoiceRecordingDraft: ObservableObject {
     /// A recording is chosen and waits for its words.
     public var isOpen: Bool { recording != nil }
 
-    public var canUse: Bool { isOpen && !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// The words are not needed to keep a recording (DC-0196): without
+    /// them it serves the voice changer alone.
+    public var canUse: Bool { isOpen }
+
+    /// Whether the words spoken in the kept part have been typed.
+    public var hasWords: Bool { !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// "8.5 s", or "the first 13.1 s of 20.9 s" when the recording was longer than can be copied.
     public var length: String {
@@ -50,7 +55,7 @@ public final class VoiceRecordingDraft: ObservableObject {
         let which = recording.wasCut
             ? String(format: "Only the first %.1f seconds are used: press play to hear them, and type the words of that part only.", recording.seconds)
             : "Type the words spoken in it, as they are said."
-        return "\(which) The voice is copied from the sound and its words together. Use a person's voice only with their permission."
+        return "\(which) With its words, \(LocalVoiceCatalog.qwenCopy.displayName) speaks new lines in this voice. Without them, only the voice changer uses the recording, on takes already made. Use a person's voice only with their permission."
     }
 
     /// A caution about the words typed so far, or nil.

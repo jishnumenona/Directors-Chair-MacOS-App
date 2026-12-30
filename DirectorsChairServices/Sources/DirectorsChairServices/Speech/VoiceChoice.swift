@@ -48,12 +48,41 @@ public enum VoiceChoice {
         case chosenWithoutModel
         /// A voice was chosen but its file is gone.
         case fileMissing
+        /// A recording is kept without the words spoken in it (DC-0196):
+        /// the voice changer can use it, the copying model cannot, so
+        /// lines are still made from the description.
+        case recordingWithoutWords
     }
 
     public static func state(of character: Character, projectFolder: URL?, copies: Bool) -> State {
         guard let path = character.voiceReference, !path.isEmpty else { return .described }
         if let projectFolder, !FileManager.default.fileExists(atPath: projectFolder.appendingPathComponent(path).path) { return .fileMissing }
+        if (character.voiceReferenceText ?? "").isEmpty { return .recordingWithoutWords }
         return copies ? .chosen : .chosenWithoutModel
+    }
+
+    /// The sound a character's takes are changed to by the voice changer
+    /// (DC-0196): their chosen voice or recording, when its file is there.
+    /// The words spoken in it are not needed.
+    public static func changerReference(for character: Character?, projectFolder: URL?) -> URL? {
+        guard let character, let projectFolder, let path = character.voiceReference, !path.isEmpty else { return nil }
+        let file = projectFolder.appendingPathComponent(path)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    /// What a character's voice reference is called: the recording's file name, or "the chosen voice".
+    public static func referenceName(of character: Character) -> String {
+        let recording = (character.voiceReferenceRecording ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return recording.isEmpty ? "\(character.name)'s chosen voice" : recording
+    }
+
+    /// Which model can use a recording, said once where one is kept. The
+    /// copying model is shown the sound and its words together; the voice
+    /// changer hears the sound only.
+    public static func recordingUse(words: String) -> String {
+        words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Without its words, only the voice changer (\(VoiceChanger.modelName)) can use this recording: it changes takes already made into this voice. Type the words spoken in it and \(LocalVoiceCatalog.qwenCopy.displayName) can also speak new lines in it."
+            : "\(LocalVoiceCatalog.qwenCopy.displayName) speaks new lines in this voice, and the voice changer (\(VoiceChanger.modelName)) changes takes already made into it."
     }
 
     /// Whether the description has changed since the voice was chosen
@@ -244,19 +273,18 @@ public enum VoiceChoice {
     /// the character's own file in the project, with the words spoken in
     /// it; from then on every line of theirs voiced on this Mac copies it.
     /// `words` are the words spoken in the kept part: the copying model is
-    /// shown the sound and its words together.
+    /// shown the sound and its words together. Without them (DC-0196) the
+    /// recording is kept for the voice changer alone, which needs only the
+    /// sound, and lines are still spoken from the description.
     @discardableResult
     public static func use(recording file: URL, words: String, for character: inout Character, projectFolder: URL) throws -> Recording {
         let spoken = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !spoken.isEmpty else {
-            throw Problem("Type the words spoken in the recording. The voice is copied from the sound and its words together.")
-        }
         let recording = try prepared(recording: file)
         let target = projectFolder.appendingPathComponent(chosenPath(of: character))
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try recording.wav.write(to: target, options: .atomic)
         character.voiceReference = chosenPath(of: character)
-        character.voiceReferenceText = spoken
+        character.voiceReferenceText = spoken.isEmpty ? nil : spoken
         // A recording is not made from the description, so there is nothing to compare it with later.
         character.voiceReferenceDescription = nil
         character.voiceReferenceRecording = file.lastPathComponent

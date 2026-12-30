@@ -498,6 +498,110 @@ final class SoundSectionTests: XCTestCase {
         }
     }
 
+    // MARK: - The voice changer (DC-0196)
+
+    /// A voice changer that needs no program: the same length at 44.1 kHz, in another pitch.
+    private actor FakeChanger: VoiceChanging {
+        var loaded = false
+        var changed = 0
+        func status() -> VoiceChangerStatus { VoiceChangerStatus(state: .ready, folder: "/fake/seed-vc", loaded: loaded) }
+        func change(source: URL, reference: URL, options: VoiceChangeOptions) throws -> VoiceChangeOutput {
+            let take = try LocalVoiceSound.read(source)
+            let count = Int(Double(take.samples.count) / Double(take.sampleRate) * 44_100)
+            let step: Float = 2 * .pi * 320 / 44_100
+            let samples: [Float] = (0..<count).map { (index: Int) -> Float in 0.6 * sinf(Float(index) * step) }
+            let first = !loaded
+            loaded = true
+            changed += 1
+            return VoiceChangeOutput(audio: LocalVoiceAudio(samples: samples, sampleRate: 44_100), workSeconds: 0.2, loadedModels: first)
+        }
+        func stop() { loaded = false }
+    }
+
+    /// The Cast tab as it stands, laid out; written as sound-<name>.png when a snapshot folder is given.
+    private func layOutTheCast(_ name: String) async throws {
+        let saved = UserDefaults.standard.string(forKey: "sound.mode")
+        defer { UserDefaults.standard.set(saved, forKey: "sound.mode") }
+        UserDefaults.standard.set(SoundMode.cast.rawValue, forKey: "sound.mode")
+        let view = SoundView()
+            .environmentObject(AppCoordinator())
+            .environmentObject(projectVM)
+            .frame(width: 1440, height: 900)
+        let hosting = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = hosting
+        hosting.frame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        hosting.layoutSubtreeIfNeeded()
+        // The takes are counted off the main thread.
+        try await Task.sleep(nanoseconds: 900_000_000)
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertEqual(hosting.bounds.width, 1440, accuracy: 1, name)
+        guard let out = ProcessInfo.processInfo.environment["DC_SOUND_SNAPSHOT"] else { return }
+        let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: out).appendingPathComponent("sound-\(name).png"))
+    }
+
+    func testTheCastTabChangesTakesIntoARecordingAndPutsThemBack() async throws {
+        let savedChanger = VoiceChanger.shared, savedRoom = VoiceChanger.makeRoom
+        defer {
+            VoiceChanger.shared = savedChanger
+            VoiceChanger.makeRoom = savedRoom
+        }
+        let changer = FakeChanger()
+        VoiceChanger.shared = changer
+        VoiceChanger.makeRoom = {}
+        AppSoundBridge.shared.configure(projectViewModel: projectVM, timelineViewModel: timeline, coordinator: nil)
+
+        // Mara gets an actor's recording, kept without its words: for the voice changer alone.
+        let recording = folder.appendingPathComponent("Anita audition.wav")
+        let step: Float = 2 * .pi * 240 / 44_100
+        let voice: [Float] = (0..<(44_100 * 5)).map { (index: Int) -> Float in 0.3 * sinf(Float(index) * step) }
+        try LocalVoiceSound.wav(samples: voice, sampleRate: 44_100).write(to: recording)
+        try VoiceChoice.use(recording: recording, words: "", for: projectVM.project.characters[0].characterId,
+                            in: &projectVM.project, projectFolder: folder)
+        let mara = projectVM.project.characters[0]
+        XCTAssertEqual(VoiceChoice.state(of: mara, projectFolder: folder, copies: true), .recordingWithoutWords,
+                       "without its words the recording is not copied, whatever is downloaded")
+        let take = folder.appendingPathComponent("assets/audio/dialogues/d1.wav")
+        let before = try Data(contentsOf: take)
+        try await layOutTheCast("cast-to-change")
+
+        let desk = SoundDeskModel()
+        await desk.changeVoice(of: mara, in: projectVM.project)
+        XCTAssertNil(desk.voiceChange, "the run is over")
+        XCTAssertFalse(desk.isBusy)
+        XCTAssertNil(desk.problem)
+        XCTAssertEqual(desk.notice, "1 take changed to Mara's reference voice")
+        let made = await changer.changed
+        XCTAssertEqual(made, 1, "Mara has one take; her line without one is left alone")
+        XCTAssertEqual(try LocalVoiceSound.read(take).sampleRate, 44_100)
+        var standing = VoiceChangerTakes.standing(of: mara, in: projectVM.project, projectFolder: folder)
+        XCTAssertEqual([standing.voiced, standing.changed, standing.toChange, standing.restorable], [1, 1, 0, 1])
+        XCTAssertEqual(SoundTakes.book(line: "d1", projectFolder: folder).takes.map(\.kind), ["voiced", "changed"])
+        try await layOutTheCast("cast-changed")
+
+        // A second press has nothing to change, and says so.
+        desk.notice = nil
+        await desk.changeVoice(of: mara, in: projectVM.project)
+        XCTAssertEqual(desk.notice, "Every take of Mara's is already in the reference voice.")
+        let again = await changer.changed
+        XCTAssertEqual(again, 1)
+
+        // Putting the originals back: the take is what it was, byte for byte.
+        desk.restoreVoice(of: mara, in: projectVM.project)
+        XCTAssertNil(desk.problem)
+        XCTAssertEqual(desk.notice, "1 take of Mara's put back as it was")
+        XCTAssertEqual(try Data(contentsOf: take), before)
+        standing = VoiceChangerTakes.standing(of: mara, in: projectVM.project, projectFolder: folder)
+        XCTAssertEqual([standing.voiced, standing.changed, standing.toChange, standing.restorable], [1, 0, 1, 0])
+        desk.restoreVoice(of: mara, in: projectVM.project)
+        XCTAssertEqual(desk.notice, "None of Mara's lines plays a changed take.")
+    }
+
     // MARK: - The views, laid out
 
     func testEveryViewLaysOut() throws {

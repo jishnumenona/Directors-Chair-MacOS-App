@@ -637,7 +637,7 @@ Each entry of `characters` is one character. The rest of the project points at a
 | `voice_age` | string | optional | Young, Middle-aged, Elderly (none) | The voice's age |
 | `voice_personality` | string | optional | Confident, Nervous, Sarcastic, Cheerful, Melancholic, Aggressive, Calm, Dramatic (none) | Personality of the voice |
 | `voice_reference` | path | optional | (none) | The character's chosen voice: a sound file, `assets/audio/voices/<character id>/voice.wav`. Every later line of the character that is voiced on this Mac copies it. Written by the app when a voice is chosen (see `04-story-design.md`, "Choose a voice for a character"); absent when none is chosen |
-| `voice_reference_text` | string | optional | (none) | The words spoken in that take. The voice-copying model needs them with the take |
+| `voice_reference_text` | string | optional | (none) | The words spoken in that take. The voice-copying model needs them with the take. Absent for a recording kept without its words, which only the voice changer uses: lines are then still spoken from the description |
 | `voice_reference_description` | string | optional | (none) | The voice description the take was made from. The app compares it with the present description, to say when the description has changed since the voice was chosen. Absent when the voice is a recording |
 | `voice_reference_recording` | string | optional | (none) | The name of the sound file the voice was taken from, when the voice is a recording of a person brought in by the owner (see `04-story-design.md`, "Use a recording of an actor as the voice"). Its presence is what says the voice is a recording and not a take the app made. Absent otherwise |
 | `traits` | {string: number} | optional | 0 to 100 for each facet (all 25 facets at 50) | Personality. Forgiving: a list of facet names is also read (each named facet becomes 75), and anything else becomes all 50 |
@@ -1013,14 +1013,16 @@ The take in use for a line is one file, `assets/audio/dialogues/<line uuid>.wav`
 | `takes[].file` | path | **required** | | The take's sound file |
 | `takes[].direction` | string | **required** | may be empty | How it was to be spoken, as the voice was told |
 | `takes[].note` | string | **required** | may be empty | What was asked for, in a few words |
-| `takes[].kind` | string | **required** | voiced, edited, answer | How the take was made. `answer` is a take made for a request and not yet chosen |
+| `takes[].kind` | string | **required** | voiced, edited, answer, changed | How the take was made. `answer` is a take made for a request and not yet chosen. `changed` is a take made by the voice changer from another take of the line |
 | `takes[].made` | date | **required** | a full ISO 8601 time | When it was made |
 | `takes[].phrase`, `takes[].base` | object, string | optional | (none) | For an answer: the phrase that was directed (`words`, `direction`) and the whole-line direction it was made with |
+| `takes[].source` | string | optional | (none) | For a changed take: the `id` of the take it was made from. Putting the original back makes that take the one in use |
+| `takes[].reference` | string | optional | (none) | For a changed take: a short mark of the reference recording it was changed to (twelve hex digits, from the file's contents). The app compares it with the character's present reference to tell which takes are in that voice |
 | `current` | string | optional | (none) | The `id` of the take in use |
 | `base` | string | **required** | may be empty | How the whole line is spoken |
 | `phrases` | list | **required** | may be empty | Directions for parts of the line, each with `words` and `direction` |
 
-The app writes this file. A `takes.json` that cannot be read is treated as no kept takes.
+The app writes this file. A `takes.json` that cannot be read is treated as no kept takes. A changed take is a WAV file at 44.1 kHz. Takes voiced by Google or on this Mac are at 24 kHz.
 
 ### Soundtrack
 

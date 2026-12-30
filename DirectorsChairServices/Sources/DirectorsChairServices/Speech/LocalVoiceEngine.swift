@@ -63,6 +63,12 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
     /// was not trained to take one this way; measured, it keeps the voice.
     nonisolated(unsafe) public static var copiedVoiceIsToldTheEmotion = true
 
+    /// Called before a voice model is loaded: other heavy programs on this
+    /// Mac let go of their memory first (the voice changer's, DC-0196).
+    nonisolated(unsafe) public static var makeRoom: @Sendable () async -> Void = {
+        await SeedVCWorker.shared.stopUnlessBusy()
+    }
+
     /// Reads a reference take: mono samples between -1 and 1, and their rate.
     nonisolated(unsafe) public static var readReference: @Sendable (URL) throws -> LocalVoiceAudio = LocalVoiceSound.read
 
@@ -261,7 +267,10 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
         return try await inTurn { [self] in
             idle.begin()
             defer { idle.end() }
-            if let loaded = withLock({ resident }), loaded != model.kind { await unload(loaded) }
+            let loaded = withLock({ resident })
+            if let loaded, loaded != model.kind { await unload(loaded) }
+            // A model is about to be loaded: the voice changer's program lets go first (DC-0196).
+            if loaded != model.kind { await Self.makeRoom() }
             withLock { resident = model.kind }
             let audio: LocalVoiceAudio
             do {
@@ -318,6 +327,14 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
         #else
         throw LocalVoiceError.notOnThisMac
         #endif
+    }
+
+    /// Lets go of the model in memory, after any line being spoken. It is
+    /// loaded again when the next line needs it.
+    public func release() async {
+        _ = try? await inTurn { [self] in
+            if let loaded = withLock({ resident }) { await unload(loaded) }
+        }
     }
 
     /// Runs jobs one after another, in the order they were asked for.

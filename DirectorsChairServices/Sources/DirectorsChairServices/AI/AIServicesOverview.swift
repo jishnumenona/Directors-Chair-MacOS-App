@@ -37,6 +37,10 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
     case comfyUI
     /// The downloadable voice models that speak dialogue (Qwen3-TTS, svara-TTS via MLX).
     case localVoice
+    /// Seed-VC in a folder of the user's own: changes a voiced take into a
+    /// reference voice (DC-0196). Not one of the six tasks: it is used from
+    /// Sound › Cast and by agents.
+    case voiceChanger
     /// The voice built into macOS.
     case systemVoice
 
@@ -48,6 +52,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .storyboard: return "Built-in picture model"
         case .comfyUI: return "Your ComfyUI"
         case .localVoice: return "Dialogue voices"
+        case .voiceChanger: return "Voice changer"
         case .systemVoice: return "System voice"
         }
     }
@@ -58,6 +63,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .storyboard: return "pencil.and.outline"
         case .comfyUI: return "square.stack.3d.up"
         case .localVoice: return "waveform"
+        case .voiceChanger: return "person.wave.2"
         case .systemVoice: return "speaker.wave.2"
         }
     }
@@ -68,6 +74,7 @@ public enum AILocalEngine: String, CaseIterable, Identifiable, Sendable {
         case .storyboard: return "Draws sketch and comic frames, edits pictures and uses references. Downloaded once, then works offline."
         case .comfyUI: return "Makes pictures with the models and workflows you installed yourself."
         case .localVoice: return "Speaks dialogue in each character's voice, with the line's emotion. Downloaded once, then works offline and costs nothing per line."
+        case .voiceChanger: return "Changes takes that are already voiced into the voice of a character's recording: the same words and timing, in any language. Runs the Seed-VC you installed yourself, as a separate program."
         case .systemVoice: return "Reads the assistant's replies aloud. Built into macOS."
         }
     }
@@ -110,6 +117,7 @@ public struct AILocalReadiness: Equatable, Sendable {
         case .storyboard: return storyboard
         case .comfyUI: return comfyUI
         case .localVoice: return localVoice
+        case .voiceChanger: return VoiceChangerInstall.chosen().isReady
         case .systemVoice: return true
         }
     }

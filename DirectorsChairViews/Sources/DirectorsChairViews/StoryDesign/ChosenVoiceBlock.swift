@@ -37,6 +37,8 @@ struct ChosenVoiceBlock: View {
     private var engine: LocalVoiceEngine { .shared }
     private var isChosen: Bool { !(character.voiceReference ?? "").isEmpty }
     private var isRecording: Bool { VoiceChoice.isRecording(character) }
+    /// A recording kept without its words (DC-0196): for the voice changer alone.
+    private var withoutWords: Bool { isRecording && (character.voiceReferenceText ?? "").isEmpty }
     private var canDescribe: Bool { engine.isDownloaded(LocalVoiceCatalog.qwen) && LocalVoiceEngine.canRun(LocalVoiceCatalog.qwen) }
 
     var body: some View {
@@ -66,7 +68,11 @@ struct ChosenVoiceBlock: View {
             } else if isChosen && !choosing {
                 takeRow(character.voiceReference ?? "", name: isRecording ? (character.voiceReferenceRecording ?? character.name) : character.name, use: false)
                 if let words = character.voiceReferenceText, !words.isEmpty { quoted(words) }
-                if isRecording, let note = VoiceChoice.scriptNote(for: character, in: project) { small(note) }
+                if withoutWords {
+                    small(VoiceChoice.recordingUse(words: ""))
+                } else if isRecording, let note = VoiceChoice.scriptNote(for: character, in: project) {
+                    small(note)
+                }
             } else if !takes.isEmpty {
                 ForEach(Array(takes.enumerated()), id: \.element) { index, take in
                     takeRow(take, name: "Voice \(Self.letters[index % Self.letters.count])", use: true)
@@ -135,7 +141,7 @@ struct ChosenVoiceBlock: View {
             }
             if let note = VoiceChoice.scriptNote(for: character, in: project) { small(note) }
             HStack(spacing: 6) {
-                Button("Use this voice") { useRecording() }
+                Button(draft.hasWords ? "Use this voice" : "Use without words") { useRecording() }
                     .disabled(!draft.canUse)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("chosen-voice-recording-use")
@@ -176,7 +182,10 @@ struct ChosenVoiceBlock: View {
     private var status: String {
         if draft.isOpen { return "A recording to copy \(character.name)'s voice from" }
         if making != nil { return "Making voices to choose from" }
-        if isChosen && !choosing { return isRecording ? "Fixed: every line copies this recording" : "Fixed: every line copies this take" }
+        if isChosen && !choosing {
+            if withoutWords { return "A recording for the voice changer: lines are still made from the description" }
+            return isRecording ? "Fixed: every line copies this recording" : "Fixed: every line copies this take"
+        }
         if !takes.isEmpty { return "Choose one" }
         return "Not fixed: re-made from the description on every line"
     }

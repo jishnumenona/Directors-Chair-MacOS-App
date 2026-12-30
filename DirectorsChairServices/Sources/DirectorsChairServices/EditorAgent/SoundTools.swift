@@ -112,6 +112,9 @@ public enum SoundTools {
     public static let category = "Project sound"
     /// The most lines one sound_lines_voice call will voice.
     public static let voiceLimit = 60
+    /// The most takes one sound_voice_change call will change: a take costs
+    /// several times its own length, and a call should answer in minutes.
+    public static let voiceChangeLimit = 12
 
     /// How a tool names one sound: by what it is in the project, or by path.
     static let targetParams: [EditParamSpec] = [
@@ -167,11 +170,11 @@ public enum SoundTools {
                         EditParamSpec("candidate", .integer, "Which take, 1 for the first.", required: true, min: 1, max: 6)
                      ], symbol: "checkmark.seal"),
         EditToolSpec(id: "sound_voice_sample", category: category, title: "Use a recording as a character's voice",
-                     summary: "Makes a recording of someone speaking (an actor) the character's voice. Up to the first 15 seconds of speech are kept in the project, cut at a pause, with the silence at both ends removed; from then on every line of that character voiced on this Mac copies that voice (the voice-copying model must be downloaded: sound_voice_model_download model copy). Give the words spoken in the kept part, exactly: the model is shown the sound and its words together. Lines in an Indian script are spoken by svara-TTS, which cannot copy a voice. Takes already made are not re-made. Use a person's voice only with their permission.",
+                     summary: "Makes a recording of someone speaking (an actor) the character's voice reference. Up to the first 15 seconds of speech are kept in the project, cut at a pause, with the silence at both ends removed. Two models can use it. With the words spoken in the kept part given, exactly, every line of that character voiced on this Mac copies that voice (the voice-copying model must be downloaded: sound_voice_model_download model copy; it is shown the sound and its words together, and it does not reach lines in an Indian script, which svara-TTS speaks). With or without words, the voice changer changes takes already made into that voice, in any language (sound_voice_change). Takes already made are not re-made. Use a person's voice only with their permission.",
                      params: [
                         EditParamSpec("character", .string, "The character, by name or id.", required: true),
                         EditParamSpec("path", .string, "The recording, a sound file on this Mac, as an absolute path. ~ is expanded.", required: true),
-                        EditParamSpec("words", .string, "The words spoken in the recording, as they are said. When the recording is longer than 15 seconds, only the words of the part that is kept.", required: true)
+                        EditParamSpec("words", .string, "The words spoken in the recording, as they are said. When the recording is longer than 15 seconds, only the words of the part that is kept. Leave out to keep the recording for the voice changer alone.")
                      ], symbol: "waveform.badge.mic"),
         EditToolSpec(id: "sound_voice_release", category: category, title: "Stop copying a chosen voice",
                      summary: "The character's voice is made from their description on every line again. The chosen take's file is left in the project.",
@@ -370,6 +373,43 @@ public enum SoundTools {
                         EditParamSpec("model", .choice, "Which of Google's voice models. default is the one chosen for dialogue, else gemini-3.8-flash-tts.", default: "default", options: ["default"] + OnlineVoiceModel.named),
                         EditParamSpec("overwrite", .boolean, "Speak it again even when the file is already there.", default: false)
                      ], symbol: "waveform.badge.mic"),
+
+        EditToolSpec(id: "sound_voice_changer", category: category, title: "Read the voice changer",
+                     summary: "The voice changer on this Mac (Seed-VC): whether it is set up, the folder it runs from and exactly what that folder lacks if it cannot run, whether its program is started, and what is known about it. A voice changer does not read text: it takes a take that is already voiced and a short recording of another voice, and gives the take back in that voice with the same words and timing, in any language. With a project open it also lists each character: whether they have a voice reference, how many of their lines have takes, and how many of those are already changed. Free; nothing leaves this Mac.",
+                     symbol: "person.wave.2", readOnly: true),
+        EditToolSpec(id: "sound_voice_changer_set", category: category, title: "Set up the voice changer",
+                     summary: "Tell the app where Seed-VC is installed on this Mac, or stop its program. The folder must already work by itself: it holds Seed-VC's inference.py, its own Python environment (.venv/bin/python) and its weights (checkpoints). The app does not download or install Seed-VC; it starts the folder's own Python as a separate program (Seed-VC is GPL-3.0). The answer says what a folder lacks. Give folder or stop.",
+                     params: [
+                        EditParamSpec("folder", .string, "The Seed-VC folder, as an absolute path. ~ is expanded. An empty string forgets the folder."),
+                        EditParamSpec("stop", .boolean, "Stop the changer's program and free its memory (about 2.4 GB). It starts again with the next take.", default: false)
+                     ], symbol: "folder.badge.gearshape"),
+        EditToolSpec(id: "sound_voice_change", category: category, title: "Change takes to a character's reference voice",
+                     summary: "Changes takes that are already voiced into their character's reference voice (the recording or chosen voice from sound_voice_sample or sound_voice_choose): the same words and timing, the reference's voice. Works on any language, Malayalam included, because no text is read. The take it was made from is kept and sound_voice_change_undo puts it back. Give a character (all their voiced lines not yet in the reference voice) or line ids. SLOW: about \(VoiceChanger.measuredSpeed) times each take's length on an M3 Max, plus about \(Int(VoiceChanger.loadingSeconds)) seconds once to load; at most \(voiceChangeLimit) takes a call, and the answer says how many remain, so call again until remaining is 0. Free. Nobody has checked the result by ear until a person listens: change three lines first and have them heard. Use a voice only with its owner's permission.",
+                     params: [
+                        EditParamSpec("character", .string, "The character whose takes to change, by name or id."),
+                        EditParamSpec("lines", .list, "Line ids. Each is changed to its own character's reference voice. Overrides character."),
+                        EditParamSpec("again", .boolean, "Also change takes that are already in the reference voice (after the settings below change).", default: false),
+                        EditParamSpec("steps", .integer, "Diffusion steps. More is a little cleaner and slower.", default: 30, min: 10, max: 100),
+                        EditParamSpec("semitones", .integer, "Raise or lower the changed voice.", default: 0, min: -12, max: 12),
+                        EditParamSpec("matchPitch", .boolean, "Move the take's pitch to the reference's range.", default: true)
+                     ], symbol: "person.wave.2"),
+        EditToolSpec(id: "sound_voice_change_undo", category: category, title: "Put back the takes from before a voice change",
+                     summary: "Makes the take each line had before its voice was changed the take in use again. The changed takes stay in each line's takes (sound_takes_list) and can be used again with sound_take_use. Lines that do not play a changed take are left alone. Give a character or line ids.",
+                     params: [
+                        EditParamSpec("character", .string, "The character whose takes to put back, by name or id."),
+                        EditParamSpec("lines", .list, "Line ids. Overrides character.")
+                     ], symbol: "arrow.uturn.backward.circle"),
+        EditToolSpec(id: "sound_voice_change_file", category: category, title: "Change the voice of any sound file",
+                     summary: "Changes any recording of speech on this Mac into the voice of any reference recording and writes the result as a WAV file (44.1 kHz, mono, 16-bit, at the level of the source). For sound that is not a line of the open project: another project's takes, a narration, a test of a reference. No project has to be open and no project is changed. The source keeps its words and timing; the reference is 1 to 30 seconds of the voice to sound like, and its first 25 seconds are used. SLOW: about \(VoiceChanger.measuredSpeed) times the source's length, plus about \(Int(VoiceChanger.loadingSeconds)) seconds when the program has to start. A file that is already there is kept, unless overwrite is true, so a list of files can be resumed. Free. Use a voice only with its owner's permission.",
+                     params: [
+                        EditParamSpec("source", .string, "The recording to change, as an absolute path. ~ is expanded. WAV, AIFF, MP3 or M4A.", required: true),
+                        EditParamSpec("reference", .string, "A recording of the voice to sound like, as an absolute path.", required: true),
+                        EditParamSpec("path", .string, "The WAV file to write, as an absolute path. Its folder is made if needed.", required: true),
+                        EditParamSpec("overwrite", .boolean, "Change it again even when the file is already there.", default: false),
+                        EditParamSpec("steps", .integer, "Diffusion steps. More is a little cleaner and slower.", default: 30, min: 10, max: 100),
+                        EditParamSpec("semitones", .integer, "Raise or lower the changed voice.", default: 0, min: -12, max: 12),
+                        EditParamSpec("matchPitch", .boolean, "Move the source's pitch to the reference's range.", default: true)
+                     ], symbol: "waveform.path.badge.plus"),
         EditToolSpec(id: "sound_report", category: category, title: "Write a sound list",
                      summary: "Write one of the lists a sound team is handed, as a CSV file in the project's exports folder: dialogue (every line with speaker, direction and take), voices (the cast and how each sounds), music (tracks and music cues), sound (ambience and effects). Returns the path and the number of rows.",
                      params: [
@@ -459,6 +499,69 @@ public enum SoundTools {
         return .object(answer)
     }
 
+    // MARK: - The voice changer (DC-0196)
+
+    /// The settings a voice-change tool was given.
+    static func changeOptions(_ args: EditArguments, tool: String) throws -> VoiceChangeOptions {
+        var options = VoiceChangeOptions()
+        if let steps = args.int("steps") {
+            guard (10...100).contains(steps) else { throw EditError.invalid("\(tool): steps is 10 to 100.") }
+            options.diffusionSteps = steps
+        }
+        if let semitones = args.int("semitones") {
+            guard (-12...12).contains(semitones) else { throw EditError.invalid("\(tool): semitones is -12 to 12.") }
+            options.semitones = semitones
+        }
+        if let match = args.bool("matchPitch") { options.matchPitch = match }
+        return options
+    }
+
+    /// "2 min 10 s", "45 s".
+    static func duration(_ seconds: Double) -> String {
+        let whole = Int(seconds.rounded())
+        return whole >= 60 ? "\(whole / 60) min \(whole % 60) s" : "\(whole) s"
+    }
+
+    /// Where the voice changer stands, and with a project open, where each character's takes stand.
+    static func voiceChangerState(project: Project?, folder: URL?) async -> EditValue {
+        func count(_ value: Int) -> EditValue { .number(Double(value)) }
+        let status = await VoiceChanger.shared.status()
+        let state: String
+        var lacks: [EditValue] = []
+        switch status.state {
+        case .notSetUp:
+            state = "not set up"
+            lacks = VoiceChangerInstall.chosen().missing.map { .string($0) }
+        case .ready: state = "ready"
+        case .running: state = "running"
+        case .failed: state = "failed"
+        }
+        var note = VoiceChanger.words(for: status)
+        if !status.isSetUp { note += " Set the folder with sound_voice_changer_set. The app does not download Seed-VC yet." }
+        var answer: [String: EditValue] = [
+            "model": .string(VoiceChanger.modelName), "setUp": .bool(status.isSetUp), "state": .string(state),
+            "folder": .string(status.folder), "lacks": .array(lacks), "programStarted": .bool(status.loaded),
+            "measuredSpeed": .number(VoiceChanger.measuredSpeed), "loadingSeconds": .number(VoiceChanger.loadingSeconds),
+            "licence": .string(VoiceChanger.licence),
+            "about": "Speech in, speech out: a take that is already voiced, plus 1 to 30 seconds of a reference voice, gives the same words and timing in the reference's voice. No text is read, so any language works. It keeps the take's pace and its emotion as performed; it cannot fix either. Output: 44.1 kHz mono 16-bit WAV at the level of the take it was made from. Seed-VC is a separate GPL-3.0 program the app starts; it is not part of the app. Speed was measured on an M3 Max with macOS 15.0.",
+            "note": .string(note)]
+        if let device = status.device { answer["device"] = .string(device) }
+        if let speed = status.lastSpeed { answer["lastSpeed"] = .number((speed * 100).rounded() / 100) }
+        if let project, let folder {
+            answer["characters"] = .array(project.characters.map { person -> EditValue in
+                let standing = VoiceChangerTakes.standing(of: person, in: project, projectFolder: folder)
+                let reference = VoiceChoice.changerReference(for: person, projectFolder: folder) != nil
+                return ["character": .string(person.name), "hasReference": .bool(reference),
+                        "reference": .string(reference ? VoiceChoice.referenceName(of: person) : ""),
+                        "lines": count(standing.lines), "takes": count(standing.voiced),
+                        "changed": count(standing.changed), "changedToAnEarlierReference": count(standing.changedEarlier),
+                        "toChange": count(reference ? standing.toChange : 0),
+                        "secondsToChange": .number(reference ? (standing.secondsToChange * 10).rounded() / 10 : 0)]
+            })
+        }
+        return .object(answer)
+    }
+
     /// The request a line is voiced with on this Mac: the character's cast
     /// voice (or the one the app would give them) and everything that
     /// describes them, with the line's own emotion.
@@ -514,9 +617,13 @@ extension EditorToolHost {
     }
 
     private static func value(_ take: SoundTake) -> EditValue {
-        ["id": .string(take.id), "file": .string(take.file), "kind": .string(take.kind),
-         "direction": .string(take.direction), "asked": .string(take.note),
-         "made": .string(ISO8601DateFormatter().string(from: take.made))]
+        var value: [String: EditValue] = [
+            "id": .string(take.id), "file": .string(take.file), "kind": .string(take.kind),
+            "direction": .string(take.direction), "asked": .string(take.note),
+            "made": .string(ISO8601DateFormatter().string(from: take.made))]
+        // DC-0196: a take changed to a reference voice names the take it was made from.
+        if let source = take.source { value["madeFrom"] = .string(source) }
+        return .object(value)
     }
 
     private static func value(_ track: SoundtrackTrack) -> EditValue {
@@ -708,6 +815,76 @@ extension EditorToolHost {
                     "estimatedCost": .number((cost * 100_000).rounded() / 100_000),
                     "note": .string(String(format: "%.1f s spoken by %@", seconds, OnlineVoiceModel.displayName(model)))]
 
+        case "sound_voice_changer":
+            return await SoundTools.voiceChangerState(project: sound?.project, folder: sound?.projectFolder)
+
+        case "sound_voice_changer_set":
+            guard args.has("folder") || args.bool("stop") == true else {
+                throw EditError.invalid("sound_voice_changer_set: give folder or stop.")
+            }
+            if let folder = args.string("folder") {
+                let path = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+                if path.isEmpty {
+                    await VoiceChanger.shared.stop()
+                    VoiceChangerInstall.choose(nil)
+                } else {
+                    let install = VoiceChangerInstall(folder: URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true))
+                    if let problem = install.problem {
+                        throw EditError.conflict("sound_voice_changer_set: \(problem) The folder was not set.")
+                    }
+                    // A program started from another folder is let go.
+                    await VoiceChanger.shared.stop()
+                    VoiceChangerInstall.choose(install.folder)
+                }
+            }
+            if args.bool("stop") == true { await VoiceChanger.shared.stop() }
+            return await SoundTools.voiceChangerState(project: sound?.project, folder: sound?.projectFolder)
+
+        case "sound_voice_change_file":
+            let source = URL(fileURLWithPath: (try args.requireString("source") as NSString).expandingTildeInPath)
+            let reference = URL(fileURLWithPath: (try args.requireString("reference") as NSString).expandingTildeInPath)
+            let file = URL(fileURLWithPath: (try args.requireString("path") as NSString).expandingTildeInPath)
+            guard file.pathExtension.lowercased() == "wav" else {
+                throw EditError.invalid("sound_voice_change_file: path must end in .wav.")
+            }
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                throw EditError.notFound("sound_voice_change_file: there is no source file at \(source.path).")
+            }
+            guard FileManager.default.fileExists(atPath: reference.path) else {
+                throw EditError.notFound("sound_voice_change_file: there is no reference file at \(reference.path).")
+            }
+            guard file.standardizedFileURL != source.standardizedFileURL, file.standardizedFileURL != reference.standardizedFileURL else {
+                throw EditError.invalid("sound_voice_change_file: path must not be the source or the reference; they are never written over.")
+            }
+            let options = try SoundTools.changeOptions(args, tool: name)
+            if FileManager.default.fileExists(atPath: file.path), !(args.bool("overwrite") ?? false) {
+                return ["ok": true, "path": .string(file.path), "changed": false,
+                        "note": "The file is already there, so it was kept. Pass overwrite to change it again."]
+            }
+            if case .notSetUp(let why) = await VoiceChanger.shared.status().state {
+                throw EditError.conflict("sound_voice_change_file: \(why) Nothing was written. sound_voice_changer_set sets the folder.")
+            }
+            let voice: ChangedVoice
+            do {
+                voice = try await VoiceChanger.changed(source: source, reference: reference, options: options)
+            } catch {
+                throw EditError.conflict("sound_voice_change_file: \((error as? LocalizedError)?.errorDescription ?? String(describing: error)) Nothing was written.")
+            }
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try voice.wav.write(to: file, options: .atomic)
+            } catch {
+                throw EditError.conflict("sound_voice_change_file: the sound could not be written to \(file.path): \(error.localizedDescription)")
+            }
+            return ["ok": true, "path": .string(file.path), "changed": true,
+                    "seconds": Self.hundredths(voice.seconds), "sourceSeconds": Self.hundredths(voice.sourceSeconds),
+                    "sampleRate": Self.number(voice.sampleRate),
+                    "workSeconds": Self.hundredths(voice.workSeconds), "speed": Self.hundredths(voice.speed),
+                    "loadedModels": .bool(voice.loadedModels),
+                    "note": .string(String(format: "%.1f s changed in %@ (%.1f times its length%@). Nobody has listened to it yet.",
+                                           voice.sourceSeconds, SoundTools.duration(voice.workSeconds), voice.speed,
+                                           voice.loadedModels ? ", loading the models included" : ""))]
+
         default: break
         }
         let (bridge, project) = try soundBridge(name)
@@ -892,7 +1069,7 @@ extension EditorToolHost {
             guard FileManager.default.fileExists(atPath: file.path) else {
                 throw EditError.notFound("sound_voice_sample: there is no file at \(file.path).")
             }
-            let words = try args.requireString("words")
+            let words = (args.string("words") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             var kept: VoiceChoice.Recording?
             do {
                 try change(bridge) { kept = try VoiceChoice.use(recording: file, words: words, for: person.characterId, in: &$0, projectFolder: folder) }
@@ -905,20 +1082,28 @@ extension EditorToolHost {
             if let kept, kept.wasCut {
                 notes.append(String(format: "The recording is %.1f s long; its first %.1f s are kept, so the words must be the words of that part only.", kept.fileSeconds, kept.seconds))
             }
-            notes.append(copies ? "\(person.name)'s lines now copy this voice. Voice them again (sound_lines_voice with regenerate) to hear it."
-                                : "Kept, but the voice-copying model is not downloaded, so lines are still made from the description: call sound_voice_model_download with model copy.")
-            if lines.indianScript > 0 {
-                notes.append("\(lines.indianScript) of \(person.name)'s \(lines.all) lines are in an Indian script: those are spoken by svara-TTS, which cannot copy a voice.")
+            let changer = await VoiceChanger.shared.status()
+            if words.isEmpty {
+                // DC-0196: kept for the voice changer alone, which needs only the sound.
+                notes.append("Kept without its words, so only the voice changer can use it: lines are still spoken from the description, and sound_voice_change changes their takes into this voice. Give words to let the voice-copying model speak new lines in it too.")
+            } else {
+                notes.append(copies ? "\(person.name)'s lines now copy this voice. Voice them again (sound_lines_voice with regenerate) to hear it."
+                                    : "Kept, but the voice-copying model is not downloaded, so lines are still made from the description: call sound_voice_model_download with model copy.")
+                if lines.indianScript > 0 {
+                    notes.append("\(lines.indianScript) of \(person.name)'s \(lines.all) lines are in an Indian script: those are spoken by svara-TTS, which cannot copy a voice. The voice changer can change their takes into this voice (sound_voice_change).")
+                }
+                if let caution = VoiceChoice.wordsCaution(words) { notes.append(caution) }
+                if SoundTools.voiceService != "device" {
+                    notes.append("Dialogue is not voiced on this Mac at the moment, so the recording is not copied until it is (sound_voice_engine_set); the voice changer works on takes from any service.")
+                }
             }
-            if let caution = VoiceChoice.wordsCaution(words) { notes.append(caution) }
-            if SoundTools.voiceService != "device" {
-                notes.append("Dialogue is not voiced on this Mac at the moment, so the recording is not used until it is (sound_voice_engine_set).")
-            }
+            if !changer.isSetUp { notes.append("The voice changer is not set up on this Mac (sound_voice_changer).") }
             return ["ok": true, "character": .string(person.name), "voice": .string(VoiceChoice.chosenPath(of: person)),
                     "recording": .string(file.lastPathComponent),
                     "seconds": .number(((kept?.seconds ?? 0) * 100).rounded() / 100),
                     "fileSeconds": .number(((kept?.fileSeconds ?? 0) * 100).rounded() / 100),
-                    "cut": .bool(kept?.wasCut ?? false), "copied": .bool(copies),
+                    "cut": .bool(kept?.wasCut ?? false), "copied": .bool(copies && !words.isEmpty),
+                    "usedBy": .array((words.isEmpty ? [] : [EditValue.string("copy")]) + [.string("changer")]),
                     "linesInAnIndianScript": .number(Double(lines.indianScript)), "lines": .number(Double(lines.all)),
                     "note": .string(notes.joined(separator: " "))]
 
@@ -1033,6 +1218,117 @@ extension EditorToolHost {
                 "note": .string("\(result.voiced) line\(result.voiced == 1 ? "" : "s") voiced" + (result.failed > 0 ? ", \(result.failed) failed" : ""))
             ]
             if let problem = result.problem { answer["problem"] = .string(problem) }
+            return .object(answer)
+
+        case "sound_voice_change", "sound_voice_change_undo":
+            guard let folder = bridge.projectFolder else {
+                throw EditError.conflict("\(name): the open project has no folder yet. Save it first.")
+            }
+            let undo = name == "sound_voice_change_undo"
+            let explicit = args.strings("lines")
+            var groups: [(person: Character, lines: [SoundDesk.Line])] = []
+            if explicit.isEmpty {
+                guard let wanted = args.string("character") else {
+                    throw EditError.invalid("\(name): name a character, or give line ids.")
+                }
+                guard let index = SoundDesk.characterIndex(wanted, in: project) else {
+                    throw EditError.notFound("\(name): there is no character called “\(wanted)”.")
+                }
+                let person = project.characters[index]
+                let all = SoundDesk.lines(in: project, character: person.name)
+                let voiced = all.filter(\.hasTake)
+                guard !voiced.isEmpty else {
+                    throw EditError.conflict(all.isEmpty
+                        ? "\(name): \(person.name) speaks no lines, so there are no takes."
+                        : "\(name): none of \(person.name)'s \(all.count) lines has a take. Voice them first (sound_lines_voice): the voice changer changes takes, it does not speak text.")
+                }
+                groups = [(person, undo ? voiced : VoiceChangerTakes.linesToChange(of: person, in: project, projectFolder: folder,
+                                                                                  again: args.bool("again") ?? false))]
+            } else {
+                let all = Dictionary(uniqueKeysWithValues: SoundDesk.lines(in: project).map { ($0.uuid, $0) })
+                let unknown = explicit.filter { all[$0] == nil }
+                guard unknown.isEmpty else {
+                    throw EditError.notFound("\(name): no line has the id \(unknown.joined(separator: ", ")). Call sound_lines_list for the current ids.")
+                }
+                let chosen = explicit.compactMap { all[$0] }
+                let bare = chosen.filter { !$0.hasTake }
+                guard bare.isEmpty else {
+                    throw EditError.conflict("\(name): no take on \(bare.count == 1 ? "line" : "lines") \(bare.map(\.uuid).joined(separator: ", ")). Voice \(bare.count == 1 ? "it" : "them") first (sound_lines_voice): the voice changer changes takes, it does not speak text.")
+                }
+                for line in chosen {
+                    guard let index = SoundDesk.characterIndex(line.character, in: project) else {
+                        throw EditError.conflict("\(name): line \(line.uuid) is spoken by “\(line.character)”, who is not one of the project's characters, so there is no voice reference for it.")
+                    }
+                    let person = project.characters[index]
+                    if let at = groups.firstIndex(where: { $0.person.characterId == person.characterId }) {
+                        groups[at].lines.append(line)
+                    } else {
+                        groups.append((person, [line]))
+                    }
+                }
+            }
+            let names = groups.map(\.person.name).joined(separator: ", ")
+            if undo {
+                let result = VoiceChangeRun.restore(lines: groups.flatMap(\.lines), bridge: bridge)
+                var answer: [String: EditValue] = [
+                    "ok": .bool(result.problem == nil), "character": .string(names),
+                    "restored": Self.number(result.restored), "untouched": Self.number(result.untouched),
+                    "note": .string(result.restored == 0
+                        ? "No line of \(names) plays a changed take, so nothing was put back."
+                        : "\(result.restored) take\(result.restored == 1 ? "" : "s") put back as \(result.restored == 1 ? "it was" : "they were") before the voice change. The changed takes are still in each line's takes (sound_takes_list).")]
+                if let problem = result.problem { answer["problem"] = .string(problem) }
+                return .object(answer)
+            }
+            let options = try SoundTools.changeOptions(args, tool: name)
+            if case .notSetUp(let why) = await VoiceChanger.shared.status().state {
+                throw EditError.conflict("\(name): \(why) Nothing was changed. sound_voice_changer_set sets the folder.")
+            }
+            for group in groups where VoiceChoice.changerReference(for: group.person, projectFolder: folder) == nil {
+                let person = group.person
+                throw EditError.conflict((person.voiceReference ?? "").isEmpty
+                    ? "\(name): \(person.name) has no voice reference. Give them one with sound_voice_sample (a recording of the voice; its words are not needed for the voice changer), or choose a made voice with sound_voice_candidates and sound_voice_choose."
+                    : "\(name): \(person.name)'s voice reference is missing from the project's files (\(person.voiceReference ?? "")). Give the recording again with sound_voice_sample.")
+            }
+            let wanted = groups.reduce(0) { $0 + $1.lines.count }
+            guard wanted > 0 else {
+                return ["ok": true, "character": .string(names), "changed": 0, "failed": 0, "remaining": 0,
+                        "note": .string("Every take of \(names) is already in the reference voice. Pass again to change them once more.")]
+            }
+            var budget = SoundTools.voiceChangeLimit
+            var total = VoiceChangeResult()
+            for group in groups {
+                let part = Array(group.lines.prefix(budget))
+                guard !part.isEmpty else { break }
+                budget -= part.count
+                let result = await VoiceChangeRun.change(lines: part, of: group.person, bridge: bridge, options: options)
+                total.changed += result.changed
+                total.failed += result.failed
+                total.soundSeconds += result.soundSeconds
+                total.workSeconds += result.workSeconds
+                total.lines += result.lines
+                if let problem = result.problem { total.problem = problem }
+                // The changer could not go on: the takes after this one would fail the same way.
+                if result.left > 0 { break }
+            }
+            let remaining = wanted - total.changed - total.failed
+            let speed = total.soundSeconds > 0 ? total.workSeconds / total.soundSeconds : 0
+            var note = total.summary(remaining: remaining)
+            if total.changed > 0 {
+                note += String(format: " in %@ (%.1f times their length). ", SoundTools.duration(total.workSeconds), speed)
+                    + "The takes they were made from are kept: sound_voice_change_undo puts them back. Nobody has listened to the changed takes yet."
+            }
+            if remaining > 0, total.problem == nil || total.changed > 0 { note += " Call again for the next \(min(remaining, SoundTools.voiceChangeLimit))." }
+            var answer: [String: EditValue] = [
+                "ok": .bool(total.changed > 0 || total.failed == 0), "character": .string(names),
+                "changed": Self.number(total.changed), "failed": Self.number(total.failed), "remaining": Self.number(remaining),
+                "soundSeconds": Self.hundredths(total.soundSeconds), "workSeconds": Self.hundredths(total.workSeconds),
+                "speed": Self.hundredths(speed),
+                "lines": .array(total.lines.map { line in
+                    line.changed ? ["line": .string(line.id), "changed": true, "take": .string(line.note), "seconds": Self.hundredths(line.seconds)]
+                                 : ["line": .string(line.id), "changed": false, "problem": .string(line.note)]
+                }),
+                "note": .string(note)]
+            if let problem = total.problem { answer["problem"] = .string(problem) }
             return .object(answer)
 
         case "sound_line_clear_take":

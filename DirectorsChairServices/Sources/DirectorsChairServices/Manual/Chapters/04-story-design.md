@@ -446,8 +446,8 @@ Before you start: download **Qwen3-TTS Voice Copy** (Voice Design is not needed 
 
 1. Press **Use a recording…** and choose the file.
 2. The block shows the file's name and how much of it is used, for example "8.5 s", or "the first 13.1 s of 20.9 s" for a longer file. Press the play button to hear the part that is used.
-3. Type the words spoken in that part into **The words spoken in the recording**, as they are said. The voice is copied from the sound and its words together, so words that do not match give a worse copy.
-4. Press **Use this voice**. The block now reads "Fixed: every line copies this recording", with the file's name and the words.
+3. Type the words spoken in that part into **The words spoken in the recording**, as they are said. The voice is copied from the sound and its words together, so words that do not match give a worse copy. Leave the field empty to keep the recording for the voice changer only: see "Change takes into a recorded voice" in [Sound](06-sound.md#change-takes-into-a-recorded-voice).
+4. Press **Use this voice**. The block now reads "Fixed: every line copies this recording", with the file's name and the words. With no words typed the button reads **Use without words**, and the block reads "A recording for the voice changer: lines are still made from the description".
 5. Voice the character's lines again in Sound ([Voice lines](06-sound.md#voice-lines)).
 
 What is kept: up to the first 15 seconds of speech, with the silence at both ends removed. A longer recording is cut at the last pause that starts between 5 and 15 seconds in, or at 15 seconds when there is no such pause. The kept part is saved in the project folder as the character's `voice.wav`; your file is not changed. It replaces a voice chosen from takes, and choosing a take replaces it.
@@ -465,13 +465,13 @@ What the block can say:
 
 What does not work:
 
-- A line written in an Indian script is spoken by svara-TTS, which cannot copy a voice. For a character who speaks only Malayalam, Hindi or another Indian language, a recording changes nothing.
+- A line written in an Indian script is spoken by svara-TTS, which cannot copy a voice. For a character who speaks only Malayalam, Hindi or another Indian language, a recording changes nothing about how lines are spoken. The voice changer can give their takes the recording's voice afterwards, in **Sound › Cast**.
 - An online voice service never uses the recording.
 - The emotion of a line is still given to the model as words; how far a copied voice follows it has not been measured.
 - A recording is not checked against the description. Gender, age and tone on the Voice tab are not used for lines that copy a recording.
 - The line the three voices speak cannot be changed on this page. An agent can give its own line (see below).
 
-**What it saves:** the chosen take, as a sound file in the project folder (`assets/audio/voices/<character id>/voice.wav`), and on the character the path of that file, the words spoken in it and the description it was made from. The takes to choose from are kept beside it until the next three replace them. The keys are in [The project file](12-project-file.md#characters).
+**What it saves:** the chosen take, as a sound file in the project folder (`assets/audio/voices/<character id>/voice.wav`), and on the character the path of that file, the words spoken in it (none for a recording kept without its words) and the description it was made from. The takes to choose from are kept beside it until the next three replace them. The keys are in [The project file](12-project-file.md#characters).
 
 **Cost and plan:** free on every plan; everything runs on this Mac. The two models take about 3.08 GB and 3.10 GB of disk space.
 

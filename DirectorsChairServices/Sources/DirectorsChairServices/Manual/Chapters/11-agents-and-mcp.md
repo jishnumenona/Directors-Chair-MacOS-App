@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 129 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 134 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 129 tools with a JSON Schema each. 32 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 134 tools with a JSON Schema each. 33 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -191,13 +191,14 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | A change to the project (`project_put`, `project_move`) | Not by a tool. Each change is recorded as one step of the app's own undo, named "Agent Change", so the person can undo it in the app with **Edit › Undo Agent Change**. It is recorded whichever section is on screen, the **Script** section included. You can also put an item back yourself with `project_put`, if you read it with `project_get` before you changed it |
 | A deleted item (`project_delete`) | Not by a tool. The person can undo it in the app, in the same way. To put it back yourself you need the whole item as `project_get` returned it before the delete (with `full: true` for a scene or a sequence), sent again with `project_put`. Files on disk are not removed by the delete |
 | A change to the project's sound (`sound_voice_set`, `sound_voices_cast`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_line_direct`, `sound_lines_direct`, `sound_take_use`, `sound_line_clear_take`, the music and sound-note tools) | Not by an agent: no tool undoes it. The change is one "Agent Change" step of the app's own undo, so the person can undo it in the app, in the same way |
+| A take changed by `sound_voice_change` | Yes, with `sound_voice_change_undo`: the take the line had before is the take in use again. The changed take stays in the line's takes, and `sound_take_use` uses it again |
 | A picture made by `project_shot_pictures` | The shot's link to the picture is one "Agent Change" step, which the person can undo. The picture files stay in the shot's folder: undo does not remove a file |
 | A picture made by `project_reference_pictures` | The same: each picture stored on its owner is an "Agent Change" step, and the file stays. A costume's front picture made again with `regenerate` is written over the old file, which undo does not bring back |
 | Takes made by `sound_voice_candidates` | Nothing in the project changed. The files stay until the next call for the same character replaces them |
 | A change made by an Assistant tool run with `assistant_run` | Not by a tool, and there is no **Undo assistant changes** for it: that button belongs to a card applied in the chat. What the tool changes in the project is recorded as an "Agent Change" step of the app's own undo, whichever section is on screen, the **Script** section included, so the person can undo it with **Edit › Undo Agent Change**. Files the tool wrote (pictures, takes, video) stay |
 | A take re-made with `sound_lines_voice` and `regenerate: true` | No. The new sound is written over the line's file |
 | Answers from `sound_line_perform` that were not chosen | No. They are deleted when you choose one with `sound_take_use`, and when you call `sound_line_perform` again for the same line |
-| A file written over by `export_movie`, `sound_report`, `sound_takes_export` or `sound_speak` | No |
+| A file written over by `export_movie`, `sound_report`, `sound_takes_export`, `sound_speak` or `sound_voice_change_file` | No |
 | A removed voice model (`sound_voice_model_remove`) | It can be downloaded again |
 | Money spent | No |
 
@@ -217,6 +218,9 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | `export_movie`, `sound_report` | A file in the project's `exports` folder, or at the `path` you give | At once |
 | `sound_takes_export` | Sound files and `lines.csv` in the project's `audio_out` folder, or in the `folder` you give. The project is not changed | At once |
 | `sound_speak` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
+| `sound_voice_change` | A new take in each line's takes folder, the line's own sound file and its `takes.json`. The project's own data changes only for a line whose file had another name | The files at once; the project as for the project tools |
+| `sound_voice_change_file` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
+| `sound_voice_changer_set` | The Seed-VC folder, in the app's preferences on this Mac, for every project | At once |
 
 Files the tools write inside the project folder:
 
@@ -270,7 +274,9 @@ Files the tools write inside the project folder:
 | Sound | See what is voiced, directed and missing | `sound_overview`, `sound_lines_list` |
 | Sound | Cast voices; choose the voice service, and which of Google's voice models speaks online; download or remove a voice model for this Mac | `sound_voices_cast`, `sound_voice_set`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove` |
 | Sound | For dialogue voiced on this Mac: make a few voices from a character's description, make one of them the character's voice so that every line copies it, or let it go | `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_release` |
-| Sound | For dialogue voiced on this Mac: make a recording of an actor speaking the character's voice, so that every line copies the actor | `sound_voice_sample` |
+| Sound | Make a recording of an actor speaking the character's voice reference. With its words, every line voiced on this Mac copies the actor; with or without them, the voice changer can use it | `sound_voice_sample` |
+| Sound | Change takes that are already voiced into a character's reference voice, in any language, keeping words and timing; put the originals back; read and set up the voice changer (Seed-VC) | `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_changer`, `sound_voice_changer_set` |
+| Sound | Change any sound file of speech into the voice of any reference recording, for sound that is not a line of the open project | `sound_voice_change_file` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Sound | Add, change and remove music tracks (from files on this Mac): where each starts, its level and its fades | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Sound | Write sound notes into scenes, attach sound files, and place each at a moment of the film: against a line, action, narration, shot or scene, or at a second | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -320,7 +326,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 129 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 37 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 134 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 42 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -339,7 +345,7 @@ The server has 129 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: sources and pictures | `agents#tools-sources-and-pictures` | `sources_list`, `source_get`, `source_view`, `source_import`, `sources_rescan`, `picture_generate` |
 | Tools: the project | `agents#tools-the-project` | `project_overview`, `project_list`, `project_get`, `project_put`, `project_move`, `project_delete`, `project_check`, `project_timing`, `project_reference_pictures`, `project_shot_pictures`, `assistant_tools`, `assistant_run`, `project_save` |
 | Tools: sound overview and lines | `agents#tools-sound-overview-and-lines` | `sound_overview`, `sound_film_mix`, `sound_lines_list`, `sound_line_direct`, `sound_lines_direct`, `sound_lines_voice`, `sound_line_voice_plan` |
-| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`, `sound_speak` |
+| Tools: voices and voice engine | `agents#tools-voices-and-voice-engine` | `sound_voices_list`, `sound_voice_set`, `sound_voice_candidates`, `sound_voice_choose`, `sound_voice_sample`, `sound_voice_release`, `sound_voices_cast`, `sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`, `sound_speak`, `sound_voice_changer`, `sound_voice_changer_set`, `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_change_file` |
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
@@ -351,7 +357,7 @@ Each entry gives the tool's name, what it does, three flags and its parameters.
 
 | Flag | Meaning |
 |---|---|
-| Read-only | `yes` for the 32 tools the server marks read-only. They change nothing |
+| Read-only | `yes` for the 33 tools the server marks read-only. They change nothing |
 | Changes the project | `no`; `yes (the edit)`: changes the timeline, saved in `editor/edit.json`; `yes (the project)`: changes the open project's own data; `yes (files)`: writes a file without changing the edit or the project's data; `no (app-wide)`: changes a setting or files of the app on this Mac, for every project |
 | Spends money | `no`, or when and how much. See "Tools that spend money" in "Ground rules for agents" |
 
@@ -1922,21 +1928,21 @@ Read-only: no · Changes the project: yes (the project) · Spends money: no
 
 ### `sound_voice_sample`
 
-For dialogue voiced on this Mac. Makes a recording of someone speaking, such as the actor cast in the part, the character's voice. From then on every line of the character that is voiced on this Mac is spoken by Qwen3-TTS Voice Copy, which copies the recording, so the character sounds like that person on every line. It replaces a voice chosen with `sound_voice_choose`, and `sound_voice_choose` replaces it.
+Makes a recording of someone speaking, such as the actor cast in the part, the character's voice reference. Two models can use it. With `words`, every line of the character that is voiced on this Mac from then on is spoken by Qwen3-TTS Voice Copy, which copies the recording, so the character sounds like that person on every line. With or without `words`, the voice changer changes takes that are already made into that voice (`sound_voice_change`), in any language. It replaces a voice chosen with `sound_voice_choose`, and `sound_voice_choose` replaces it.
 
-What is kept: up to the first 15 seconds of speech. The silence at both ends is removed. When more than 15 seconds are left, the recording is cut at the last pause that starts between 5 and 15 seconds in, or at 15 seconds when there is no such pause. The kept part is written to `assets/audio/voices/<character id>/voice.wav`, as one channel at the recording's own sample rate. The file you give is not changed and not kept. The character gets `voice_reference` (that path), `voice_reference_text` (the `words` you gave) and `voice_reference_recording` (the name of the file you gave); `voice_reference_description` is cleared.
+What is kept: up to the first 15 seconds of speech. The silence at both ends is removed. When more than 15 seconds are left, the recording is cut at the last pause that starts between 5 and 15 seconds in, or at 15 seconds when there is no such pause. The kept part is written to `assets/audio/voices/<character id>/voice.wav`, as one channel at the recording's own sample rate. The file you give is not changed and not kept. The character gets `voice_reference` (that path), `voice_reference_text` (the `words` you gave; absent when you gave none) and `voice_reference_recording` (the name of the file you gave); `voice_reference_description` is cleared.
 
-`words` must be the words spoken in the kept part, as they are said. The model is given the sound and its words together and copies badly from words that do not match. You cannot hear the recording: ask the person for the words, or transcribe it with a tool of your own. When the answer has `cut` true, give the words of the first `seconds` only, and call again if the words you gave covered the whole file.
+`words`, when given, must be the words spoken in the kept part, as they are said. Leave `words` out to keep the recording for the voice changer alone: lines are then still spoken from the description. The copying model is given the sound and its words together and copies badly from words that do not match. You cannot hear the recording: ask the person for the words, or transcribe it with a tool of your own. When the answer has `cut` true, give the words of the first `seconds` only, and call again if the words you gave covered the whole file.
 
-It answers with `character`, `voice` (the path), `recording` (the file's name), `seconds` (how much is kept), `fileSeconds` (how long the file is), `cut`, `copied`, `lines` (how many lines the character speaks), `linesInAnIndianScript` and a `note`. `copied` is false when the voice-copying model is not downloaded: the recording is kept, and lines are still made from the description until you call `sound_voice_model_download` with `model: "copy"`. Takes that exist are not re-made: voice the lines again (`sound_lines_voice` with `character` and `regenerate: true`).
+It answers with `character`, `voice` (the path), `recording` (the file's name), `seconds` (how much is kept), `fileSeconds` (how long the file is), `cut`, `copied`, `usedBy` (which models can use the recording: `copy` when words were given, and `changer`), `lines` (how many lines the character speaks), `linesInAnIndianScript` and a `note`. `copied` is false when no words were given, and when the voice-copying model is not downloaded: the recording is kept, and lines are still made from the description until you call `sound_voice_model_download` with `model: "copy"`. Takes that exist are not re-made: voice the lines again (`sound_lines_voice` with `character` and `regenerate: true`).
 
 What it cannot do:
 
-- A line written in an Indian script (Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam) is spoken by svara-TTS, which cannot copy a voice. `linesInAnIndianScript` says how many of the character's lines that is. For a character who speaks only such lines the recording changes nothing.
+- A line written in an Indian script (Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam) is spoken by svara-TTS, which cannot copy a voice. `linesInAnIndianScript` says how many of the character's lines that is. For a character who speaks only such lines the recording changes nothing about how lines are spoken; `sound_voice_change` can give their takes its voice afterwards.
 - `words` in an Indian script are accepted with a caution in `note`. In a trial with a Malayalam recording the voice was copied, but English lines came out about twice as long as with an English recording. A recording of the person speaking English copies more reliably.
 - An online voice service never uses the recording. The `note` says so when dialogue is not voiced on this Mac.
 
-It is refused when there is no file at `path`; when the file cannot be read as sound ("Use a WAV, AIFF, MP3 or M4A file."); when it is silent; when it holds less than 2 seconds of speech; and when `words` is empty. A refusal changes nothing.
+It is refused when there is no file at `path`; when the file cannot be read as sound ("Use a WAV, AIFF, MP3 or M4A file."); when it is silent; and when it holds less than 2 seconds of speech. A refusal changes nothing.
 
 Use a person's voice only with their permission. The tool does not ask.
 
@@ -1946,7 +1952,7 @@ Read-only: no · Changes the project: yes (the project and one file) · Spends m
 |---|---|---|---|---|
 | `character` | string | yes | — | The character, by name or id |
 | `path` | string | yes | — | The recording, a sound file on this Mac, as an absolute path. `~` is expanded |
-| `words` | string | yes | — | The words spoken in the recording, as they are said. When the recording is longer than 15 seconds, only the words of the part that is kept |
+| `words` | string | no | — | The words spoken in the recording, as they are said. When the recording is longer than 15 seconds, only the words of the part that is kept. Leave it out to keep the recording for the voice changer alone |
 
 ### `sound_voice_release`
 
@@ -2029,11 +2035,107 @@ When it speaks, the answer has `path`, `spoken` (`true`), `seconds` (the length 
 
 It is refused, and nothing is sent, when `text` is empty, when `path` does not end in `.wav`, or when a tag in the text is not a sound the model knows (it would be read aloud). What the voice service answers is passed on as the refusal. Until the DirectorsChair server offers the Gemini 3.8 models, the answer is "sound_speak: the Directors Chair server does not offer Gemini 3.8 Flash TTS yet, so nothing was spoken and nothing was spent. It works once the server has been updated.", and this tool cannot speak at all: it has no older model to fall back on. The app does not check `voice` against the list: use a name from `sound_voices_list`. Speaking needs the person to be signed in.
 
+### `sound_voice_changer`
+
+Reads the voice changer on this Mac (Seed-VC). A voice changer does not read text: it takes a take that is already voiced and a short recording of another voice, and gives the take back in that voice, with the same words and timing, in any language.
+
+It answers with `model` ("Seed-VC"), `setUp`, `state` (`not set up`, `ready`, `running` while a take is being changed, or `failed`), `folder`, `lacks` (what the folder is missing, when it cannot run), `programStarted` (whether its program is in memory), `measuredSpeed` (3.7: the time a take needs, as a multiple of its length, measured on an M3 Max), `loadingSeconds` (19), `licence`, `about` and a `note`. After a take it adds `device` and `lastSpeed`.
+
+With a project open it adds `characters`, one entry for each: `character`, `hasReference`, `reference` (the recording's name), `lines`, `takes` (lines with a take), `changed` (takes in the reference voice as it is now), `changedToAnEarlierReference`, `toChange` and `secondsToChange` (the length of the takes still to change; multiply by `measuredSpeed` for the time).
+
+It reads nothing from the project when none is open and is not refused for lack of one; an outside agent can still call it only while a saved project is open, because the server runs only then.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+No parameters.
+
+### `sound_voice_changer_set`
+
+Names the folder where Seed-VC is installed on this Mac, or stops its program. The app does not download or install Seed-VC: the folder must already work by itself, holding `inference.py`, its own Python environment (`.venv/bin/python`) and its weights (`checkpoints`). The app starts the folder's own Python as a separate program (Seed-VC is under the GPL-3.0 licence).
+
+Give `folder`, `stop`, or both. A folder that cannot run is refused with what it lacks, and the folder chosen before is kept. An empty `folder` forgets the folder. The answer is that of `sound_voice_changer`.
+
+Read-only: no · Changes the project: no (app-wide: a setting of the app on this Mac) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `folder` | string | no | — | The Seed-VC folder, as an absolute path. `~` is expanded. An empty string forgets the folder |
+| `stop` | boolean | no | default `false` | Stop the changer's program and free its memory, about 2.4 GB. It starts again with the next take |
+
+### `sound_voice_change`
+
+Changes takes that are already voiced into their character's reference voice: the same words and timing, the reference's voice. The reference is the character's recording (`sound_voice_sample`, with or without words) or chosen voice (`sound_voice_choose`). No text is read, so it works on lines in any language, Malayalam included, and on takes from any voice service.
+
+Give `character` to change every take of theirs that is not in the reference voice yet, or `lines` to change those lines, each to its own character's reference. At most 12 takes are changed in one call. The answer's `remaining` says how many are left: call again until it is 0. A call can run for several minutes: each take needs about 3.7 times its length on an M3 Max, plus about 19 seconds once while the program loads.
+
+What happens to takes:
+
+- The take a line had is kept in the line's takes before it is changed. The changed take becomes the take in use, with `kind` `changed`.
+- A line that already plays a changed take is changed from its original again, never from changed sound.
+- `sound_voice_change_undo` puts the originals back.
+- A changed take is a 44.1 kHz, mono, 16-bit WAV file at the loudness of the take it was made from. The line's `audio_file_path` is unchanged for a line that has one.
+
+It answers with `character`, `changed`, `failed`, `remaining`, `soundSeconds` (the length of the takes changed), `workSeconds`, `speed` (the second divided by the first), `lines` (for each: `line`, `changed`, and `take` and `seconds`, or `problem`) and a `note`. `ok` is false when nothing was changed and something failed; `problem` then says why. A run ends early when three takes in a row fail.
+
+It is refused, and nothing is changed, when the voice changer is not set up (`sound_voice_changer` says what is missing); when a character has no voice reference, or its file is gone; when a line has no take ("Voice them first"); and when a line id or a character is not found.
+
+You cannot hear the result, and nobody has until a person listens. Change three lines first and have them heard. Use a voice only with its owner's permission; the tool does not ask.
+
+Read-only: no · Changes the project: yes (files: new takes; the project's own data only for a line whose sound file had another name) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `character` | string | no | — | The character whose takes to change, by name or id |
+| `lines` | list | no | — | Line ids. Each is changed to its own character's reference voice. Overrides `character` |
+| `again` | boolean | no | default `false` | Also change takes that are already in the reference voice, for instance after changing the settings below |
+| `steps` | integer | no | 10 to 100; default 30 | Diffusion steps. More is a little cleaner and slower |
+| `semitones` | integer | no | -12 to 12; default 0 | Raise or lower the changed voice |
+| `matchPitch` | boolean | no | default `true` | Move the take's pitch to the reference's range |
+
+The published schema marks neither `character` nor `lines` as required; a call with neither is refused.
+
+### `sound_voice_change_undo`
+
+Makes the take each line had before its voice was changed the take in use again. The changed takes stay in each line's takes (`sound_takes_list`) and can be used again with `sound_take_use`. Lines that do not play a changed take are left alone.
+
+It answers with `character`, `restored`, `untouched` and a `note`.
+
+Read-only: no · Changes the project: yes (files: the line's sound file and its `takes.json`; the project's own data only when the take put back is not a WAV file, which goes back under its own extension) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `character` | string | no | — | The character whose takes to put back, by name or id |
+| `lines` | list | no | — | Line ids. Overrides `character` |
+
+### `sound_voice_change_file`
+
+Changes any recording of speech on this Mac into the voice of any reference recording, and writes the result as a WAV file (44.1 kHz, mono, 16-bit, at the loudness of the source). It is for sound that is not a line of the open project: another project's takes, a narration, a test of a reference. It reads nothing from a project and changes none.
+
+The source keeps its words and timing. The reference is 1 to 30 seconds of the voice to sound like; Seed-VC uses its first 25 seconds. WAV, AIFF, MP3 and M4A files are read. A file that is already at `path` is kept unless `overwrite` is true, so a list of files can be run again after a failure. The source and the reference are never written over.
+
+When it changes the file, the answer has `path`, `changed` (`true`), `seconds` (the length written), `sourceSeconds`, `sampleRate`, `workSeconds`, `speed`, `loadedModels` (whether the program had to load its models for this call) and a `note`. When the file was already there, it has `path`, `changed` (`false`) and a `note`.
+
+It is refused, and nothing is written, when `path` does not end in `.wav`; when there is no file at `source` or `reference`; when `path` is the source or the reference; when the source is silent or cannot be read as sound; and when the voice changer is not set up.
+
+Use a voice only with its owner's permission; the tool does not ask.
+
+Read-only: no · Changes the project: yes (files) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `source` | string | yes | — | The recording to change, as an absolute path. `~` is expanded |
+| `reference` | string | yes | — | A recording of the voice to sound like, as an absolute path |
+| `path` | string | yes | Must end in `.wav` | The file to write, as an absolute path. Its folder is made if needed |
+| `overwrite` | boolean | no | default `false` | Change it again even when the file is already there |
+| `steps` | integer | no | 10 to 100; default 30 | Diffusion steps. More is a little cleaner and slower |
+| `semitones` | integer | no | -12 to 12; default 0 | Raise or lower the changed voice |
+| `matchPitch` | boolean | no | default `true` | Move the source's pitch to the reference's range |
+
 ## Tools: takes and performing
 
 ### `sound_takes_list`
 
-Lists every performance of a dialogue line that has been kept: which is in use (`inUse`), and for each take its `id`, `file`, `kind`, the `direction` it was made with, what was `asked` for and when it was `made`. It also gives the line's direction as a whole and the directions given to phrases of it.
+Lists every performance of a dialogue line that has been kept: which is in use (`inUse`), and for each take its `id`, `file`, `kind` (`changed` for a take made by the voice changer), the `direction` it was made with, what was `asked` for, when it was `made` and, for a changed take, `madeFrom` (the id of the take it was made from). It also gives the line's direction as a whole and the directions given to phrases of it.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2376,7 +2478,7 @@ No parameters.
 
 ### `tools_list`
 
-Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 129 tools: `tools/list` in the protocol does that.
+Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 134 tools: `tools/list` in the protocol does that.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2481,6 +2583,22 @@ Google's Gemini 3.8 voice models speak over 130 languages. Each speaker gets one
 
 What makes this fiddly: a `marked` text must hold the line's words letter for letter, so copy `text` from `sound_lines_list` and only add tags. With `direct` left at `true`, lines with no direction are sent to an online text service first, which is a second cost.
 
+### Give a character an actor's voice in any language
+
+The voice changer changes takes that exist. So the lines are voiced first, by whichever service speaks their language, and their takes are then changed into the actor's voice. It is free and slow: about 3.7 times the length of the takes on an M3 Max. Use a voice only with its owner's permission, and ask the person before you start.
+
+1. `sound_voice_changer`. If `setUp` is false, read `lacks` and `note` and tell the person: Seed-VC has to be installed by them, and `sound_voice_changer_set` with `{"folder": "<path>"}` names its folder. Stop here until it is set up.
+2. `sound_voice_sample` with `{"character": "<name>", "path": "<the recording>"}`. Leave `words` out unless the person gave you the words spoken in it.
+3. `sound_voice_changer` again. In `characters`, read the character's `takes` and `toChange`. If `takes` is 0, voice the lines first (`sound_lines_voice` with `character`): for Malayalam, with svara-TTS on this Mac or a Gemini 3.8 voice.
+4. Tell the person how long it will take: `secondsToChange` times `measuredSpeed`, plus `loadingSeconds`.
+5. Change three lines first: `sound_voice_change` with `{"lines": ["<id>", "<id>", "<id>"]}`. Read `failed` and `problem`.
+6. Tell the person which lines were changed, say that you could not hear them, and wait for their answer.
+7. `sound_voice_change` with `{"character": "<name>"}`, and again while `remaining` is above 0. Each call changes at most 12 takes.
+8. If the person does not like the result: `sound_voice_change_undo` with `{"character": "<name>"}` puts every original back.
+9. `project_save`. Say plainly how many takes were changed, which failed, and that the originals are kept.
+
+What makes this fiddly: a call can run for minutes, so allow a long time for the answer. The take keeps its pace and performance; a line that was read badly is still read badly in the new voice. After voicing a line again, change its take again.
+
 ### Voice a script that is not a project in the app
 
 `sound_speak` speaks any text into a file. Use it for lines that live somewhere else: a spreadsheet, another tool's project, a trailer. No project is read or changed; a saved project must be open only so that the server runs. Every call that speaks spends money.
@@ -2578,7 +2696,11 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 - **`sound_lines_voice` with `regenerate` writes over the old take.** Use `sound_line_perform` and `sound_take_use` when the old take should be kept.
 - **`sound_file_restore` works for WAV files only.** An edit to a sound in another format is written to a new WAV file, and no first version is kept for it.
 - **The voice-copying model speaks only for characters with a chosen voice.** Download `copy` when you use `sound_voice_choose` or `sound_voice_sample`; for every other character it changes nothing.
-- **A recording copies a voice only for lines the copying model can speak.** `sound_voice_sample` does nothing for lines in an Indian script: svara-TTS speaks those in a voice of its own.
+- **A recording copies a voice only for lines the copying model can speak.** For lines in an Indian script `sound_voice_sample` changes nothing about how they are spoken: svara-TTS speaks those in a voice of its own. `sound_voice_change` can change their takes afterwards.
+- **The voice changer is not installed by any tool.** `sound_voice_changer_set` names a Seed-VC folder that already works; the person installs Seed-VC.
+- **`sound_voice_change` is slow and changes at most 12 takes a call.** About 3.7 times each take's length, measured on one Mac (an M3 Max with 36 GB). Call again while `remaining` is above 0.
+- **A changed take keeps the timing and performance of the take it was made from**, and is at 44.1 kHz where voiced takes are at 24 kHz. `sound_take_use` with a `phrase` refuses to join sound at two rates.
+- **Nothing checks that a changed take sounds like the reference.** The tools check only that sound came back. A person has to listen.
 - **`picture_generate` cannot be made to report its cost first**, and its pictures stay loose in the edit's sources until you store a path with `project_put`.
 - **Marker colours are stored but not returned**, and a marker cannot be changed.
 

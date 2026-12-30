@@ -26,6 +26,8 @@ Three words are used the same way throughout this chapter:
 | Set how a character sounds | [Define a character's voice](#define-a-characters-voice) |
 | Give characters a voice, one by one or all at once | [Cast voices](#cast-voices) |
 | Make a character sound like one person on every line voiced on this Mac | "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character) |
+| Make a character sound like an actor, from a recording of them | [An actor's recording as the voice](#an-actors-recording-as-the-voice) |
+| Give takes that are already voiced a recorded voice, in any language | [Change takes into a recorded voice](#change-takes-into-a-recorded-voice) |
 | Choose who speaks the dialogue: Google, ElevenLabs or this Mac | [Choose the dialogue voice service](#choose-the-dialogue-voice-service) |
 | Know what each service does with each voice setting | [What each voice service is told](#what-each-voice-service-is-told) |
 | Voice dialogue free on this Mac | [Voice dialogue on this Mac](#voice-dialogue-on-this-mac) |
@@ -224,36 +226,11 @@ When dialogue is voiced on this Mac, the panel's **ON THIS MAC** block starts wi
 | "No voice chosen: made from the description on every line. Choose one in Character design, or use a recording above." | The voice is built afresh for every line and can differ from line to line |
 | "A voice is chosen: every line copies it." | Every line copies the chosen take |
 | "Every line copies the recording above." | The voice is a recording brought in under **ACTOR'S VOICE** |
+| "The recording above has no words typed, so every line is still made from the description. The voice changer can change the takes into it." | The recording under **ACTOR'S VOICE** was kept without its words: see [An actor's recording as the voice](#an-actors-recording-as-the-voice) |
 | "A voice is chosen, but Qwen3-TTS Voice Copy is not downloaded, so lines are still made from the description." | Download the model in Settings › AI Services |
 | "The chosen voice is missing from the project's files. Choose again in Character design." | The take's file is gone; lines are made from the description |
 
 A voice made by the app is not chosen here. Press **Character design** and use the Voice tab: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
-
-## An actor's recording as the voice
-
-The casting panel has a block headed **ACTOR'S VOICE**, under the SPEAKER block. It makes a recording of a person speaking, such as the actor cast in the part, the character's voice: every line of the character voiced on this Mac then copies that voice. The block is shown whichever voice service is chosen, so a recording can be brought in before the service is changed.
-
-1. Select the character in **Sound › Cast**.
-2. Under **ACTOR'S VOICE**, press **Use a recording…** and choose a sound file: 3 to 15 seconds of the person speaking, one voice, no music behind it. WAV, AIFF, MP3 and M4A files are read.
-3. The block shows the file's name and how much of it is used ("8.5 s", or "the first 13.1 s of 20.9 s"). Press the play button to hear that part.
-4. Type the words spoken in that part into **The words spoken in the recording**.
-5. Press **Use this voice**. The block now shows the recording with a play button and its words, and the buttons **Use another recording…** and **Stop copying**.
-6. Voice the character's lines again ([Voice lines](#voice-lines)). The block says so: "Lines already voiced keep the voice they have. Voice them again to hear them in this one."
-
-**Stop copying** goes back to a voice made from the description on every line. The recording's file stays in the project folder.
-
-Warnings the block can show, in amber:
-
-| It says | What to do |
-|---|---|
-| "Dialogue is voiced by an online service, which cannot copy a voice. Set Dialogue Voices to On this Mac in Settings › AI Services to use the recording." | Change the service: see [Choose the dialogue voice service](#choose-the-dialogue-voice-service) |
-| "Qwen3-TTS Voice Copy is not downloaded, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac." | Download the model |
-| "N of <Name>'s M lines are in an Indian script. svara-TTS speaks those, and it cannot copy a voice." | Nothing: those lines keep svara-TTS's own voice |
-| "These words are in <language> script, which the copying model does not speak. …" | Use a recording of the person speaking English if you can |
-
-The rules for what is kept, the refusals and the limits are the same as on the character's Voice page: see "Use a recording of an actor as the voice" in [Story Design](04-story-design.md#use-a-recording-of-an-actor-as-the-voice). Use a person's voice only with their permission.
-
-> **For agents:** `sound_voice_sample` (MCP) does the same with `character`, `path` (the sound file, an absolute path on this Mac) and `words`. It answers with how much was kept (`seconds`, `fileSeconds`, `cut`), whether lines are copied yet (`copied`) and how many of the character's lines are in an Indian script (`linesInAnIndianScript`). `sound_voices_list` says where each chosen voice came from (`chosenVoiceFrom`: `made` or `recording`). `sound_voice_release` stops copying.
 
 **The 30 named voices.** They are Google's online voices. Each has a one-word character.
 
@@ -275,6 +252,89 @@ The rules for what is kept, the refusals and the limits are the same as on the c
 **Cost and plan:** an audition is one call to the dialogue voice service: "Each is one paid voice call" online, "spoken on this Mac, free" otherwise. Casting itself costs nothing.
 
 > **For agents:** `sound_voices_list` (MCP) lists every character with their voice settings, their line count, the voice the app would choose for anyone without one (`wouldGet`), and every voice that can be cast. `sound_voices_cast` gives every character without a voice one of their own; `sound_voice_set` casts one. Both change the project and spend nothing. No tool auditions a voice. Casting a named voice and choosing a voice on this Mac are two different things: a named voice is one of Google's 30; a chosen voice is a take made on this Mac that later lines copy (`sound_voice_candidates`, `sound_voice_choose`).
+
+## An actor's recording as the voice
+
+The casting panel has a block headed **ACTOR'S VOICE**, under the SPEAKER block. It makes a recording of a person speaking, such as the actor cast in the part, the character's voice reference. Two models on this Mac can use the recording:
+
+| Model | What it does with the recording | What it needs |
+|---|---|---|
+| **Qwen3-TTS Voice Copy** | Speaks every new line of the character in that voice | The words spoken in the recording, typed. Dialogue voiced on this Mac. It does not reach lines in an Indian script |
+| **The voice changer (Seed-VC)** | Changes takes that are already made into that voice, in any language: see [Change takes into a recorded voice](#change-takes-into-a-recorded-voice) | The recording alone. Its words are not needed |
+
+The block is shown whichever voice service is chosen, so a recording can be brought in before the service is changed.
+
+1. Select the character in **Sound › Cast**.
+2. Under **ACTOR'S VOICE**, press **Use a recording…** and choose a sound file: 3 to 15 seconds of the person speaking, one voice, no music behind it. WAV, AIFF, MP3 and M4A files are read.
+3. The block shows the file's name and how much of it is used ("8.5 s", or "the first 13.1 s of 20.9 s"). Press the play button to hear that part.
+4. Type the words spoken in that part into **The words spoken in the recording**. Leave the field empty when the recording is for the voice changer only.
+5. Press **Use this voice**. With no words typed the button reads **Use without words**. The block now shows the recording with a play button and its words, or "No words typed: for the voice changer only", and the buttons **Use another recording…** and **Stop copying** (**Stop using it** for a recording without words).
+6. Voice the character's lines again ([Voice lines](#voice-lines)), or change the takes they have. For a recording with words the block says: "Lines already voiced keep the voice they have. Voice them again to hear them in this one, or change the takes below."
+
+**Stop copying** and **Stop using it** go back to a voice made from the description on every line. The recording's file stays in the project folder, and takes already changed stay as they are.
+
+A recording kept without its words does not change how new lines are spoken. The block says: "Without its words, only the voice changer (Seed-VC) can use this recording: it changes takes already made into this voice. Type the words spoken in it and Qwen3-TTS Voice Copy can also speak new lines in it." To add the words later, press **Use another recording…**, choose the same file and type them.
+
+Warnings the block can show, in amber, for a recording with words:
+
+| It says | What to do |
+|---|---|
+| "Dialogue is voiced by an online service, which cannot copy a voice. Set Dialogue Voices to On this Mac in Settings › AI Services to use the recording." | Change the service: see [Choose the dialogue voice service](#choose-the-dialogue-voice-service). The voice changer works on takes from any service |
+| "Qwen3-TTS Voice Copy is not downloaded, so lines are still made from the description. Download it in Settings › AI Services, under On this Mac." | Download the model |
+| "N of <Name>'s M lines are in an Indian script. svara-TTS speaks those, and it cannot copy a voice." | Voice those lines, then change their takes: see [Change takes into a recorded voice](#change-takes-into-a-recorded-voice) |
+| "These words are in <language> script, which the copying model does not speak. …" | Use a recording of the person speaking English if you can |
+
+The rules for what is kept, the refusals and the limits are the same as on the character's Voice page: see "Use a recording of an actor as the voice" in [Story Design](04-story-design.md#use-a-recording-of-an-actor-as-the-voice). Use a person's voice only with their permission.
+
+> **For agents:** `sound_voice_sample` (MCP) does the same with `character`, `path` (the sound file, an absolute path on this Mac) and, optionally, `words`. It answers with how much was kept (`seconds`, `fileSeconds`, `cut`), which models can use the recording (`usedBy`: `copy`, `changer`), whether lines are copied yet (`copied`) and how many of the character's lines are in an Indian script (`linesInAnIndianScript`). `sound_voices_list` says where each chosen voice came from (`chosenVoiceFrom`: `made` or `recording`). `sound_voice_release` stops copying.
+
+## Change takes into a recorded voice
+
+The voice changer gives takes that are already voiced the voice of the character's reference: the same words, the same timing and the same performance, in another voice. It does not read text. So it works on a take in any language, Malayalam and the other Indian languages included, and on a take from any source: Google, ElevenLabs, a model on this Mac or a recording you brought in.
+
+**Where:** **Sound › Cast**, a character, the **ACTOR'S VOICE** block, under **Takes in this voice**. This part is shown once the character has a voice to change to: a recording, with or without its words, or a voice chosen in Character design.
+
+Before you start:
+
+- The voice changer is a separate program, Seed-VC, which the app does not install. Name its folder once in **Settings › AI Services**: see "Voice changer (Seed-VC)" in [AI Services](09-ai-services.md#voice-changer-seed-vc).
+- The character's lines must have takes. Voice them first: see [Voice lines](#voice-lines).
+
+1. Give the character a recording: see [An actor's recording as the voice](#an-actors-recording-as-the-voice).
+2. Read the line under **Takes in this voice**, for example: "The voice changer gives Meera's 14 takes this voice: the same words and timing, in any language. It takes about 4 minutes, and each take as it is now is kept." The count on the right, such as "0 of 14", is how many of the character's takes are in this voice already.
+3. Press **Change N takes**. The takes are changed one after another. A bar fills, with "Changing take 3 of 14…". Until it ends, the buttons in Sound that make or change sound are off.
+4. To end early, press **Stop**. The take in hand is finished ("Stopping after this take…") and no other is started. Takes already changed stay changed. Press **Change N takes** again later for the rest.
+5. Listen to the changed takes in the Score or the Table Read.
+
+**Put the originals back** makes every changed line of the character play the take it had before. The changed takes are not deleted. Each is still in its line's takes and can be used again: see [Bring back an earlier take](#bring-back-an-earlier-take).
+
+How takes are treated:
+
+- The take a line had is kept before it is changed, so every change can be put back.
+- A line that is changed a second time is changed from its original take, never from changed sound.
+- A line voiced again after a change counts as not changed, and **Change N takes** includes it.
+- When the character's recording is replaced, the takes changed to the old one are reported ("3 are in the voice of an earlier recording.") and **Change N takes** changes them to the new one.
+- A changed take is set to the loudness of the take it was made from.
+
+What this part can say:
+
+| It says | Meaning |
+|---|---|
+| "The voice changer gives takes that are already made this voice: the same words and timing, in any language. It is not set up on this Mac. Choose the Seed-VC folder in Settings › AI Services, under On this Mac." | No Seed-VC folder is chosen, or the chosen folder cannot run |
+| "None of <Name>'s lines has a take yet. Voice them first; the voice changer then gives the takes this voice." | There is nothing to change |
+| "All N of <Name>'s takes are in this voice." | Nothing is left to change |
+| "The last change failed: …" | The program's own message follows. Takes changed before it stay changed |
+
+A run ends by itself when three takes in a row fail.
+
+**How long it takes:** on an M3 Max with 36 GB of memory, about 3.7 times the length of each take, plus about 19 seconds once while the program loads its models. Two minutes of takes need about eight minutes. The program keeps about 2.4 GB of memory for five minutes after its last take, then stops by itself.
+
+**What it saves:** each changed take is a new file in the line's takes folder (`assets/audio/dialogues/takes/<line uuid>/`), listed in `takes.json` with the take it was made from, and the line's own file becomes a copy of it. A changed take is a WAV file at 44.1 kHz, mono, 16-bit. The keys are in [The project file](12-project-file.md#sound).
+
+**Cost and plan:** free on every plan. Nothing leaves this Mac.
+
+Use a voice only when you have the right to: your own, or one whose owner has agreed.
+
+> **For agents:** `sound_voice_changer` (MCP) reports whether the voice changer is set up and, for each character, how many takes are changed and how many are left. `sound_voice_change` with `character` (or `lines`) changes at most 12 takes a call and answers with `remaining`: call it again until that is 0. `sound_voice_change_undo` puts the originals back. `sound_voice_change_file` changes any sound file into the voice of any reference recording, with no project involved. `sound_voice_changer_set` names the Seed-VC folder. You cannot hear the result: change three takes, ask the person to listen, then go on. Parameters are in [Agents and MCP](11-agents-and-mcp.md#tools-voices-and-voice-engine).
 
 ## Choose the dialogue voice service
 
@@ -708,13 +768,13 @@ When a take is kept, and when it is not:
 | **Save** in the waveform editor (the take as it was, then the edited one) | **Voice this line** and **New take** |
 | **Perform** in Direct with AI (the take as it was, then each answer) | Voicing a scene or the missing lines |
 | **Use this part** / **Use the whole take** | Voicing from the Bubble view, the Timeline or Playback |
-| | **Use a recording…** |
+| **Change N takes** in Sound › Cast (the take as it was, then the changed one) | **Use a recording…** |
 
 So a plain **New take** replaces the take with no way back. If the performance you have is worth keeping, open it in the waveform editor and direct it from there instead.
 
 **What it saves:** kept takes are files in the project folder under `assets/audio/dialogues/takes/`, in a folder for the line, with a small index of which is in use and how each was directed.
 
-> **For agents:** `sound_takes_list` (MCP) with `line` lists the kept takes, which is in use, how each was directed, the line's emotion and its phrase directions. `sound_take_use` makes one the take in use. A take made by `sound_lines_voice` is not added to this list.
+> **For agents:** `sound_takes_list` (MCP) with `line` lists the kept takes, which is in use, how each was directed, the line's emotion and its phrase directions. `sound_take_use` makes one the take in use. A take made by `sound_lines_voice` is not added to this list. A take changed by `sound_voice_change` is, with `kind` `changed` and `madeFrom`, the id of the take it was made from.
 
 ## Add and mix music tracks
 
@@ -909,13 +969,22 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **A voice made from a description on this Mac is not the same from line to line.** Qwen3-TTS Voice Design builds the voice again for every line, and one character can sound like different people. Choosing a voice for the character fixes it: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
 - **A chosen voice works only on this Mac and only with Qwen3-TTS Voice Copy downloaded.** An online service never uses it. A line in an Indian script never uses it: svara-TTS speaks that line in its own voice.
 - **Choosing a voice does not re-make takes.** Lines voiced before keep their old takes until you voice them again.
-- **A recording of a person copies their voice only on this Mac, and not for lines in an Indian script.** It needs Qwen3-TTS Voice Copy downloaded and dialogue voiced on this Mac. svara-TTS, which speaks Malayalam, Hindi and the other Indian languages, cannot copy a voice, so those lines do not sound like the recording.
-- **At most 15 seconds of a recording are used, and its words must be typed.** The app does not write the words down for you.
+- **A recording of a person copies their voice only on this Mac, and not for lines in an Indian script.** It needs Qwen3-TTS Voice Copy downloaded and dialogue voiced on this Mac. svara-TTS, which speaks Malayalam, Hindi and the other Indian languages, cannot copy a voice, so those lines do not sound like the recording. The voice changer can give those lines' takes the recording's voice afterwards: see [Change takes into a recorded voice](#change-takes-into-a-recorded-voice).
+- **At most 15 seconds of a recording are used, and Qwen3-TTS Voice Copy needs its words typed.** The app does not write the words down for you. A recording kept without its words serves the voice changer only.
 - **A take longer than 15 seconds cannot be chosen as a voice.**
+- **The voice changer needs Seed-VC, which you install yourself.** The app does not download or install it yet; it runs the folder you name in Settings › AI Services. Until then **Takes in this voice** only says what is missing.
+- **The voice changer is slow.** About 3.7 times a take's length, measured on an M3 Max with 36 GB of memory and macOS 15.0. No other Mac has been measured.
+- **The voice changer keeps a take's timing and performance.** It cannot change the pace, lift a flat reading or add an emotion. A slow take stays slow in the new voice.
+- **Whether a changed take sounds like the reference is for you to hear.** The app checks only that sound came back, and sets its loudness. Change a few takes and listen before you change a film.
+- **A changed take is at 44.1 kHz; a voiced take is at 24 kHz.** Both play everywhere in the app. **Use this part** refuses to join a phrase from a 24 kHz answer into a changed take: put the original back, direct the phrase there, then change the take again.
+- **Stop does not interrupt a take.** The take in hand is finished first, which can take a minute or more for a long line.
+- **Changing takes has one button, for a whole character.** One line, a second pass over takes already changed, more steps and a pitch shift are reached only by the MCP tool `sound_voice_change`.
+- **New takes are not changed by themselves.** After voicing a line again, press **Change N takes** again.
+- **The voice changer is in the desktop app only.**
 - **The Gemini 3.8 voices work only once the DirectorsChair server has been updated to offer them.** Until then, with one of them chosen, every line is refused and nothing is spent: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The Model picker offers them whether or not the server has them. As this is written the server does not offer them yet, so no line has been voiced with them through the app and nobody has heard the result.
 - **Sounds marked in a line are read only by a Gemini 3.8 model.** Every other voice speaks the line's plain words. Marks stop being used, without a message on the line, once the line's words are edited.
 - **A Google voice is a fixed person, with a Gemini 3.8 model too.** The direction changes the performance, not who is heard: choose a named voice that fits the character.
-- **Google does not copy a recording.** An actor's recording is copied only on this Mac, by Qwen3-TTS Voice Copy, and not for lines in an Indian script. A Malayalam line voiced by Google is spoken in one of the 30 named voices.
+- **Google does not copy a recording.** An actor's recording is copied only on this Mac, by Qwen3-TTS Voice Copy, and not for lines in an Indian script. A Malayalam line voiced by Google is spoken in one of the 30 named voices. The voice changer can then change that take into the recording's voice.
 - **Google lists its older voice models for shutdown as early as 30 Jan 2027.** Gemini 2.5 Flash TTS, the server's own model today, is one of them. The Gemini 3.8 models are their replacement.
 - **Writing the takes out as files has no button.** Only the MCP tool `sound_takes_export` does it.
 - **ElevenLabs dialogue is unproven.** Only the line's words are passed to ElevenLabs: no character setting and no emotion. The app also sends the character's Google voice name where ElevenLabs expects one of its own voice ids. Whether such a request gives a usable take has not been confirmed. The Voice page shows nothing for ElevenLabs beyond "ElevenLabs · online".
