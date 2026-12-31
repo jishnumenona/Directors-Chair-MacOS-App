@@ -10,6 +10,7 @@
 import AppKit
 import AVFoundation
 import SwiftUI
+import UniformTypeIdentifiers
 import DirectorsChairCore
 import DirectorsChairServices
 import DirectorsChairViews
@@ -238,6 +239,37 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func forgetWave(_ path: String) {
         waves[path] = nil
         wavesAsked.remove(path)
+        // A sound was made again: who made it is read again too.
+        standings.removeAll()
+    }
+
+    // MARK: - Who made a take, and who would make the next (DC-0197)
+
+    private var standings: [String: (take: String, looked: Date, standing: TakeMakers.Standing)] = [:]
+
+    /// Who made the take a line plays now, as it was written beside the
+    /// sound. Read from the files at most every two seconds a line.
+    func standing(of line: SoundDesk.Line) -> TakeMakers.Standing {
+        guard line.hasTake else { return .noTake }
+        if let known = standings[line.uuid], known.take == line.take, Date().timeIntervalSince(known.looked) < 2 {
+            return known.standing
+        }
+        let standing = TakeMakers.standing(of: line, projectFolder: bridge.projectFolder)
+        standings[line.uuid] = (line.take, Date(), standing)
+        return standing
+    }
+
+    private var engine: (key: String, looked: Date, engine: VoiceEngineInUse)?
+
+    /// Which voice engine would speak the film's lines now. `key` is the
+    /// settings it depends on; it is counted again when they change, and
+    /// at most every two seconds otherwise.
+    func engineInUse(lines: [SoundDesk.Line], project: Project, key: String, onTheServer: [String]?) -> VoiceEngineInUse {
+        let whole = "\(key)|\(lines.count)"
+        if let engine, engine.key == whole, Date().timeIntervalSince(engine.looked) < 2 { return engine.engine }
+        let counted = SoundDesk.engineInUse(for: lines, in: project, onTheServer: onTheServer)
+        engine = (whole, Date(), counted)
+        return counted
     }
 
     // MARK: - Listening
@@ -476,11 +508,71 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
     }
 
-    /// Uses a recording (an actor, a take made elsewhere) as a line's take.
+    /// DC-0198: a sound file of the owner's own (an actor's recording, a
+    /// take made elsewhere) becomes the take a line plays. The take it had
+    /// is kept among the line's takes; the file given is only read.
     func useRecording(_ file: URL, forLine id: String) {
-        bringIn(file, named: id, folder: SoundDesk.takeFolder) { path in
-            self.forgetWave(path)
-            self.change { try SoundDesk.setTake(path, line: id, in: &$0) }
+        let accessing = file.startAccessingSecurityScopedResource()
+        defer { if accessing { file.stopAccessingSecurityScopedResource() } }
+        stop()
+        do {
+            let used = try LineFileRun.use(file, line: id, bridge: bridge)
+            soundChanged(used.path)
+            problem = nil
+            notice = "“\(file.lastPathComponent)” is this line's take now."
+                + (used.kept == nil ? "" : " The take it had is kept in the line's takes.")
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    /// Asks for a sound file for a line and uses it as the take (DC-0198).
+    func chooseFile(forLine id: String) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = LineFile.kinds.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose a sound file to use as this line's take. The take it has now is kept."
+        panel.prompt = "Use File"
+        if panel.runModal() == .OK, let url = panel.url { useRecording(url, forLine: id) }
+    }
+
+    // MARK: - The voice changer, from one line (DC-0197)
+
+    /// Changes this one line's take into its character's reference voice:
+    /// the same path the Cast uses, so the take it is made from is kept.
+    func changeTake(of line: SoundDesk.Line, by person: Character) async {
+        guard voiceChange == nil else { return }
+        stop()
+        stopVoiceChange = false
+        busyLines.insert(line.uuid)
+        voiceChange = VoiceChangeProgress(character: person.characterId, done: 0, all: 1)
+        let result = await VoiceChangeRun.change(
+            lines: [line], of: person, bridge: bridge,
+            progress: { [weak self] done, _ in self?.voiceChange?.done = done },
+            shouldStop: { [weak self] in self?.stopVoiceChange ?? true })
+        busyLines.remove(line.uuid)
+        voiceChange = nil
+        standings.removeAll()
+        if result.changed == 0 {
+            problem = result.problem ?? "The take could not be changed."
+        } else {
+            problem = nil
+            notice = "This take is in \(person.name)'s reference voice now. The take it was made from is kept."
+        }
+    }
+
+    /// Makes the take this line had before its voice was changed the take in use again.
+    func restoreTake(of line: SoundDesk.Line) {
+        guard voiceChange == nil else { return }
+        stop()
+        let result = VoiceChangeRun.restore(lines: [line], bridge: bridge)
+        standings.removeAll()
+        if result.restored == 0 {
+            problem = result.problem ?? "This line does not play a changed take."
+        } else {
+            problem = nil
+            notice = "The take from before the voice change is in use again."
         }
     }
 

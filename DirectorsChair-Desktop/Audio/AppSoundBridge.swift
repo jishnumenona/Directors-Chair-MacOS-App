@@ -256,7 +256,15 @@ final class AppSoundBridge: SoundProjectBridge {
     /// Told to the Sound section when it is on screen (set by it).
     var onSoundChanged: ((String) -> Void)?
 
-    func soundChanged(_ path: String) { onSoundChanged?(path) }
+    func soundChanged(_ path: String) {
+        onSoundChanged?(path)
+        // DC-0198: a line's take was rewritten where it stood, so the
+        // project itself did not change. Playback stays alive behind the
+        // other views while the film is on and holds the takes it loaded:
+        // it takes in a change made while it was away only when told of
+        // one. The quietest event says so (Script and Bubble do not redraw).
+        if path.hasPrefix(SoundDesk.takeFolder + "/") { coordinator?.notifyProjectChanged(.shots) }
+    }
 
     func voice(lines: [String]) async -> SoundVoicingResult {
         await voice(lines: lines, batch: DialogueVoicingBatch())
@@ -301,6 +309,23 @@ extension SoundDesk {
             downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false },
             copying: project.map { isCopied(line, in: $0) } ?? false,
             online: OnlineVoiceModel.chosen(for: .google))
+    }
+
+    /// DC-0197: which voice engine would speak these lines now, counted
+    /// from them. `onTheServer`: Google's voice models as the server
+    /// lists them, nil when it has not answered.
+    static func engineInUse(for lines: [Line], in project: Project, onTheServer: [String]?) -> VoiceEngineInUse {
+        let service = AIProviderSelection.shared.wireId(for: .speech)
+        let preferred = LocalVoiceCatalog.selected()
+        let downloaded = localModels
+        let online = OnlineVoiceModel.chosen(for: .google)
+        let sources = lines.map { line in
+            LocalVoiceSource.of(text: line.text, service: service, price: "", preferred: preferred, downloaded: downloaded,
+                                copying: service == "device" && isCopied(line, in: project), online: online)
+        }
+        return VoiceEngineInUse.of(sources: sources, service: service,
+                                   downloaded: LocalVoiceCatalog.options.filter { downloaded.contains($0.id) },
+                                   online: online, onTheServer: onTheServer)
     }
 
     /// DC-0195: what one of Google's Gemini 3.8 voice models is given for

@@ -19,6 +19,7 @@ The choices in this chapter belong to the app on this Mac, with one exception: a
 | Pick the service for one task | [Choose a service for a task](#choose-a-service-for-a-task) |
 | Move everything to this Mac, or everything online, in one click | [Set every task at once](#set-every-task-at-once) |
 | Pick the model an online service uses | [Choose a model for an online service](#choose-a-model-for-an-online-service) |
+| Know which engine voices the dialogue, and switch on Gemini 3.8 | [Which engine voices a line](#which-engine-voices-a-line) |
 | See what this Mac can run and start a download | [See what this Mac can run](#see-what-this-mac-can-run) |
 | Write text on this Mac | [Built-in text model](#built-in-text-model) |
 | Draw pictures on this Mac | [Built-in picture model](#built-in-picture-model) |
@@ -139,6 +140,18 @@ The app's prices do not change with the model you pick, except for dialogue voic
 **What it saves:** the model for that task and service, in the app's preferences on this Mac.
 
 > **For agents:** no tool does this, except for Dialogue Voices on Google: `sound_voice_engine_set` (MCP) with `model` = `default`, `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`, and `sound_voice_engine` reports the choice as `googleModel`. A person must do the rest in the app.
+
+## Which engine voices a line
+
+Dialogue is voiced by one service at a time, the one chosen for the task **Dialogue Voices**. The choice is an app setting, for every project.
+
+**Where it is chosen:** **Settings › AI Services › TASKS**, the task **Dialogue Voices**: Google Gemini, ElevenLabs or On this Mac. With Google Gemini, the **Model** line under it chooses which of Google's voice models speaks: **Server default**, **Gemini 3.8 Flash TTS** or **Gemini 3.8 Flash-Lite TTS**. The same two choices are in the **Change** menu of the Sound section.
+
+**To switch on Gemini 3.8:** choose **Google Gemini** for **Dialogue Voices**, then **Model › Gemini 3.8 Flash TTS**. Or, in Sound, **Change › Dialogue voices › Google Gemini**, then **Change › Google's voice model › Gemini 3.8 Flash TTS**.
+
+**Where it is shown:** in the Sound section, in three places. A line under the tabs, starting "Dialogue voices:", names the engine in use for the film. A line's side panel says who made the take it plays and, apart from that, who would make a new one. Each voiced line on the Score carries a short mark such as "Gemini 3.8", "svara" or "File". A take made before the app kept this reads "Not recorded": the app never works out a take's maker from these settings. The details are in [Sound](06-sound.md#which-engine-voices-a-line).
+
+**What it saves:** the two choices are app settings on this Mac. Who made each take is kept in the project folder, beside the take.
 
 ## See what this Mac can run
 
@@ -369,7 +382,7 @@ Things to know before voicing on this Mac:
 
 A voice changer does not read text. It takes a take that is already voiced, by any model or service, and gives it back in the voice of a recording: the same words and timing, in any language. The app uses Seed-VC for this, a separate program. The app can download it for you, or run a copy you installed yourself.
 
-**Where:** **Settings › AI Services › ON THIS MAC › Voice changer › Set Up**. You use it in **Sound › Cast**: see "Change takes into a recorded voice" in [Sound](06-sound.md#change-takes-into-a-recorded-voice).
+**Where:** **Settings › AI Services › ON THIS MAC › Voice changer › Set Up**. You use it in **Sound › Cast** for all of a character's takes, or in a line's side panel in Sound, under **VOICE CHANGER**, for one take: see "Change takes into a recorded voice" in [Sound](06-sound.md#change-takes-into-a-recorded-voice).
 
 ### Download Seed-VC
 

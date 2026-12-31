@@ -135,7 +135,7 @@ public enum SoundTools {
 
     public static let specs: [EditToolSpec] = [
         EditToolSpec(id: "sound_overview", category: category, title: "Read the project's sound",
-                     summary: "The state of the open project's sound in one read: how many lines are voiced and directed, who has a voice, the music tracks, the sound notes, what is still missing, and the same counts scene by scene. Start here before any sound work.",
+                     summary: "The state of the open project's sound in one read: how many lines are voiced and directed, who has a voice, the music tracks, the sound notes, what is still missing, and the same counts scene by scene. Also which voice engine would speak the film's lines now (voiceEngine: the service, and for voices on this Mac how many lines go to each model) and who made the takes there are (takesMadeBy, counted from each take's record; a take made before the app kept records counts as Not recorded). Start here before any sound work.",
                      symbol: "waveform", readOnly: true),
 
         EditToolSpec(id: "sound_voices_list", category: category, title: "List the voice cast",
@@ -185,7 +185,7 @@ public enum SoundTools {
                      symbol: "person.3"),
 
         EditToolSpec(id: "sound_lines_list", category: category, title: "List dialogue lines",
-                     summary: "Dialogue lines in story order with their id, scene, speaker, text, tags, delivery direction and voice take. Filter by scene, character, or what is missing.",
+                     summary: "Dialogue lines in story order with their id, scene, speaker, text, tags, delivery direction and voice take. For a line with a take, madeBy says who made it in one sentence and maker gives the same as fields (service, model, modelId, voice, online, made; for a file its name; for a changed take what it was changed from and to). A take made before the app kept this says Not recorded: the app never works it out from the settings. newTakeBy is the model a new take would be made by now, which can differ. Filter by scene, character, or what is missing.",
                      params: [
                         sceneParam,
                         EditParamSpec("character", .string, "Only this character's lines."),
@@ -214,6 +214,12 @@ public enum SoundTools {
                         EditParamSpec("lines", .list, "Line ids. Overrides scene and character."),
                         EditParamSpec("regenerate", .boolean, "Re-make takes that already exist.", default: false),
                         EditParamSpec("direct", .boolean, "Write missing directions from the scene first.", default: true)
+                     ], symbol: "waveform.badge.plus"),
+        EditToolSpec(id: "sound_line_use_file", category: category, title: "Use a sound file as a line's take",
+                     summary: "Makes a sound file on this Mac the take a line plays: a recording of an actor, or a take made elsewhere. The file is read (\(LineFile.kindsInWords)) and written into the project as a 16-bit WAV at its own rate; the file itself is only read, never moved or changed. The take the line had is kept among its takes (sound_takes_list) and sound_take_use puts it back. The new take is of kind recorded and its maker is the file. The line then lasts as long as the file on the Timeline and in Playback. Refused, with the reason: a path with no file, a file that cannot be read as sound, one that is silent, one longer than \(LineFile.length(LineFile.longestSeconds)). Free; nothing leaves this Mac.",
+                     params: [
+                        EditParamSpec("line", .string, "The line's id from sound_lines_list.", required: true),
+                        EditParamSpec("path", .string, "The sound file, as an absolute path. ~ is expanded.", required: true)
                      ], symbol: "waveform.badge.plus"),
         EditToolSpec(id: "sound_line_clear_take", category: category, title: "Discard a line's take",
                      summary: "Forget a line's voice take so the line counts as unvoiced again. The file stays in the project folder.",
@@ -313,7 +319,7 @@ public enum SoundTools {
                      params: [EditParamSpec("line", .string, "The line's id.", required: true)],
                      symbol: "text.word.spacing", readOnly: true),
         EditToolSpec(id: "sound_takes_list", category: category, title: "List a line's takes",
-                     summary: "Every performance of a dialogue line that has been kept: which is in use, how each was directed, what was asked for. Also the line's direction as a whole and the directions given to phrases of it.",
+                     summary: "Every performance of a dialogue line that has been kept: which is in use, how each was directed, what was asked for, and who made it (madeBy in words, maker as fields; Not recorded for a take kept before the app recorded this). inUseMadeBy is who made the sound the line plays now. Also the line's direction as a whole and the directions given to phrases of it.",
                      params: [EditParamSpec("line", .string, "The line's id.", required: true)],
                      symbol: "square.stack.3d.down.right", readOnly: true),
         EditToolSpec(id: "sound_line_perform", category: category, title: "Direct a line, or part of it",
@@ -612,6 +618,66 @@ public enum SoundTools {
         return .object(answer)
     }
 
+    // MARK: - Who made a take, and who would make the next (DC-0197)
+
+    /// Who made a sound, as fields, beside the same in words.
+    static func makerValue(_ standing: TakeMakers.Standing) -> EditValue {
+        switch standing {
+        case .noTake:
+            return .null
+        case .notRecorded(let reason):
+            return ["recorded": false, "reason": .string(reason.rawValue)]
+        case .recorded(let maker):
+            var value: [String: EditValue] = [
+                "recorded": true, "service": .string(maker.service), "model": .string(maker.model),
+                "online": .bool(maker.online), "made": .string(maker.made), "mark": .string(TakeMakers.mark(of: maker))]
+            if let id = maker.modelId { value["modelId"] = .string(id) }
+            if let voice = maker.voice { value["voice"] = .string(voice) }
+            if let file = maker.file { value["file"] = .string(file) }
+            if maker.service == TakeMakers.changerService {
+                value["changedFrom"] = .string(maker.from ?? "a take whose maker was not recorded")
+                value["reference"] = .string(maker.reference ?? "")
+            }
+            if maker.edited == true { value["edited"] = true }
+            if let joined = maker.joined { value["phraseFrom"] = .string(joined) }
+            return .object(value)
+        }
+    }
+
+    /// The model a new take of a line would be made by, with the settings as they are.
+    static func voiceSource(of line: SoundDesk.Line, in project: Project) -> LocalVoiceSource {
+        let service = voiceService
+        let engine = voiceEngine
+        let downloaded = engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false }
+        let online = OnlineVoiceModel.chosen(for: .google, in: voiceDefaults)
+        let copying = service == "device" && engine.copiesVoices && LocalVoiceScript.indianLanguage(of: line.text) == nil
+            && localRequest(for: line, in: project).voiceReference != nil
+        return LocalVoiceSource.of(text: line.text, service: service, price: "", preferred: LocalVoiceCatalog.selected(in: voiceDefaults),
+                                   downloaded: downloaded, copying: copying, online: online)
+    }
+
+    /// Which voice engine would speak a project's lines now.
+    static func voiceEngineInUse(for project: Project) -> VoiceEngineInUse {
+        let engine = voiceEngine
+        let listed = OnlineVoiceModel.onTheServer
+        return VoiceEngineInUse.of(
+            sources: SoundDesk.lines(in: project).map { voiceSource(of: $0, in: project) }, service: voiceService,
+            downloaded: LocalVoiceCatalog.options.filter { engine.isDownloaded($0) && LocalVoiceEngine.canRun($0) },
+            online: OnlineVoiceModel.chosen(for: .google, in: voiceDefaults), onTheServer: listed.isEmpty ? nil : listed)
+    }
+
+    static func value(_ engine: VoiceEngineInUse) -> EditValue {
+        var value: [String: EditValue] = [
+            "service": .string(engine.service), "where": .string(engine.place), "says": .string(engine.sentence),
+            "models": .array(engine.parts.map { part in
+                var entry: [String: EditValue] = ["model": .string(part.model), "lines": .number(Double(part.lines))]
+                if let problem = part.problem { entry["problem"] = .string(problem) }
+                return .object(entry)
+            })]
+        if let warning = engine.warning { value["warning"] = .string(warning) }
+        return .object(value)
+    }
+
     /// The request a line is voiced with on this Mac: the character's cast
     /// voice (or the one the app would give them) and everything that
     /// describes them, with the line's own emotion.
@@ -660,6 +726,18 @@ extension EditorToolHost {
          "direction": .string(line.delivery), "marked": .string(line.marked), "take": .string(line.take)]
     }
 
+    /// A line with who made its take and who would make the next (DC-0197).
+    private static func value(_ line: SoundDesk.Line, project: Project, folder: URL?) -> EditValue {
+        guard case .object(var row) = value(line) else { return value(line) }
+        let standing = TakeMakers.standing(of: line, projectFolder: folder)
+        if line.hasTake {
+            row["madeBy"] = .string(TakeMakers.words(for: standing).sentence)
+            row["maker"] = SoundTools.makerValue(standing)
+        }
+        row["newTakeBy"] = .string(SoundTools.voiceSource(of: line, in: project).model)
+        return .object(row)
+    }
+
     private static func value(_ note: SoundDesk.Note) -> EditValue {
         ["id": .string(note.id), "scene": .string(note.sceneName), "kind": .string(note.kind),
          "description": .string(note.description), "file": .string(note.file), "level": number(note.level),
@@ -673,6 +751,10 @@ extension EditorToolHost {
             "made": .string(ISO8601DateFormatter().string(from: take.made))]
         // DC-0196: a take changed to a reference voice names the take it was made from.
         if let source = take.source { value["madeFrom"] = .string(source) }
+        // DC-0197: who made it, as it was recorded when the take was kept.
+        let standing: TakeMakers.Standing = take.maker.map { .recorded($0) } ?? .notRecorded(.before)
+        value["madeBy"] = .string(TakeMakers.words(for: standing).sentence)
+        value["maker"] = SoundTools.makerValue(standing)
         return .object(value)
     }
 
@@ -1051,6 +1133,15 @@ extension EditorToolHost {
 
         case "sound_overview":
             let overview = SoundDesk.overview(of: project)
+            // DC-0197: who would voice the film's lines now, and who made the takes there are.
+            let engineInUse = SoundTools.voiceEngineInUse(for: project)
+            var madeBy: [(maker: String, lines: Int)] = []
+            for line in SoundDesk.lines(in: project, filter: .voiced) {
+                let standing = TakeMakers.standing(of: line, projectFolder: bridge.projectFolder)
+                let name = standing.maker.map(TakeMakers.group) ?? "Not recorded"
+                if let at = madeBy.firstIndex(where: { $0.maker == name }) { madeBy[at].lines += 1 } else { madeBy.append((name, 1)) }
+            }
+            madeBy.sort { $0.lines > $1.lines }
             return [
                 "project": .string(project.name),
                 "languages": .array(project.languages.map { .string($0) }),
@@ -1068,7 +1159,9 @@ extension EditorToolHost {
                      "directed": Self.number(scene.directed), "soundNotes": Self.number(scene.soundNotes),
                      "soundNotesWithFile": Self.number(scene.soundNotesWithFile), "musicCues": Self.number(scene.musicCues)]
                 }),
-                "note": .string("\(overview.voiced) of \(overview.lines) lines voiced, \(overview.musicTracks) music tracks, \(overview.soundNotes) sound notes")
+                "voiceEngine": SoundTools.value(engineInUse),
+                "takesMadeBy": .array(madeBy.map { ["maker": .string($0.maker), "lines": Self.number($0.lines)] }),
+                "note": .string("\(overview.voiced) of \(overview.lines) lines voiced, \(overview.musicTracks) music tracks, \(overview.soundNotes) sound notes. \(engineInUse.sentence)")
             ]
 
         case "sound_voices_list":
@@ -1226,7 +1319,8 @@ extension EditorToolHost {
             let filter = SoundDesk.LineFilter(rawValue: args.string("show") ?? "all") ?? .all
             let all = SoundDesk.lines(in: project, scene: args.string("scene"), character: args.string("character"), filter: filter)
             let limit = max(1, args.int("limit") ?? 200)
-            return ["total": Self.number(all.count), "lines": .array(all.prefix(limit).map(Self.value)),
+            return ["total": Self.number(all.count),
+                    "lines": .array(all.prefix(limit).map { Self.value($0, project: project, folder: bridge.projectFolder) }),
                     "note": .string("\(all.count) line\(all.count == 1 ? "" : "s")")]
 
         case "sound_line_direct":
@@ -1424,6 +1518,32 @@ extension EditorToolHost {
                 }),
                 "note": .string(note)]
             if let problem = total.problem { answer["problem"] = .string(problem) }
+            return .object(answer)
+
+        case "sound_line_use_file":
+            let id = try args.requireString("line")
+            guard SoundDesk.lines(in: project).contains(where: { $0.uuid == id }) else {
+                throw EditError.notFound("sound_line_use_file: no line has the id \(id). Call sound_lines_list for the current ids.")
+            }
+            let file = URL(fileURLWithPath: (try args.requireString("path") as NSString).expandingTildeInPath)
+            guard FileManager.default.fileExists(atPath: file.path) else {
+                throw EditError.notFound("sound_line_use_file: there is no file at \(file.path).")
+            }
+            let used: LineFile.Used
+            do { used = try LineFileRun.use(file, line: id, bridge: bridge) } catch let problem as SoundDesk.Problem {
+                throw EditError.invalid("sound_line_use_file: \(problem.message)")
+            } catch {
+                throw EditError.conflict("sound_line_use_file: \(error.localizedDescription)")
+            }
+            var answer: [String: EditValue] = [
+                "ok": true, "line": .string(id), "path": .string(used.path), "take": .string(used.take.id),
+                "file": .string(file.lastPathComponent), "seconds": Self.hundredths(used.seconds),
+                "sampleRate": .number(used.sampleRate), "channels": Self.number(used.channels),
+                "madeBy": .string(TakeMakers.words(for: used.maker).sentence),
+                "note": .string(String(format: "“%@” (%.1f s) is the take this line plays now. ", file.lastPathComponent, used.seconds)
+                    + (used.kept.map { "The take it had is kept as \($0.id): sound_take_use puts it back." } ?? "The line had no take before.")
+                    + " Nobody has listened to it in the film yet.")]
+            if let kept = used.kept { answer["kept"] = .string(kept.id) }
             return .object(answer)
 
         case "sound_line_clear_take":
@@ -1674,7 +1794,9 @@ extension EditorToolHost {
                 throw EditError.notFound("sound_takes_list: no line has the id \(id). Call sound_lines_list for the current ids.")
             }
             let book = SoundTakes.book(line: id, projectFolder: folder)
+            let playing = SoundDesk.lines(in: project).first { $0.uuid == id }.map { TakeMakers.standing(of: $0, projectFolder: folder) } ?? .noTake
             return ["line": .string(id), "inUse": .string(book.current ?? ""),
+                    "inUseMadeBy": .string(TakeMakers.words(for: playing).sentence), "inUseMaker": SoundTools.makerValue(playing),
                     "direction": .string(book.base),
                     "phrases": .array(book.phrases.map { ["words": .string($0.words), "direction": .string($0.direction)] }),
                     "takes": .array(book.takes.map(Self.value)),
@@ -1750,11 +1872,16 @@ extension EditorToolHost {
                 throw EditError.conflict("sound_file_restore: no earlier version of \(found.path) is kept; it has not been edited.")
             }
             let sound = try readSound(first, tool: name)
+            // DC-0197: who made the first version, asked while it is still kept.
+            let firstMaker = TakeMakers.firstMaker(ofSoundAt: found.path, projectFolder: folder)
             do {
                 try sound.write(to: found.url)
                 try FileManager.default.removeItem(at: first)
             } catch {
                 throw EditError.conflict("sound_file_restore: \(error.localizedDescription)")
+            }
+            if case .line(let id) = found.kind {
+                TakeMakers.record(firstMaker, soundAt: found.path, line: id, projectFolder: folder)
             }
             try pointAtSound(found.path, sound: sound, found: found, bridge: bridge)
             return ["ok": true, "path": .string(found.path), "seconds": .number((sound.seconds * 1000).rounded() / 1000),
@@ -1822,9 +1949,15 @@ extension EditorToolHost {
     /// Saves an edited sound (the first version kept) and points the project at it.
     private func keepSound(_ sound: SoundBuffer, found: FoundSound, bridge: SoundProjectBridge, tool: String) throws -> String {
         guard let folder = bridge.projectFolder else { throw EditError.conflict("\(tool): the project has not been saved yet.") }
+        // DC-0197: a line's take keeps its maker through an edit, marked as edited.
+        var before: TakeMaker?
+        if case .line(let id) = found.kind { before = TakeMakers.standing(ofSoundAt: found.path, line: id, projectFolder: folder).maker }
         let saved: String
         do { saved = try SoundDesk.saveEdited(sound, over: found.path, projectFolder: folder) } catch {
             throw EditError.conflict("\(tool): the sound could not be saved: \(error.localizedDescription)")
+        }
+        if case .line(let id) = found.kind {
+            TakeMakers.record(TakeMakers.edited(before), soundAt: saved, line: id, projectFolder: folder)
         }
         try pointAtSound(saved, sound: sound, found: found, bridge: bridge)
         return saved

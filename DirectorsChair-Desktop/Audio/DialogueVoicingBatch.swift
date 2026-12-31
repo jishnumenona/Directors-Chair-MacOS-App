@@ -158,6 +158,9 @@ final class DialogueVoicingBatch: ObservableObject {
             do {
                 let audio = try await generate(request)
                 try audio.write(to: directory.appendingPathComponent("\(line.uuid).wav"))
+                // DC-0197: who made it is written beside the sound.
+                TakeMakers.record(soundAt: DialogueVoicer.relativePath(for: line.uuid), line: line.uuid,
+                                  projectFolder: projectFile.deletingLastPathComponent())
                 // Re-locate: the line may have moved while the take rendered.
                 if let now = Self.locate(uuid: line.uuid, in: pvm.project) {
                     pvm.project.sequences[now.sequence].scenes[now.scene].dialogues[now.dialogue].audioFilePath =

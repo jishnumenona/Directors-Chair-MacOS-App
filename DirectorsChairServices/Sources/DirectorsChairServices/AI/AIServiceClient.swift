@@ -1684,6 +1684,11 @@ public actor AIServiceClient {
         let audio = mimeType.contains("wav")
             ? PCMWAVWrapper.wrapIfNeeded(data)
             : data
+        // DC-0197: who spoke these bytes, for whoever keeps them as a take.
+        // A request that names no model is spoken by the server's own,
+        // which is named only when the server has said which that is.
+        let listed = OnlineVoiceModel.onTheServer
+        TakeMakers.remember(TakeMakers.online(request, serverModels: listed.isEmpty ? nil : listed), for: audio)
         return SpeechGenerationResponse(audioData: audio, mimeType: mimeType)
     }
 

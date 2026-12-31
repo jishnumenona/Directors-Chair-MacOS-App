@@ -25,7 +25,9 @@ struct SoundInspector: View {
             VStack(alignment: .leading, spacing: 16) {
                 switch desk.selection {
                 case .line(let id):
-                    if let clip = score.clips.first(where: { $0.line.uuid == id }) { line(clip.line) } else { film }
+                    if let clip = score.clips.first(where: { $0.line.uuid == id }) {
+                        line(clip.line)
+                    } else { film }
                 case .scene(let id):
                     if let scene = score.scenes.first(where: { $0.id == id }) { self.scene(scene) } else { film }
                 case .track(let id):
@@ -40,6 +42,12 @@ struct SoundInspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(SoundLook.panel)
+        // DC-0198: a sound file dropped on a line's panel becomes its take.
+        .dropDestination(for: URL.self) { urls, _ in
+            guard case .line(let id) = desk.selection, let url = urls.first else { return false }
+            desk.useRecording(url, forLine: id)
+            return true
+        }
         .accessibilityIdentifier("sound-inspector")
     }
 
@@ -113,16 +121,36 @@ struct SoundInspector: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("More")
             }
-            SoundVoiceSource(line: line, project: project)
-            Button {
-                desk.showInBubble?(line)
-            } label: {
-                Label("Show in Bubble", systemImage: "bubble.left.and.bubble.right")
+            // DC-0197: two facts, apart. Who made the take there is, and who would make the next.
+            Group {
+                if line.hasTake { SoundTakeMaker(standing: desk.standing(of: line)) }
+                SoundVoiceSource(line: line, project: project)
+                if let person {
+                    SoundTakeChanger(desk: desk, line: line, person: person)
+                        .id("inspect-changer-" + line.uuid)
+                }
             }
-            .buttonStyle(SoundButtonStyle())
-            .help("Open this line on its bubble in the Bubble view")
-            .accessibilityIdentifier("sound-show-in-bubble")
-            hint("The emotion is what the voice is told when the line is spoken. Drop a recording on the line to use it as the take.")
+            HStack(spacing: 8) {
+                // DC-0198: a sound file of the owner's own in place of the take.
+                Button {
+                    desk.chooseFile(forLine: line.uuid)
+                } label: {
+                    Label("Use a File…", systemImage: "doc.badge.plus")
+                }
+                .buttonStyle(SoundButtonStyle())
+                .disabled(desk.isBusy)
+                .help("Use a sound file of your own as this line's take: \(LineFile.kindsInWords). The take it has now is kept in the line's takes.")
+                .accessibilityIdentifier("sound-use-file")
+                Button {
+                    desk.showInBubble?(line)
+                } label: {
+                    Label("Show in Bubble", systemImage: "bubble.left.and.bubble.right")
+                }
+                .buttonStyle(SoundButtonStyle())
+                .help("Open this line on its bubble in the Bubble view")
+                .accessibilityIdentifier("sound-show-in-bubble")
+            }
+            hint("The emotion is what the voice is told when the line is spoken. Drop a sound file on this panel, or on the line, to use it as the take.")
         }
     }
 

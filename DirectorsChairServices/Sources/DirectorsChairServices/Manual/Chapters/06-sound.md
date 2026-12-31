@@ -33,9 +33,10 @@ Three words are used the same way throughout this chapter:
 | Voice dialogue free on this Mac | [Voice dialogue on this Mac](#voice-dialogue-on-this-mac) |
 | Voice a film in Malayalam or another language online, and put a sigh, a laugh or a pause inside a line | [Google's Gemini 3.8 voices](#googles-gemini-3-8-voices) |
 | See which model will speak a line before you voice it | [Check what will speak a line](#check-what-will-speak-a-line) |
+| See which engine made the take a line plays, and which would make the next | [Which engine voices a line](#which-engine-voices-a-line) |
 | Say how a line is spoken | [Write a line's emotion](#write-a-lines-emotion) |
 | Make takes for one line, a scene or everything missing | [Voice lines](#voice-lines) |
-| Use an actor's recording, or throw a take away | [Use a recording or discard a take](#use-a-recording-or-discard-a-take) |
+| Use a sound file of your own as a line's take, or throw a take away | [Use a file of your own or discard a take](#use-a-file-of-your-own-or-discard-a-take) |
 | Cut, fade, level, speed or pitch a sound | [Edit a sound in the waveform editor](#edit-a-sound-in-the-waveform-editor) |
 | Have a line, or a phrase of it, performed again three ways | [Direct a line or a phrase again](#direct-a-line-or-a-phrase-again) |
 | Bring back an earlier performance | [Bring back an earlier take](#bring-back-an-earlier-take) |
@@ -58,6 +59,8 @@ The section has three tabs: **Score**, **Cast** and **Table Read**. To the right
 - a gear, **Sound settings** ([Change the Sound settings](#change-the-sound-settings));
 - a side-panel button ("Hide the inspector" / "Show the inspector"). It is not shown on the Cast tab.
 
+Under the tabs, on every tab, one line names the engine that voices this film's dialogue. It starts "Dialogue voices:" and reads, for example, "On this Mac · 42 lines: svara-TTS · 3 lines: Qwen3-TTS Voice Design" or "Google, online · Gemini 3.8 Flash TTS". Its **Change** menu sets the engine. See [Which engine voices a line](#which-engine-voices-a-line).
+
 How the section behaves:
 
 - The tab you were last on is remembered. Changing tab stops anything that is playing.
@@ -79,7 +82,7 @@ The Score shows the whole film left to right: scene pictures on top, then four l
 | Lane | What it shows | What you can do |
 |---|---|---|
 | **Scenes** | One picture per scene | Click to select the scene. Double-click to open its Table Read. |
-| **Voice** | One block per line, in the character's colour. A voiced line shows its waveform; an unvoiced line is a dashed outline; a line being voiced shows a spinner. The line's emotion is written in italics above the block when there is room. | Click to select the line. Double-click a voiced line to open its take in the waveform editor. Right-click for the line menu. Drop a sound file on a block to use it as that line's take. |
+| **Voice** | One block per line, in the character's colour. A voiced line shows its waveform; an unvoiced line is a dashed outline; a line being voiced shows a spinner. The line's emotion is written in italics above the block when there is room. Under a voiced line, a few grey letters say who made its take, such as "Gemini 3.8", "svara" or "File"; a small ring means there is no record ([Which engine voices a line](#which-engine-voices-a-line)). | Click to select the line. Double-click a voiced line to open its take in the waveform editor. Right-click for the line menu. Drop a sound file on a block to use it as that line's take. Hold the pointer over the letters under a block for the whole sentence. |
 | **Music** | Each music track as a block from where it starts, with its name, length and waveform. Music cues written in the script are small capsules with an amber diamond, dashed when no file is attached. | **Add** a track, or drop a music file anywhere on the lane. Click a track to select it; double-click to open it in the waveform editor. |
 | **Ambience** | Each ambience from where it starts for as long as it runs: the width of its scene, unless it was placed elsewhere or its file is shorter and does not loop. | Click to select; double-click one with a file to open it; drop a file on a dashed one to attach it. |
 | **Effects** | Each effect as a dot with its description at the moment it is heard. A filled amber dot has a file. | The same as Ambience. |
@@ -138,17 +141,17 @@ The side panel works on whatever is selected in the Score or the Table Read. Ope
 
 | Selected | The panel shows |
 |---|---|
-| **A line** | The character, with a caption such as "Voice: Kore · Firm", "No voice yet" or "Not in the cast" (on this Mac: "Voice: Qwen3-TTS Voice Design, from their description"), and a **Cast** button that opens that character on the Cast tab. "LINE N OF M · scene name" and the text. The **EMOTION** block, with the field **Sounds in the line** ([Google's Gemini 3.8 voices](#googles-gemini-3-8-voices)). The take's waveform, or a dashed box "Not yet heard". **Play take** / **Stop**, **Edit**, then **Voice this line** or **New take**, and a **…** button with the line menu. The **VOICED BY** block. **Show in Bubble**. |
+| **A line** | The character, with a caption such as "Voice: Kore · Firm", "No voice yet" or "Not in the cast" (on this Mac: "Voice: Qwen3-TTS Voice Design, from their description"), and a **Cast** button that opens that character on the Cast tab. "LINE N OF M · scene name" and the text. The **EMOTION** block, with the field **Sounds in the line** ([Google's Gemini 3.8 voices](#googles-gemini-3-8-voices)). The take's waveform, or a dashed box "Not yet heard". **Play take** / **Stop**, **Edit**, then **Voice this line** or **New take**, and a **…** button with the line menu. **THIS TAKE WAS MADE BY**, when the line has a take, then **A NEW TAKE WOULD BE MADE BY** (**A TAKE WOULD BE MADE BY** before the first take): see [Which engine voices a line](#which-engine-voices-a-line). The **VOICE CHANGER** block, for a line spoken by a character of the project: see [Change takes into a recorded voice](#change-takes-into-a-recorded-voice). **Use a File…** ([Use a file of your own or discard a take](#use-a-file-of-your-own-or-discard-a-take)) and **Show in Bubble**. |
 | **A scene** | The scene's picture and name; three meters ("Lines voiced", "Lines directed", "Sounds with a file"); **Table read**, **Direct** (writes an emotion for lines that have none) and **Voice** (voices lines that have no take, after asking); and **HEARD IN THIS SCENE**, the scene's sound notes (click one to select it). |
 | **A music track** | See [Add and mix music tracks](#add-and-mix-music-tracks). |
 | **A sound note** | See [Add sound notes and attach sound files](#add-sound-notes-and-attach-sound-files). |
 | **Nothing** | The project name, "length · N scenes", four meters ("Lines voiced", "Lines directed", "Characters with a voice", "Sounds with a file"), and **STILL TO DO**: up to five rows, each a shortcut to the place where the gap can be closed (characters with no voice, lines with no emotion, lines with no take, sound notes with no file, music cues in a project with no music). |
 
-The panel's small headings are in capitals on screen; after their first mention this chapter writes them in ordinary case ("the Voiced by block").
+The panel's small headings are in capitals on screen; after their first mention this chapter writes them in ordinary case ("the Voice changer block").
 
 When the section opens, the first scene with dialogue is selected, so the panel starts on a scene.
 
-The **line menu** (right-click a line in the Score or the Table Read, or the **…** button in the panel) holds: **Play**, **Open in the editor**, **Voice this line** / **New take**, **Direct from the scene**, **Use a recording…**, **Show in Bubble**, **Discard the take**. Play, Open in the editor and Discard the take appear only when the line has a take.
+The **line menu** (right-click a line in the Score or the Table Read, or the **…** button in the panel) holds: **Play**, **Open in the editor**, **Voice this line** / **New take**, **Direct from the scene**, **Use a File…**, **Show in Bubble**, **Discard the take**. Play, Open in the editor and Discard the take appear only when the line has a take.
 
 **Show in Bubble** (side panel, line menu, the Table Read's Bubble link, the waveform editor's title bar) opens the line's scene in the Bubble view and highlights the line's bubble. It changes nothing.
 
@@ -292,7 +295,7 @@ The rules for what is kept, the refusals and the limits are the same as on the c
 
 The voice changer gives takes that are already voiced the voice of the character's reference: the same words, the same timing and the same performance, in another voice. It does not read text. So it works on a take in any language, Malayalam and the other Indian languages included, and on a take from any source: Google, ElevenLabs, a model on this Mac or a recording you brought in.
 
-**Where:** **Sound › Cast**, a character, the **ACTOR'S VOICE** block, under **Takes in this voice**. This part is shown once the character has a voice to change to: a recording, with or without its words, or a voice chosen in Character design.
+**Where:** **Sound › Cast**, a character, the **ACTOR'S VOICE** block, under **Takes in this voice**. This part is shown once the character has a voice to change to: a recording, with or without its words, or a voice chosen in Character design. One take can also be changed from its line: see "One line, from its side panel" below.
 
 Before you start:
 
@@ -326,6 +329,20 @@ What this part can say:
 
 A run ends by itself when three takes in a row fail.
 
+**One line, from its side panel.** Select a line in the Score or the Table Read. When its speaker is a character of the project, the side panel has a block headed **VOICE CHANGER**:
+
+| It shows | Meaning | Buttons |
+|---|---|---|
+| "Seed-VC, to Anita audition.wav", then "Gives this take that voice, with the same words and timing, in any language. It takes about 20 seconds, and the take as it is now is kept." | The character has a voice to change to and the voice changer is set up. The name is the character's reference; the time is worked out from the take's length | **Change This Take** |
+| "This take is in that voice. The take it was made from is kept." | The line plays a take changed to the character's present reference | **Put the Original Back** |
+| "This take is in the voice of an earlier recording. Changing it again takes about 20 seconds." | The reference was replaced after this take was changed | **Change This Take**, **Put the Original Back** |
+| "<Name> has no actor's voice yet. Add a recording in Sound › Cast, under Actor's voice, and the voice changer can give this take that voice." | The character has no voice to change to | **Open Cast**, which opens Sound › Cast on that character |
+| "The voice changer is not set up on this Mac. Download Seed-VC, or choose its folder, in Settings › AI Services, under On this Mac." | Seed-VC is not downloaded and no folder is chosen | none |
+| "Voice this line first. The voice changer changes a take that is already made; it does not speak text." | The line has no take | none |
+| "Changing this take…" | The change is running | none |
+
+**Change This Take** does for one line what **Change N takes** does for a character, by the same rules: the take as it was is kept first, and a take that was changed before is changed from its original. When it ends, a message reads "This take is in <Name>'s reference voice now. The take it was made from is kept." **Put the Original Back** makes the line play the take it had before, with the message "The take from before the voice change is in use again." The changed take stays in the line's takes. Nothing in Sound › Cast works differently.
+
 **How long it takes:** on an M3 Max with 36 GB of memory, about 4 times the length of each take plus about 6 seconds for every take, and about 15 seconds once while the program loads its models. A 3-second line took 16 to 25 seconds in trials; a 20-second one took 83 seconds. Forty lines of 3 to 4 seconds need about 13 minutes. The program keeps 4 to 7 GB of memory for five minutes after its last take, then stops by itself.
 
 **What it saves:** each changed take is a new file in the line's takes folder (`assets/audio/dialogues/takes/<line uuid>/`), listed in `takes.json` with the take it was made from, and the line's own file becomes a copy of it. A changed take is a WAV file at 44.1 kHz, mono, 16-bit. The keys are in [The project file](12-project-file.md#sound).
@@ -349,10 +366,10 @@ One app-wide setting, **Dialogue Voices**, decides what speaks every character's
 **Where:** any of these; they are the same setting:
 
 - **Sound › gear › Dialogue voices**;
-- the **Change** menu in the side panel's Voiced by block ([Check what will speak a line](#check-what-will-speak-a-line));
+- the **Change** menu on the "Dialogue voices" line under the Sound tabs, and the same menu in a line's side panel ([Which engine voices a line](#which-engine-voices-a-line));
 - **Settings › AI Services**, the task **Dialogue Voices** (see `09-ai-services.md`).
 
-Google Gemini has a second choice, which of Google's voice models speaks. It is made in **Settings › AI Services** only: see [Google's Gemini 3.8 voices](#googles-gemini-3-8-voices).
+Google Gemini has a second choice, which of Google's voice models speaks. It is made in **Settings › AI Services**, or in the same **Change** menu in Sound: see [Google's Gemini 3.8 voices](#googles-gemini-3-8-voices).
 
 Every place in the app that voices a line builds its request the same way, so the Sound section, the Bubble view, the Timeline's per-line voice button, Playback's "Voice all dialogue", the Assistant, the Voice page preview and the MCP tools all send the same thing for the same line.
 
@@ -462,7 +479,7 @@ To voice a film with one of them:
 1. Choose the model in **Settings › AI Services**, as above. The choice is app-wide.
 2. Give every speaker one of the 30 named voices ([Cast voices](#cast-voices)). The named voice is who is heard.
 3. Write each line's emotion ([Write a line's emotion](#write-a-lines-emotion)), and mark any sounds in the line (below).
-4. Check one line's Voiced by block ([Check what will speak a line](#check-what-will-speak-a-line)): it names the model and what it is told.
+4. Check one line's "A take would be made by" block in the side panel ([Check what will speak a line](#check-what-will-speak-a-line)): it names the model and what it is told.
 5. Voice two or three lines and listen before you voice the rest ([Voice lines](#voice-lines)).
 
 **A line travels in three parts.** The server's own model is sent one sentence, "Say in a <instruction> voice: <line>". A Gemini 3.8 model is sent three things, each kept apart:
@@ -514,7 +531,7 @@ An emotion is a direction, not a tag. A tag the model does not know, such as `<s
 
 **Only a Gemini 3.8 model is given the marks.** With **Server default**, with ElevenLabs and on this Mac, a marked line is spoken from its plain words: those models would read a tag aloud.
 
-**What the Voiced by block shows.** With a Gemini 3.8 model chosen it reads "Gemini 3.8 Flash TTS" (or "Gemini 3.8 Flash-Lite TTS") · "Google, online · about $0.01", and a line starting "It is told:" gives the named voice, the direction and the sounds, for example "voice Leda · direction: sad and quiet. Speaker: a 41-year-old woman, warm tone · sounds: `<sigh>`".
+**What the side panel shows before voicing.** With a Gemini 3.8 model chosen, the "A take would be made by" block reads "Gemini 3.8 Flash TTS" (or "Gemini 3.8 Flash-Lite TTS") · "Google, online · about $0.01", and a line starting "It is told:" gives the named voice, the direction and the sounds, for example "voice Leda · direction: sad and quiet. Speaker: a 41-year-old woman, warm tone · sounds: `<sigh>`".
 
 **Writing the takes out as files.** The takes made this way, like any takes, can be written out one file a line or one file a scene: see [Write the takes out as files](#write-the-takes-out-as-files).
 
@@ -528,7 +545,7 @@ An emotion is a direction, not a tag. A tag the model does not know, such as `<s
 
 Before paying for or waiting on a take, the side panel tells you which model will speak the line, where it runs, what it costs, and on this Mac the exact words the model is given.
 
-**Where:** the side panel with a line selected, the block headed **VOICED BY**, or **A NEW TAKE IS VOICED BY** when the line already has a take.
+**Where:** the side panel with a line selected, the block headed **A TAKE WOULD BE MADE BY**, or **A NEW TAKE WOULD BE MADE BY** when the line already has a take. It is about the next take only. Who made the take the line plays now is a separate block above it: see [Which engine voices a line](#which-engine-voices-a-line).
 
 It reads one of:
 
@@ -548,6 +565,73 @@ The **Change** menu sets **Dialogue voices** (Google Gemini, ElevenLabs, On this
 **What it saves:** Change sets app settings that apply to all dialogue in every project. Looking changes nothing.
 
 > **For agents:** `sound_line_voice_plan` (MCP) gives the same answer for one line. For Google it also reports what is sent, as `told`: `voice` and `instruction` (the whole "Say in a … voice: …" sentence) for the server's own model, or `voice`, `direction`, `transcript` and `sounds` for a Gemini 3.8 model. A line with marks that the server's own model would speak carries a `warning` that the marks are left out. For ElevenLabs it reports the service, model and price note only. For a line that copies a chosen voice its `model` is "Qwen3-TTS Voice Copy" and `told` holds `language`, `copies` and `delivery` (the "This line is spoken: …" sentence, or `none`).
+
+## Which engine voices a line
+
+Two facts are shown apart: which engine made the take a line plays now, and which engine would make a new take. They differ whenever the setting was changed after the take was made, so the app keeps a record of who made each take and never works it out from the settings.
+
+**Where the engine is chosen:** one app setting, Dialogue voices, for every project. Set it in **Settings › AI Services**, the task **Dialogue Voices**; in **Sound › gear › Dialogue voices**; or in a **Change** menu in Sound (below). To voice with Google's Gemini 3.8: in **Settings › AI Services**, under **Dialogue Voices**, choose **Google Gemini**, then **Model › Gemini 3.8 Flash TTS**. Or, in Sound, **Change › Dialogue voices › Google Gemini**, then **Change › Google's voice model › Gemini 3.8 Flash TTS**.
+
+**Where it is shown:** three places in the Sound section.
+
+**1. Under the tabs, on every tab: the engine in use for the film.** The line starts "Dialogue voices:".
+
+| It reads | When |
+|---|---|
+| "Dialogue voices: On this Mac · 42 lines: svara-TTS · 3 lines: Qwen3-TTS Voice Design" | Dialogue is voiced on this Mac. The lines are counted from this film's dialogue: each line is counted under the model that would speak it now |
+| "Dialogue voices: On this Mac · 1 line: svara-TTS, not downloaded · 1 line: Qwen3-TTS Voice Design", with an amber line "1 line needs svara-TTS, which is not downloaded. Download it in Settings › AI Services, under On this Mac." | A model that some lines need is not downloaded |
+| "Dialogue voices: On this Mac · svara-TTS for lines in an Indian script, Qwen3-TTS Voice Design for the rest" | The film has no dialogue yet |
+| "Dialogue voices: Google, online · Gemini 3.8 Flash TTS" | Google, with a Gemini 3.8 model chosen |
+| "Dialogue voices: Google, online · Server default (Gemini 2.5 Flash TTS)" | Google, with the model left at Server default. The name in brackets is the server's own model as the server last listed it; before the server has been asked it reads "Server default" alone |
+| "Dialogue voices: ElevenLabs, online" | ElevenLabs |
+
+When the server does not offer the chosen Gemini 3.8 model, an amber line follows: "The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default under Change, or try again once the server has been updated." A line too long for the window is cut with "…"; hold the pointer over it for the whole sentence. The **Change** menu on this line is the same menu as in the side panel.
+
+**2. In a line's side panel: who made this take, and who would make a new one.** With a take, the block **THIS TAKE WAS MADE BY** reads one of:
+
+| It reads | Meaning |
+|---|---|
+| "Gemini 3.8 Flash TTS", then "Google, online · voice Kore · 30 Dec 2026, 14:05" | Google made it with that model and that named voice |
+| "A Google voice model" | Google made it with the model left at Server default, and the server had not said which model that is. The app does not guess |
+| "ElevenLabs", then "online · 30 Dec 2026, 14:05" | ElevenLabs made it |
+| "svara-TTS", then "On this Mac · voice Malayalam (Male) · 30 Dec 2026, 14:05" | svara-TTS made it on this Mac, in that language voice |
+| "Qwen3-TTS Voice Design", then "On this Mac · a voice made from the character's description · 30 Dec 2026, 14:05" | Qwen3-TTS made it on this Mac from the description |
+| "Qwen3-TTS Voice Copy", then "On this Mac · the character's chosen voice · 30 Dec 2026, 14:05" | Qwen3-TTS copied the character's chosen voice |
+| "Your file: Anita take 3.m4a", then "Brought in 30 Dec 2026, 14:05" | A sound file of your own ([Use a file of your own or discard a take](#use-a-file-of-your-own-or-discard-a-take)) |
+| "Voice changed with Seed-VC to Anita audition.wav", then "from a svara-TTS take · on this Mac · 30 Dec 2026, 14:05" | The voice changer made it, from a take by the model named. "from your file “set.wav”" when it was changed from a file; "from a take whose maker was not recorded" when that is not known |
+| "Not recorded", then "Made before the app kept this." | The take was made by a version of the app that kept no record |
+| "Not recorded", then "The sound file was put here without a record." | The sound at the line's path is not the sound the record describes: it was replaced outside the app, or by something that leaves no record |
+| "Not recorded", then "The take's sound file is not in the project." | The line names a file that is missing |
+
+After a **Save** in the waveform editor the line ends "· edited in the app since". After a phrase is joined in from a take made by another model it ends "· with a phrase from a svara-TTS take", naming that model.
+
+Under it, **A NEW TAKE WOULD BE MADE BY** names the model a new take would get, with the settings as they are, and has the **Change** menu: see [Check what will speak a line](#check-what-will-speak-a-line). A line with no take shows only this block, headed **A TAKE WOULD BE MADE BY**.
+
+**3. On the Score: a mark under every voiced line.**
+
+| Letters | Short form | Who made the take |
+|---|---|---|
+| Gemini 3.8 | G3.8 | Gemini 3.8 Flash TTS |
+| Gemini 3.8 Lite | G3.8L | Gemini 3.8 Flash-Lite TTS |
+| Gemini 2.5 | G2.5 | Gemini 2.5 Flash TTS, the server's own model |
+| Google | G | A Google model that was not named |
+| ElevenLabs | EL | ElevenLabs |
+| svara | sv | svara-TTS |
+| Qwen | Qw | Qwen3-TTS Voice Design |
+| Copy | Cp | Qwen3-TTS Voice Copy |
+| File | File | A sound file of your own |
+| Seed-VC | VC | The voice changer |
+| a small ring | | Not recorded |
+
+The letters are never cut. A line too short for them carries the short form, and a line too short for that carries a dot. Hold the pointer over the mark for the whole sentence, for example "Made by Gemini 3.8 Flash TTS (Google, online), voice Kore, on 30 Dec 2026 at 14.05." or "Not recorded. Made before the app kept this." No mark is shown while a line is being voiced.
+
+**What "Not recorded" means.** The app has no record of who made that take. It is not a fault and the take plays as before. Every take made before this record existed reads so, and stays so: the app does not fill it in from the present settings, which may have changed since. A new take of the line is recorded.
+
+**What it saves:** each time the app writes a line's take (voicing from Sound, the Bubble view, the Timeline, Playback or the Assistant; a file of your own; the voice changer; a Save in the waveform editor; an agent's tools), it writes a small file beside the sound, `<line id>.maker.json` next to `<line id>.wav` in `assets/audio/dialogues/`: the service, the model, the voice the model was told, whether it was made online or on this Mac, and when; for a file its name; for a changed take what it was changed from and the reference's name. Kept takes carry the same in the line's `takes.json`. The record names its sound by size and checksum and is believed only while the file is that sound. Nothing is added to `project.json`. Looking saves nothing; **Change** sets app settings.
+
+**Cost and plan:** free on every plan.
+
+> **For agents:** `sound_lines_list` (MCP) gives, for each line with a take, `madeBy` (the sentence above) and `maker` (the same as fields: `recorded`, `service`, `model`, `modelId`, `voice`, `online`, `made`, `mark`, and where they apply `file`, `changedFrom`, `reference`, `edited`, `phraseFrom`; for a take with no record, `recorded: false` and a `reason` of `before`, `replaced` or `missing`). Every line also has `newTakeBy`, the model a new take would be made by now. `sound_takes_list` gives `madeBy` and `maker` for each kept take, and `inUseMadeBy` and `inUseMaker` for the sound the line plays. `sound_overview` gives `voiceEngine` (`service`, `where`, `says`, `models` with `model`, `lines` and any `problem`, and a `warning` when there is one) and `takesMadeBy` (how many lines play a take by each maker, "Not recorded" among them). All three only read and spend nothing. `sound_voice_engine_set` chooses the engine.
 
 ## Write a line's emotion
 
@@ -612,7 +696,7 @@ Voicing has the dialogue voice service speak lines, each in its character's voic
 "Voice N missing lines" counts the selected scene's lines on the Table Read, and on the Score when a scene is selected. A scene is selected as soon as the section opens, so in practice the button works a scene at a time. To voice the whole film in one go, use Playback's **Voice all dialogue** (see `03-timing.md`).
 
 1. Save the project if it has never been saved. Otherwise: "The project has not been saved yet."
-2. Check the Voiced by block ([Check what will speak a line](#check-what-will-speak-a-line)).
+2. Check the "A take would be made by" block ([Check what will speak a line](#check-what-will-speak-a-line)).
 3. Press the button. For a scene or the missing lines, a confirmation reads "Voice N lines?" with either "About $X.XX with the dialogue voice service." or "Free: the lines are spoken by the voice model on this Mac." Press **Voice**.
 4. Watch the transport: "Reading the scene…" while emotions are written, then "Voicing 3 of 12 · CHARACTER". **Stop** stops after the line in flight; what was made stays.
 
@@ -638,20 +722,44 @@ What can go wrong:
 
 > **For agents:** `sound_lines_voice` (MCP) voices lines: give `scene`, `character` or `lines` (line ids); with none of the three it refuses, because there is no whole-project default. `regenerate` (default false) makes takes again; `direct` (default true) writes missing emotions first and ignores the app's own switch. At most 60 lines per call; the result reports `voiced`, `failed`, `remaining`, `estimatedCost` and `onThisMac`. It changes the project and writes take files. It spends about $0.30 per 1,000 characters online (with a Gemini 3.8 model about $0.002 for 10 seconds of audio through 2026 and about $0.0045 from 2027), plus text requests when `direct` is on; it is free when dialogue is voiced on this Mac. A line with marked sounds is spoken with them only by a Gemini 3.8 model. MCP calls are not asked for approval and carry no plan check. Voicing all of one character's lines (`character`) has no button in the app. The in-app Assistant's equivalent is `generate_dialogue_audio` (one `scene`; needs approval and the Creator plan). A length set by hand is the line's `manual_duration`: `project_timing` (MCP) with `scene` returns each line's `start` and `seconds` and what decided the length (`by`: `hand`, `take` or `estimate`), and `project_put` (MCP) with `kind: "dialogue"`, the line's `id` and `value: {"manual_duration": null}` clears it, so the take decides again. Both are free; `project_timing` only reads.
 
-## Use a recording or discard a take
+## Use a file of your own or discard a take
 
-A line's take does not have to come from a voice service. An actor's recording, or a take made elsewhere, can be the take.
+A line's take does not have to come from a voice service. A sound file of your own, such as an actor's recording or a take made elsewhere, can be the take the line plays.
 
-**Where:** the line menu › **Use a recording…**; or drop a sound file on the line's block in the Score or its row in the Table Read.
+**Where:** any of these:
+
+- the side panel with the line selected › **Use a File…**;
+- the line menu › **Use a File…**;
+- drop a sound file on the line's side panel, on its block in the Score, or on its row in the Table Read.
 
 1. Save the project if it has never been saved. Otherwise: "Save the project first, so the sound file has somewhere to go."
-2. Choose or drop the file.
+2. Choose or drop the file: WAV, AIFF, CAF, MP3 or M4A, at most 10 minutes long.
+3. A message confirms it: "“Anita take 3.m4a” is this line's take now. The take it had is kept in the line's takes."
+
+What happens:
+
+- The file is read and written into the project as a 16-bit WAV file at the file's own sample rate and channels. Your file is only read. It is never moved or changed.
+- The take the line had is kept among the line's takes, so it can be put back: see [Bring back an earlier take](#bring-back-an-earlier-take).
+- The file's take is kept there too, with the note "Your file “Anita take 3.m4a”". The side panel reads "Your file: Anita take 3.m4a" under **This take was made by**, and the Score shows "File" under the line ([Which engine voices a line](#which-engine-voices-a-line)).
+- The line now lasts as long as the file on the Timeline and in Playback, as with any take, unless its length was set by hand. Playback that is open takes the new length in at once.
+
+A file is refused, and nothing changes, when:
+
+| It says | Meaning |
+|---|---|
+| "“notes.wav” cannot be read as sound. Use a WAV, AIFF, CAF, MP3 or M4A file." | The system's decoders could not read it |
+| "“blip.wav” holds no sound." | It is shorter than a twentieth of a second |
+| "“silence.wav” is silent." | Nothing in it is louder than about −50 dB |
+| "“session.wav” is 10 minutes 1 second long. A line's take can be at most 10 minutes." | It is longer than 10 minutes: a whole session, not one line |
+| "“t1.wav” is already the take this line plays." | The file chosen is the line's own take |
 
 To throw a take away, choose **Discard the take** in the line menu. The line counts as unvoiced again.
 
-**What it saves:** the recording is copied into the project folder under `assets/audio/dialogues/` and the line is pointed at it. A file already inside the project folder is used where it is. Discarding clears the line's take; the file stays in the project folder.
+**What it saves:** the line's take under `assets/audio/dialogues/`; the take it had and the file's take under `assets/audio/dialogues/takes/`, in the line's folder; and the record of who made it beside the sound. Discarding clears the line's take; the file stays in the project folder.
 
-> **For agents:** `sound_line_clear_take` (MCP) with `line` discards a line's take; it changes the project and leaves the file. No tool copies an outside recording into the project as a line's take; a person must do it in the app. For a sound file that is already inside the project folder, `project_put` (MCP) with `kind: "dialogue"` and the line's `id` can set `audio_file_path` to its path, relative to the project folder; it copies nothing and keeps no earlier take.
+**Cost and plan:** free on every plan. Nothing leaves this Mac.
+
+> **For agents:** `sound_line_use_file` (MCP) with `line` and `path` (the sound file, an absolute path on this Mac; `~` is expanded) does the same, by the same rules and with the same refusals; a path with no file is refused. It answers with `path`, `take`, `kept` (the id of the take the line had; absent when it had none), `seconds`, `sampleRate`, `channels` and `madeBy`. `sound_take_use` with the `kept` id puts the earlier take back. `sound_line_clear_take` (MCP) with `line` discards a line's take; it changes the project and leaves the file. `project_put` (MCP) with `kind: "dialogue"` can still point a line's `audio_file_path` at a file inside the project folder, but it copies nothing, keeps no earlier take and leaves no record, so that take reads "Not recorded".
 
 ## Edit a sound in the waveform editor
 
@@ -768,13 +876,14 @@ When a take is kept, and when it is not:
 | **Save** in the waveform editor (the take as it was, then the edited one) | **Voice this line** and **New take** |
 | **Perform** in Direct with AI (the take as it was, then each answer) | Voicing a scene or the missing lines |
 | **Use this part** / **Use the whole take** | Voicing from the Bubble view, the Timeline or Playback |
-| **Change N takes** in Sound › Cast (the take as it was, then the changed one) | **Use a recording…** |
+| **Change N takes** in Sound › Cast and **Change This Take** in a line's side panel (the take as it was, then the changed one) | |
+| **Use a File…**, and a sound file dropped on a line (the take as it was, then the file) | |
 
 So a plain **New take** replaces the take with no way back. If the performance you have is worth keeping, open it in the waveform editor and direct it from there instead.
 
 **What it saves:** kept takes are files in the project folder under `assets/audio/dialogues/takes/`, in a folder for the line, with a small index of which is in use and how each was directed.
 
-> **For agents:** `sound_takes_list` (MCP) with `line` lists the kept takes, which is in use, how each was directed, the line's emotion and its phrase directions. `sound_take_use` makes one the take in use. A take made by `sound_lines_voice` is not added to this list. A take changed by `sound_voice_change` is, with `kind` `changed` and `madeFrom`, the id of the take it was made from.
+> **For agents:** `sound_takes_list` (MCP) with `line` lists the kept takes, which is in use, how each was directed, the line's emotion and its phrase directions. `sound_take_use` makes one the take in use. A take made by `sound_lines_voice` is not added to this list. A take changed by `sound_voice_change` is, with `kind` `changed` and `madeFrom`, the id of the take it was made from. A file used with `sound_line_use_file` is, with `kind` `recorded`. Each take carries `madeBy` and `maker`: see [Which engine voices a line](#which-engine-voices-a-line).
 
 ## Add and mix music tracks
 
@@ -978,7 +1087,12 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 - **Whether a changed take sounds like the reference is for you to hear.** The app checks only that sound came back, and sets its loudness. Change a few takes and listen before you change a film.
 - **A changed take is at 44.1 kHz; a voiced take is at 24 kHz.** Both play everywhere in the app. **Use this part** refuses to join a phrase from a 24 kHz answer into a changed take: put the original back, direct the phrase there, then change the take again.
 - **Stop does not interrupt a take.** The take in hand is finished first, which can take a minute or more for a long line.
-- **Changing takes has one button, for a whole character.** One line, a second pass over takes already changed, more steps and a pitch shift are reached only by the MCP tool `sound_voice_change`.
+- **Changing takes has two buttons: Change N takes for a whole character, in Sound › Cast, and Change This Take for one line, in its side panel.** A chosen set of lines, a second pass over takes already changed, more steps and a pitch shift are reached only by the MCP tool `sound_voice_change`.
+- **Who made a take is known only for takes made since the app began to record it.** Every earlier take reads "Not recorded". The app does not work it out from the settings, and it cannot be filled in by hand.
+- **The record of who made a take is a file beside the sound.** A sound put at a line's path by another program, or a line pointed at another file with `project_put`, reads "Not recorded".
+- **A Google take made with Server default names its model only when the server had listed its models.** Otherwise it reads "A Google voice model".
+- **A file used as a take can be at most 10 minutes long,** and one line takes one file. A long recording is not cut into lines.
+- **MP3 files are read by the system's decoder.** The app's own checks cover WAV, AIFF, CAF and M4A files; an MP3 the system cannot decode is refused with "cannot be read as sound".
 - **New takes are not changed by themselves.** After voicing a line again, press **Change N takes** again.
 - **The voice changer is in the desktop app only.**
 - **The Gemini 3.8 voices need a server that offers them.** The DirectorsChair server has offered both since 30 December 2026. If the server the app talks to does not, every line sent with one of them chosen is refused and nothing is spent: "AI request failed: The server cannot speak with Gemini 3.8 Flash TTS yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated." The Model picker offers them whether or not the server has them. Malayalam lines have been spoken with Gemini 3.8 Flash TTS through the app; as this is written nobody has yet judged them by ear.
@@ -1007,7 +1121,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 **Takes and timing**
 
 - **A length set by hand on the Timeline wins over the take.** The Score draws such a line at its hand-set length, so a take that runs longer is not shown as overrunning, and Playback cuts it off. Nothing in Sound shows which lines have a hand-set length or removes one: use **Follow the voice take** on the Timeline. See `03-timing.md`. Over MCP, `project_timing` with `scene` marks such a line `by: "hand"`, `project_check` reports a hand-set length shorter than its take, and `project_put` with `kind: "dialogue"` and `value: {"manual_duration": null}` clears it.
-- **"From now on every performance of this line is kept here"** (the Takes popover) is true only for performances made in the waveform editor. Voice this line, New take, batch voicing and Use a recording… replace the take without keeping the old one. After a plain New take, the Takes list can still mark an older take as "in use".
+- **"From now on every performance of this line is kept here"** (the Takes popover) is true only for performances made in the waveform editor. Voice this line, New take and batch voicing replace the take without keeping the old one. After a plain New take, the Takes list can still mark an older take as "in use".
 - **Putting a sound back as it first was has no button.** The transport only says "The first version is kept". Only the MCP tool `sound_file_restore` does it.
 - **Voicing all of one character's lines has no button.** Only `sound_lines_voice` with `character` does it.
 

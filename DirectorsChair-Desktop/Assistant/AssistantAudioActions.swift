@@ -155,6 +155,9 @@ final class GenerateDialogueAudioAction: ProjectAssistantAction, AssistantAction
             let audioData = try await generate(request)
 
             try audioData.write(to: directory.appendingPathComponent("\(line.uuid).wav"))
+            // DC-0197: who made it is written beside the sound.
+            TakeMakers.record(soundAt: DialogueVoicer.relativePath(for: line.uuid), line: line.uuid,
+                              projectFolder: projectFile.deletingLastPathComponent())
             pvm.project.sequences[seq].scenes[sc].dialogues[i].audioFilePath =
                 DialogueVoicer.relativePath(for: line.uuid)
             voiced += 1

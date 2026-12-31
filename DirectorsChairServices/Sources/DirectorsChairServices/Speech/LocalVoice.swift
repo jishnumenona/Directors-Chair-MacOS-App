@@ -125,6 +125,12 @@ public struct LocalVoiceSource: Equatable, Sendable {
     /// Why the line cannot be voiced as things stand, or nil.
     public var problem: String?
 
+    public init(model: String, detail: String, problem: String? = nil) {
+        self.model = model
+        self.detail = detail
+        self.problem = problem
+    }
+
     /// The model behind a dialogue-voice choice for one line.
     /// `copying`: the line's character has a chosen voice and the model
     /// that copies it is downloaded (DC-0165). `online`: Google's model

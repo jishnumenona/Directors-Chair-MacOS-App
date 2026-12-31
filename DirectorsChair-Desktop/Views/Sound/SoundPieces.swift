@@ -600,7 +600,7 @@ struct SoundVoiceSource: View {
     private var notOnTheServer: String? {
         guard service == "google", OnlineVoiceModel.readsInlineSounds(googleModel),
               let onTheServer, !onTheServer.contains(googleModel) else { return nil }
-        return "The server cannot speak with \(OnlineVoiceModel.displayName(googleModel)) yet. Choose Server default under Change, or try again once the server has been updated."
+        return VoiceEngineInUse.notOnTheServer(googleModel)
     }
 
     var body: some View {
@@ -609,31 +609,10 @@ struct SoundVoiceSource: View {
         let source = SoundDesk.voiceSource(of: line, in: project)
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                SoundLook.label(line.hasTake ? "A new take is voiced by" : "Voiced by")
+                // DC-0197: apart from who made the take there is: the settings may have changed since.
+                SoundLook.label(line.hasTake ? "A new take would be made by" : "A take would be made by")
                 Spacer()
-                Menu {
-                    Picker("Dialogue voices", selection: $service) {
-                        ForEach(AIProviderCatalog.options(for: .speech)) { Text($0.displayName).tag($0.wireId) }
-                    }
-                    .pickerStyle(.inline)
-                    if service == "device" {
-                        Picker("Preferred model on this Mac", selection: $preferred) {
-                            ForEach(LocalVoiceCatalog.options) { Text($0.displayName).tag($0.id) }
-                        }
-                        .pickerStyle(.inline)
-                    }
-                    if service == "google" {
-                        Picker("Google's voice model", selection: $googleModel) {
-                            ForEach(AIModelCatalog.options(for: .speech, wireId: "google")) { Text($0.displayName).tag($0.id) }
-                        }
-                        .pickerStyle(.inline)
-                    }
-                } label: {
-                    Text("Change").font(.system(size: 11, weight: .medium)).foregroundColor(SoundLook.soft)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .soundTip("Change: choose the voice service for all dialogue")
-                .accessibilityIdentifier("sound-voice-source-change")
+                SoundVoiceChangeMenu()
             }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: service == "device" ? "laptopcomputer" : "cloud")
@@ -678,8 +657,11 @@ extension View {
     /// The name of a tool, shown the moment the pointer is over it (the
     /// system's own tooltip waits; the owner asked for none). A text with an
     /// explanation after a colon shows only the name before it.
-    func soundTip(_ text: String) -> some View {
-        let name = SoundTip.name(in: text)
+    ///
+    /// `whole`: the text is a sentence to be read, not a tool's name with
+    /// its explanation, and is shown as it is (DC-0197).
+    func soundTip(_ text: String, whole: Bool = false) -> some View {
+        let name = whole ? text : SoundTip.name(in: text)
         return onHover { hovering in
             if hovering {
                 TooltipWindowController.shared.show(text: name, near: NSEvent.mouseLocation)

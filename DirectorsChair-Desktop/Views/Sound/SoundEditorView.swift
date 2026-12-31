@@ -160,16 +160,22 @@ struct SoundEditorView: View {
         do {
             // The take as it was before this edit is kept first, if it never was.
             if let line { try? SoundTakes.keepFirst(of: line, projectFolder: editor.folder) }
+            // DC-0197: the take keeps its maker through an edit, marked as edited.
+            var before: TakeMaker?
+            if case .line(let id) = editor.target.kind {
+                before = TakeMakers.standing(ofSoundAt: editor.target.path, line: id, projectFolder: editor.folder).maker
+            }
             let path = try editor.save()
             let saved = editor.sound
             switch editor.target.kind {
             case .line(let id):
+                let maker = TakeMakers.record(TakeMakers.edited(before), soundAt: path, line: id, projectFolder: editor.folder)
                 desk.change { try SoundDesk.setTake(path, line: id, in: &$0) }
                 // A take edited by hand is a take of its own: kept, and the one in use.
                 if let line {
                     _ = try? SoundTakes.keep(editor.folder.appendingPathComponent(path), line: id, kind: "edited",
                                              direction: line.delivery, note: editor.editing.done.suffix(3).joined(separator: "; "),
-                                             inUse: true, projectFolder: editor.folder)
+                                             inUse: true, projectFolder: editor.folder, maker: maker)
                 }
             case .track(let id):
                 let samples = saved.outline(buckets: 2_048).map { max(abs($0.low), abs($0.high)) }

@@ -66,6 +66,9 @@ struct SoundView: View {
         VStack(spacing: 0) {
             toolbar(score)
             Rectangle().fill(SoundLook.hairline).frame(height: 1)
+            // DC-0197: the voice engine in use for this film, in every tab.
+            SoundEngineStrip(desk: desk, project: project, lines: score.clips.map(\.line))
+            Rectangle().fill(SoundLook.hairline).frame(height: 1)
             HStack(spacing: 0) {
                 ZStack(alignment: .bottom) {
                     content(score)

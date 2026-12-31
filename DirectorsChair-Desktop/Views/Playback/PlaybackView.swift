@@ -138,8 +138,16 @@ struct PlaybackView: View {
         // while the film is on, a change made while another view was on
         // screen is taken in when Playback comes back, at the same moment
         // of the film.
-        .onReceive(coordinator.projectEvents) { _ in
-            if coordinator.selectedView != .playback { changedWhileAway = true }
+        .onReceive(coordinator.projectEvents) { event in
+            if coordinator.selectedView != .playback {
+                changedWhileAway = true
+            } else if event == .shots {
+                // DC-0198: a line's take was replaced where it stood while
+                // this view is on screen (an agent used a sound file, chose
+                // another take or changed its voice). The project did not
+                // change, so nothing else says the line is another length now.
+                takeInChanges()
+            }
         }
         // DC-0190: a sound placed while the film is open (by an agent, from
         // the Timeline under this view, or by dragging its block) is taken
@@ -152,12 +160,7 @@ struct PlaybackView: View {
             if changedWhileAway {
                 changedWhileAway = false
                 guard !playbackVM.storytellerActive else { buildPlaylist(); return }
-                let wasAt = playbackVM.currentTime
-                let wasPlaying = playbackVM.isPlaying
-                playbackVM.pause()
-                buildPlaylist()
-                playbackVM.seekTo(time: min(wasAt, playbackVM.totalDuration))
-                if wasPlaying { playbackVM.play() }
+                takeInChanges()
             }
             // The playhead may have moved while this player stood still
             // (Sound's Score was playing): the picture here is the moment
@@ -240,6 +243,18 @@ struct PlaybackView: View {
                 }
             },
             finished: { buildPlaylist() })
+    }
+
+    /// Builds the film again from the project and its takes as they are
+    /// now, at the same moment of the film, playing on if it was playing.
+    private func takeInChanges() {
+        guard !playbackVM.storytellerActive else { buildPlaylist(); return }
+        let wasAt = playbackVM.currentTime
+        let wasPlaying = playbackVM.isPlaying
+        playbackVM.pause()
+        buildPlaylist()
+        playbackVM.seekTo(time: min(wasAt, playbackVM.totalDuration))
+        if wasPlaying { playbackVM.play() }
     }
 
     private func buildPlaylist() {

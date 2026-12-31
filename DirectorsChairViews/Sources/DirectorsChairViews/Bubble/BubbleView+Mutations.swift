@@ -371,6 +371,8 @@ extension BubbleView {
                 // Update dialogue with audio path
                 var updated = dialogue
                 updated.audioFilePath = "assets/audio/dialogues/\(fileName)"
+                // DC-0197: who made it is written beside the sound.
+                TakeMakers.record(soundAt: "assets/audio/dialogues/\(fileName)", line: dialogueId, projectFolder: basePath)
                 updateDialogue(updated)
             }
 

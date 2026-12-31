@@ -124,7 +124,17 @@ public enum VoiceChangerTakes {
         // The line's sound was made outside its takes (voiced again, or made before takes were kept): keep it now.
         return try SoundTakes.keep(current, line: line.uuid, kind: "voiced", direction: line.delivery,
                                    note: book.takes.isEmpty ? "As it was" : "Before its voice was changed",
-                                   inUse: true, projectFolder: projectFolder)
+                                   inUse: true, projectFolder: projectFolder,
+                                   maker: TakeMakers.maker(of: line, projectFolder: projectFolder))
+    }
+
+    /// Who made the take a change is made from (DC-0197): what is kept
+    /// with the take, else the line's own record while the line still
+    /// plays that very take.
+    static func maker(of original: SoundTake, line: SoundDesk.Line, projectFolder: URL) -> TakeMaker? {
+        if let maker = original.maker { return maker }
+        guard same(projectFolder.appendingPathComponent(line.take), projectFolder.appendingPathComponent(original.file)) else { return nil }
+        return TakeMakers.maker(of: line, projectFolder: projectFolder)
     }
 
     /// Changes a line's take into the voice of `reference` and makes the
@@ -139,13 +149,15 @@ public enum VoiceChangerTakes {
         // Checked before anything is written: an unusable changer must leave the line's takes as they were.
         if case .notSetUp(let why) = await (changer ?? VoiceChanger.shared).status().state { throw VoiceChangerError.notSetUp(why) }
         let original = try original(of: line, projectFolder: projectFolder)
+        let madeFrom = maker(of: original, line: line, projectFolder: projectFolder)
         let voice = try await VoiceChanger.changed(source: projectFolder.appendingPathComponent(original.file),
                                                    reference: reference, options: options, using: changer)
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("dc-changed-\(UUID().uuidString).wav")
         try voice.wav.write(to: scratch)
         defer { try? FileManager.default.removeItem(at: scratch) }
         var kept = try SoundTakes.keep(scratch, line: line.uuid, kind: kind, direction: original.direction,
-                                       note: "In the voice of \(name)", inUse: true, projectFolder: projectFolder)
+                                       note: "In the voice of \(name)", inUse: true, projectFolder: projectFolder,
+                                       maker: TakeMakers.changed(from: madeFrom, reference: name))
         var book = SoundTakes.book(line: line.uuid, projectFolder: projectFolder)
         if let index = book.takes.firstIndex(where: { $0.id == kept.id }) {
             book.takes[index].source = original.id
@@ -181,6 +193,7 @@ public enum VoiceChangerTakes {
         var restored = book
         restored.current = source.id
         try SoundTakes.save(restored, line: line.uuid, projectFolder: projectFolder)
+        TakeMakers.record(source.maker, soundAt: path, line: line.uuid, projectFolder: projectFolder)
         return path
     }
 }
@@ -303,5 +316,94 @@ public enum VoiceChangeRun {
             }
         }
         return (restored, untouched, problem)
+    }
+}
+
+// MARK: - What a line's side panel says (DC-0197)
+
+/// What the side panel of a line says about the voice changer, and what
+/// can be done from it, in each state. The changing itself is the same
+/// path the Cast uses: the take it is made from is kept.
+public struct TakeChangerRow: Equatable, Sendable {
+    public enum Action: String, Equatable, Sendable {
+        /// "Change This Take".
+        case change
+        /// "Put the Original Back".
+        case putBack
+        /// "Open Cast": Sound › Cast, on the line's character.
+        case openCast
+    }
+
+    /// "Seed-VC, to actor.wav". nil when the character has no voice to change to.
+    public var title: String?
+    public var text: String
+    public var actions: [Action]
+    /// A take is being changed right now.
+    public var isRunning: Bool
+
+    public init(title: String? = nil, text: String, actions: [Action] = [], isRunning: Bool = false) {
+        self.title = title
+        self.text = text
+        self.actions = actions
+        self.isRunning = isRunning
+    }
+
+    public static func label(_ action: Action) -> String {
+        switch action {
+        case .change: return "Change This Take"
+        case .putBack: return "Put the Original Back"
+        case .openCast: return "Open Cast"
+        }
+    }
+
+    /// `reference`: what the character's voice reference is called, nil
+    /// when they have none. `setUp`: whether the changer can run on this
+    /// Mac, nil while that is being asked. `changed`: the line plays a
+    /// changed take; `toThisReference`: one made with the reference as it
+    /// is now. `seconds`: the length of the line's take.
+    public static func of(character: String, reference: String?, setUp: Bool?, hasTake: Bool, changed: Bool,
+                          toThisReference: Bool, seconds: Double?, loaded: Bool, running: Bool) -> TakeChangerRow {
+        guard let reference else {
+            let then = hasTake ? "the voice changer can give this take that voice"
+                               : "once this line is voiced the voice changer can give its take that voice"
+            return TakeChangerRow(text: "\(character) has no actor's voice yet. Add a recording in Sound › Cast, under Actor's voice, and \(then).",
+                                  actions: [.openCast])
+        }
+        let title = "\(VoiceChanger.modelName), to \(reference)"
+        if running { return TakeChangerRow(title: title, text: "Changing this take…", isRunning: true) }
+        guard let setUp else { return TakeChangerRow(title: title, text: "") }
+        guard setUp else {
+            return TakeChangerRow(title: title, text: "The voice changer is not set up on this Mac. Download \(VoiceChanger.modelName), or choose its folder, in Settings › AI Services, under On this Mac.")
+        }
+        guard hasTake else {
+            return TakeChangerRow(title: title, text: "Voice this line first. The voice changer changes a take that is already made; it does not speak text.")
+        }
+        if changed, toThisReference {
+            return TakeChangerRow(title: title, text: "This take is in that voice. The take it was made from is kept.", actions: [.putBack])
+        }
+        let time = VoiceChanger.roughly(VoiceChanger.estimate(seconds: seconds ?? 0, takes: 1, loaded: loaded))
+        if changed {
+            return TakeChangerRow(title: title, text: "This take is in the voice of an earlier recording. Changing it again takes \(time).",
+                                  actions: [.change, .putBack])
+        }
+        return TakeChangerRow(title: title, text: "Gives this take that voice, with the same words and timing, in any language. It takes \(time), and the take as it is now is kept.",
+                              actions: [.change])
+    }
+}
+
+public extension VoiceChangerTakes {
+
+    /// The side panel's row for one line of the open project.
+    static func row(for line: SoundDesk.Line, character: Character, projectFolder: URL?, status: VoiceChangerStatus?,
+                    running: Bool) -> TakeChangerRow {
+        let reference = VoiceChoice.changerReference(for: character, projectFolder: projectFolder)
+        let changed = projectFolder.flatMap { changedTake(of: line, projectFolder: $0) }
+        let now = reference.flatMap(mark(of:))
+        return TakeChangerRow.of(
+            character: character.name, reference: reference == nil ? nil : VoiceChoice.referenceName(of: character),
+            setUp: status?.isSetUp, hasTake: line.hasTake, changed: changed != nil,
+            toThisReference: changed != nil && now != nil && changed?.reference == now,
+            seconds: line.hasTake ? TakeLengths.shared.seconds(of: line.take, in: projectFolder) : nil,
+            loaded: status?.loaded ?? false, running: running)
     }
 }

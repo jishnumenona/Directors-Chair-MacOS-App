@@ -306,6 +306,8 @@ struct TimelineContainer: View {
                             try response.audioData.write(to: filePath)
 
                             let relativePath = DialogueVoicer.relativePath(for: sourceId)
+                            // DC-0197: who made it is written beside the sound.
+                            TakeMakers.record(soundAt: relativePath, line: sourceId, projectFolder: projectDir)
                             timelineViewModel.updateDialogueAudioPath(sourceItemId: sourceId, audioFilePath: relativePath)
 
                             // Sync project back

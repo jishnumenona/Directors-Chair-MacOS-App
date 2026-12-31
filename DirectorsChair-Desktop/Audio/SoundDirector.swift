@@ -124,8 +124,10 @@ enum SoundDirector {
             try joined.write(to: scratch)
             defer { try? FileManager.default.removeItem(at: scratch) }
             let phrase = SoundWords.text(of: words, in: line.text)
+            // DC-0197: a joined take is the take in use with a phrase from another; both makers are named.
             let kept = try SoundTakes.keep(scratch, line: uuid, kind: "edited", direction: take.direction,
-                                           note: "“\(phrase)” from take \(take.number)", inUse: true, projectFolder: folder)
+                                           note: "“\(phrase)” from take \(take.number)", inUse: true, projectFolder: folder,
+                                           maker: TakeMakers.joined(TakeMakers.maker(of: line, projectFolder: folder), phraseFrom: take.maker))
             path = try SoundTakes.use(kept.id, line: uuid, projectFolder: folder)
         } else {
             path = try SoundTakes.use(id, line: uuid, projectFolder: folder)

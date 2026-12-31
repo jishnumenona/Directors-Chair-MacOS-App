@@ -167,6 +167,7 @@ Every path stored in `project.json` is relative to the project folder and uses f
 | `assets/visionboard/<file>` | Vision board pictures | `beats[].image_path`, `image_paths` |
 | `assets/audio/dialogues/<line uuid>.wav` | The voice take in use for a line | `dialogues[].audio_file_path` |
 | `assets/audio/dialogues/takes/<line uuid>/takes.json`, `take-<n>.wav` | The kept takes of a line and their index | none: not in `project.json` |
+| `assets/audio/dialogues/<line uuid>.maker.json` | Who made the line's take in use: the service, the model, the voice and when | none: not in `project.json` |
 | `assets/audio/voices/<character id>/voice.wav` | A character's chosen voice: the take, or the kept part of a recording, that every later line voiced on this Mac copies | `characters[].voice_reference` |
 | `assets/audio/voices/<character id>/candidate-<n>.wav`, `candidates.txt` | The takes to choose a voice from (1 to 6), and the words spoken in them | none: not in `project.json` |
 | `assets/audio/sound/<file>` | Sound files attached to sound notes | `sound_notes[].audio_file_path` |
@@ -1013,16 +1014,19 @@ The take in use for a line is one file, `assets/audio/dialogues/<line uuid>.wav`
 | `takes[].file` | path | **required** | | The take's sound file |
 | `takes[].direction` | string | **required** | may be empty | How it was to be spoken, as the voice was told |
 | `takes[].note` | string | **required** | may be empty | What was asked for, in a few words |
-| `takes[].kind` | string | **required** | voiced, edited, answer, changed | How the take was made. `answer` is a take made for a request and not yet chosen. `changed` is a take made by the voice changer from another take of the line |
+| `takes[].kind` | string | **required** | voiced, edited, answer, changed, recorded | How the take was made. `answer` is a take made for a request and not yet chosen. `changed` is a take made by the voice changer from another take of the line. `recorded` is a sound file of the person's own, used as the take |
 | `takes[].made` | date | **required** | a full ISO 8601 time | When it was made |
 | `takes[].phrase`, `takes[].base` | object, string | optional | (none) | For an answer: the phrase that was directed (`words`, `direction`) and the whole-line direction it was made with |
 | `takes[].source` | string | optional | (none) | For a changed take: the `id` of the take it was made from. Putting the original back makes that take the one in use |
 | `takes[].reference` | string | optional | (none) | For a changed take: a short mark of the reference recording it was changed to (twelve hex digits, from the file's contents). The app compares it with the character's present reference to tell which takes are in that voice |
+| `takes[].maker` | object | optional | (none) | Who made the take: `service` (google, elevenlabs, device, file, changer), `model`, `modelId`, `voice`, `online`, `made`, and where they apply `file`, `from`, `reference`, `edited`, `joined`; `bytes` and `mark` name the sound it describes. Absent on a take kept before the app recorded this |
 | `current` | string | optional | (none) | The `id` of the take in use |
 | `base` | string | **required** | may be empty | How the whole line is spoken |
 | `phrases` | list | **required** | may be empty | Directions for parts of the line, each with `words` and `direction` |
 
-The app writes this file. A `takes.json` that cannot be read is treated as no kept takes. A changed take is a WAV file at 44.1 kHz. Takes voiced by Google or on this Mac are at 24 kHz.
+The app writes this file. A `takes.json` that cannot be read is treated as no kept takes. A changed take is a WAV file at 44.1 kHz. Takes voiced by Google or on this Mac are at 24 kHz. A take made from a file of the person's own keeps the file's sample rate.
+
+Who made the take in use is kept beside it, in `assets/audio/dialogues/<line uuid>.maker.json`: an object with `maker` (the same keys as `takes[].maker`) and, while an edited sound's first version is kept, `first`, the maker of that first version. The app believes the record only while `bytes` and `mark` match the sound file, so a sound replaced by hand reads as not recorded. The app writes this file; do not write it by hand.
 
 ### Soundtrack
 

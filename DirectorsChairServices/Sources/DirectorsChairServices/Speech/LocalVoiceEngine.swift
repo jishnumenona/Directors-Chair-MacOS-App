@@ -322,7 +322,10 @@ public final class LocalVoiceEngine: OnDeviceSpeechGenerating, @unchecked Sendab
             }
             guard audio.samples.contains(where: { abs($0) > 0.001 }) else { throw LocalVoiceError.empty }
             let spoken = LocalVoiceSound.trimmed(audio.samples, sampleRate: audio.sampleRate)
-            return LocalVoiceSound.wav(samples: LocalVoiceSound.audible(spoken), sampleRate: audio.sampleRate)
+            let sound = LocalVoiceSound.wav(samples: LocalVoiceSound.audible(spoken), sampleRate: audio.sampleRate)
+            // DC-0197: this is the one place that knows which model spoke.
+            TakeMakers.remember(TakeMakers.onThisMac(model, request: request), for: sound)
+            return sound
         }
         #else
         throw LocalVoiceError.notOnThisMac

@@ -351,11 +351,11 @@ Give every line a take in its character's voice.
 
 **Where:** **Sound** for a line or a scene; **Playback** for the whole film.
 
-1. Check what will speak, and what it will cost, in the side panel's Voiced by block ([Check what will speak a line](06-sound.md#check-what-will-speak-a-line), [What voicing costs](06-sound.md#what-voicing-costs)). On this Mac, a line that copies its character's chosen voice reads "Qwen3-TTS Voice Copy" there; if it names another model, the character has no chosen voice, or Voice Copy is not downloaded.
+1. Check what will speak, and what it will cost, in the side panel's "A take would be made by" block ([Check what will speak a line](06-sound.md#check-what-will-speak-a-line), [What voicing costs](06-sound.md#what-voicing-costs)). On this Mac, a line that copies its character's chosen voice reads "Qwen3-TTS Voice Copy" there; if it names another model, the character has no chosen voice, or Voice Copy is not downloaded.
 2. Voice one scene first: select it in **Sound** and press **Voice**, or **Voice N missing lines** ([Voice lines](06-sound.md#voice-lines)).
 3. Listen to that scene in the **Table Read** ([Hear a scene read aloud](06-sound.md#hear-a-scene-read-aloud)). Correct voices and emotions now, while one scene is all you have to voice again.
 4. Voice the rest: scene by scene in Sound, or the whole film with **Voice all dialogue** in Playback, leaving **Only lines without a voice** ticked ([Voice all dialogue from Playback](03-timing.md#voice-all-dialogue-from-playback)).
-5. For a line that is wrong, direct it again in the waveform editor, which keeps the earlier takes ([Direct a line or a phrase again](06-sound.md#direct-a-line-or-a-phrase-again)). **New take** writes over the take. To use an actor's recording, see [Use a recording or discard a take](06-sound.md#use-a-recording-or-discard-a-take).
+5. For a line that is wrong, direct it again in the waveform editor, which keeps the earlier takes ([Direct a line or a phrase again](06-sound.md#direct-a-line-or-a-phrase-again)). **New take** writes over the take. To use an actor's recording, see [Use a file of your own or discard a take](06-sound.md#use-a-file-of-your-own-or-discard-a-take).
 
 **Why here:** a take is made from three things: the words, the character's voice and the line's emotion. Changing any of them afterwards means voicing the line again, which replaces the take and, online, costs again.
 

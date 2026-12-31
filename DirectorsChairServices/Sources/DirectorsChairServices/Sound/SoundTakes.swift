@@ -41,6 +41,9 @@ public struct SoundTake: Codable, Equatable, Identifiable, Sendable {
     /// For a changed take: a short mark of the reference recording it was
     /// changed to, so a take made with an earlier recording can be told apart.
     public var reference: String? = nil
+    /// Who made this take (DC-0197): the service, model and voice, the
+    /// file it came from, or the voice changer. nil = not recorded.
+    public var maker: TakeMaker? = nil
 
     public var number: Int { Int(id.dropFirst(5)) ?? 0 }
 }
@@ -78,6 +81,15 @@ public enum SoundTakes {
         projectFolder.appendingPathComponent(folder(line: uuid)).appendingPathComponent("takes.json")
     }
 
+    /// Whether two files hold the same sound, byte for byte.
+    public static func sameSound(_ first: URL, _ second: URL) -> Bool {
+        let files = FileManager.default
+        guard let one = (try? files.attributesOfItem(atPath: first.path))?[.size] as? NSNumber,
+              let other = (try? files.attributesOfItem(atPath: second.path))?[.size] as? NSNumber,
+              one == other else { return false }
+        return files.contentsEqual(atPath: first.path, andPath: second.path)
+    }
+
     public static func book(line uuid: String, projectFolder: URL) -> SoundTakeBook {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -98,9 +110,14 @@ public enum SoundTakes {
     /// Keeps a sound as a new take of a line (a copy of the file is made).
     /// With `inUse` it becomes the take in use in the book; the caller puts
     /// it at the line's own path.
+    ///
+    /// Who made it is kept with it (DC-0197): `maker` when the caller
+    /// knows (a file brought in, a changed voice, an edit), else what a
+    /// voice service was seen making these very bytes this session. A
+    /// sound nobody can vouch for is kept with no maker.
     @discardableResult
     public static func keep(_ sound: URL, line uuid: String, kind: String, direction: String, note: String,
-                            inUse: Bool, projectFolder: URL, now: Date = Date()) throws -> SoundTake {
+                            inUse: Bool, projectFolder: URL, maker: TakeMaker? = nil, now: Date = Date()) throws -> SoundTake {
         var book = book(line: uuid, projectFolder: projectFolder)
         let number = (book.takes.map(\.number).max() ?? 0) + 1
         let relative = "\(folder(line: uuid))/take-\(number).\(sound.pathExtension.isEmpty ? "wav" : sound.pathExtension.lowercased())"
@@ -108,7 +125,12 @@ public enum SoundTakes {
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.copyItem(at: sound, to: target)
-        let take = SoundTake(id: "take-\(number)", file: relative, direction: direction, note: note, kind: kind, made: now)
+        var take = SoundTake(id: "take-\(number)", file: relative, direction: direction, note: note, kind: kind, made: now)
+        if let seal = TakeMakers.fingerprint(of: target), var known = maker ?? TakeMakers.remembered(seal) {
+            known.bytes = seal.bytes
+            known.mark = seal.mark
+            take.maker = known
+        }
         book.takes.append(take)
         if inUse { book.current = take.id }
         try save(book, line: uuid, projectFolder: projectFolder)
@@ -122,7 +144,7 @@ public enum SoundTakes {
         let current = projectFolder.appendingPathComponent(line.take)
         guard FileManager.default.fileExists(atPath: current.path) else { return }
         try keep(current, line: line.uuid, kind: "voiced", direction: line.delivery, note: "As it was",
-                 inUse: true, projectFolder: projectFolder)
+                 inUse: true, projectFolder: projectFolder, maker: TakeMakers.maker(of: line, projectFolder: projectFolder))
     }
 
     /// Makes a kept take the one in use: its sound is copied to the line's
@@ -143,6 +165,10 @@ public enum SoundTakes {
             book.takes[index].kind = "voiced"
         }
         try save(book, line: uuid, projectFolder: projectFolder)
+        // The line's sound is this take now, and so is its maker (DC-0197).
+        // A take with no maker leaves the record beside the sound as it
+        // was: it describes another sound, so this one reads as not recorded.
+        TakeMakers.record(take.maker, soundAt: path, line: uuid, projectFolder: projectFolder)
         return path
     }
 

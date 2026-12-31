@@ -272,6 +272,13 @@ struct SoundScoreView: View {
                         .accessibilityHidden(true)
                 }
             }
+            // DC-0197: who made the take, in a few letters under its clip, as far as the next line allows.
+            .overlay(alignment: .bottomLeading) {
+                if line.hasTake, !desk.busyLines.contains(line.uuid) {
+                    SoundEngineMark(standing: desk.standing(of: line), width: emotionWidth + 2)
+                        .offset(x: 2, y: 15)
+                }
+            }
             .help(line.emotion.isEmpty ? "\(line.character): \(line.text)" : "\(line.character) (\(line.emotion)): \(line.text)")
             .accessibilityLabel("\(line.character), \(line.hasTake ? "voiced" : "not voiced")\(line.emotion.isEmpty ? "" : ", \(line.emotion)"): \(line.text)")
             .offset(x: CGFloat(clip.start - sceneStart) * desk.zoom + 1, y: (voiceHeight - clipHeight) / 2)
@@ -461,7 +468,8 @@ struct SoundLineMenu: View {
             .disabled(desk.isBusy)
         Button("Direct from the scene") { Task { await desk.direct([line], replacing: true) } }
             .disabled(desk.isBusy)
-        Button("Use a recording…") { desk.chooseSound { desk.useRecording($0, forLine: line.uuid) } }
+        Button("Use a File…") { desk.chooseFile(forLine: line.uuid) }
+            .disabled(desk.isBusy)
         Button("Show in Bubble") { desk.showInBubble?(line) }
         if line.hasTake {
             Divider()
