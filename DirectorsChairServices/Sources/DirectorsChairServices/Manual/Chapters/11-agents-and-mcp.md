@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 136 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 138 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 136 tools with a JSON Schema each. 33 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 138 tools with a JSON Schema each. 34 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -199,7 +199,7 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | A change made by an Assistant tool run with `assistant_run` | Not by a tool, and there is no **Undo assistant changes** for it: that button belongs to a card applied in the chat. What the tool changes in the project is recorded as an "Agent Change" step of the app's own undo, whichever section is on screen, the **Script** section included, so the person can undo it with **Edit › Undo Agent Change**. Files the tool wrote (pictures, takes, video) stay |
 | A take re-made with `sound_lines_voice` and `regenerate: true` | No. The new sound is written over the line's file |
 | Answers from `sound_line_perform` that were not chosen | No. They are deleted when you choose one with `sound_take_use`, and when you call `sound_line_perform` again for the same line |
-| A file written over by `export_movie`, `sound_report`, `sound_takes_export`, `sound_speak` or `sound_voice_change_file` | No |
+| A file written over by `export_movie`, `sound_report`, `sound_takes_export`, `sound_speak`, `sound_voice_change_file` or `sound_effects_file` | No |
 | A removed voice model (`sound_voice_model_remove`) | It can be downloaded again |
 | Money spent | No |
 
@@ -221,6 +221,7 @@ Nothing else on this server spends money: the other nine `project_*` tools, `ass
 | `sound_speak` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
 | `sound_voice_change` | A new take in each line's takes folder, the line's own sound file and its `takes.json`. The project's own data changes only for a line whose file had another name | The files at once; the project as for the project tools |
 | `sound_voice_change_file` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
+| `sound_effects_file` | One WAV file at the `path` you give, anywhere on this Mac. No project is changed | At once |
 | `sound_voice_changer_set` | The Seed-VC folder, in the app's preferences on this Mac, for every project | At once |
 | `sound_voice_changer_download` | Seed-VC, its Python and its weights in `~/Library/Application Support/DirectorsChair/VoiceChanger` on this Mac (3.71 GB), and at its end the Seed-VC folder in the app's preferences. No project is changed | It answers at once and goes on in the app; `sound_voice_changer` says when it is done |
 
@@ -279,6 +280,7 @@ Files the tools write inside the project folder:
 | Sound | Make a recording of an actor speaking the character's voice reference. With its words, every line voiced on this Mac copies the actor; with or without them, the voice changer can use it | `sound_voice_sample` |
 | Sound | Change takes that are already voiced into a character's reference voice, in any language, keeping words and timing; put the originals back; read, download and set up the voice changer (Seed-VC) | `sound_voice_change`, `sound_voice_change_undo`, `sound_voice_changer`, `sound_voice_changer_download`, `sound_voice_changer_set` |
 | Sound | Change any sound file of speech into the voice of any reference recording, for sound that is not a line of the open project | `sound_voice_change_file` |
+| Sound | Put sound effects on any sound file of a voice (seven one-click sounds, or settings of your own: tone, evening out, a room, an echo, a telephone or radio colour, loudness), and read what the effects are | `sound_effects`, `sound_effects_file` |
 | Sound | Voice dialogue, check how a line will be voiced, perform a line or a phrase again, choose a **take** | `sound_lines_voice`, `sound_line_voice_plan`, `sound_line_perform`, `sound_takes_list`, `sound_take_use`, `sound_line_clear_take`, `sound_line_words` |
 | Sound | Make a sound file on this Mac the take a line plays, keeping the take it had; read who made each take, and which engine would voice the film's lines now | `sound_line_use_file`, `sound_lines_list`, `sound_takes_list`, `sound_overview` |
 | Sound | Add, change and remove music tracks (from files on this Mac): where each starts, its level and its fades | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
@@ -328,7 +330,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 136 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 44 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 138 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 46 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -351,7 +353,7 @@ The server has 136 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: takes and performing | `agents#tools-takes-and-performing` | `sound_takes_list`, `sound_line_perform`, `sound_take_use`, `sound_line_use_file`, `sound_line_clear_take`, `sound_line_words` |
 | Tools: music | `agents#tools-music` | `sound_music_list`, `sound_music_add`, `sound_music_update`, `sound_music_remove` |
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
-| Tools: sound files | `agents#tools-sound-files` | `sound_file_info`, `sound_file_edit`, `sound_file_restore` |
+| Tools: sound files | `agents#tools-sound-files` | `sound_file_info`, `sound_file_edit`, `sound_file_restore`, `sound_effects`, `sound_effects_file` |
 | Tools: reports | `agents#tools-reports` | `sound_report`, `sound_takes_export` |
 | Tools: guides | `agents#tools-guides` | `manual_index`, `manual_read`, `manual_search`, `editing_guide`, `tools_list` |
 
@@ -359,7 +361,7 @@ Each entry gives the tool's name, what it does, three flags and its parameters.
 
 | Flag | Meaning |
 |---|---|
-| Read-only | `yes` for the 33 tools the server marks read-only. They change nothing |
+| Read-only | `yes` for the 34 tools the server marks read-only. They change nothing |
 | Changes the project | `no`; `yes (the edit)`: changes the timeline, saved in `editor/edit.json`; `yes (the project)`: changes the open project's own data; `yes (files)`: writes a file without changing the edit or the project's data; `no (app-wide)`: changes a setting or files of the app on this Mac, for every project |
 | Spends money | `no`, or when and how much. See "Tools that spend money" in "Ground rules for agents" |
 
@@ -1745,7 +1747,7 @@ No parameters.
 
 ## Tools: sound overview and lines
 
-The `sound_*` tools act on the open project, on the same rules as the **Sound** section of the app (`06-sound.md`). With no project open they are refused, except nine tools that need no project: the four voice-engine tools (`sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`), `sound_speak`, and four of the voice changer's (`sound_voice_changer`, `sound_voice_changer_set`, `sound_voice_changer_download`, `sound_voice_change_file`). An outside agent still reaches those nine only while a saved project is open, because the server runs only then. A scene is named by its name or its id; a dialogue line by its id from `sound_lines_list`.
+The `sound_*` tools act on the open project, on the same rules as the **Sound** section of the app (`06-sound.md`). With no project open they are refused, except eleven tools that need no project: the four voice-engine tools (`sound_voice_engine`, `sound_voice_engine_set`, `sound_voice_model_download`, `sound_voice_model_remove`), `sound_speak`, and four of the voice changer's (`sound_voice_changer`, `sound_voice_changer_set`, `sound_voice_changer_download`, `sound_voice_change_file`), and the two sound-effects tools (`sound_effects`, `sound_effects_file`). An outside agent still reaches those eleven only while a saved project is open, because the server runs only then. A scene is named by its name or its id; a dialogue line by its id from `sound_lines_list`.
 
 ### `sound_overview`
 
@@ -2372,7 +2374,7 @@ Read-only: no · Changes the project: yes (the project) · Spends money: no
 
 ## Tools: sound files
 
-These three tools work on one sound in the project. Name it with exactly one of `line`, `track`, `note` or `path`. A `path` is relative to the project folder and must stay inside it.
+The first three tools work on one sound in the project. Name it with exactly one of `line`, `track`, `note` or `path`. A `path` is relative to the project folder and must stay inside it. The last two, `sound_effects` and `sound_effects_file`, put sound effects on any sound file on this Mac and need no project.
 
 ### `sound_file_info`
 
@@ -2428,6 +2430,62 @@ Read-only: no · Changes the project: yes (a sound file is rewritten; the line, 
 | `track` | string | no | — | A music track, by name or id |
 | `note` | string | no | — | A sound note's id: its sound file |
 | `path` | string | no | — | A sound file's path inside the project folder |
+
+### `sound_effects`
+
+Lists the sound effects the app can put on a voice. They are made with macOS's own audio units on this Mac; nothing is downloaded and nothing leaves this Mac.
+
+The answer has:
+
+- `sounds`: "As recorded" and the seven one-click sounds, in the order below. Each has its `name`, one sentence (`says`), what it does stage by stage (`does`), whether it rings on after the voice ends (`ringsOn`), and its `settings` in the shape `sound_effects_file` takes.
+- `rooms`: the thirteen rooms a sound can be placed in, each with its `kind` (the word to send), its `title` and how long it rings (`ringsSeconds`, from 0.26 for a small room to 8.6 for a cathedral).
+- `characters`: `off`, `telephone`, `radio`.
+- `limits`: every figure a sound has (`setting`, such as `echo.timeSeconds`), the range it is kept inside (`from`, `to`) and its `unit`.
+- `order`: the order a sound passes through the stages.
+- `note`.
+
+| Sound | What it is |
+|---|---|
+| As recorded | The sound exactly as it is. Nothing is done to it, not even the limiter |
+| Clean voice | Rumble out, a little less boxiness, a little more clarity and air, harsh "s" softened, gently evened out |
+| Warm narrator | A fuller low end and a softer top, evened out more firmly and more slowly than Clean voice |
+| Small room | Clean voice, placed in a small room |
+| Large hall | Clean voice, placed in a large hall that rings on for about three seconds |
+| Telephone | Only the narrow band a telephone line passes, slightly gritty, squashed hard |
+| Radio | The low and the top end cut, overdriven a little, squashed hard |
+| Echo | Clean voice with a fading echo a little over a quarter of a second behind |
+
+Every sound but As recorded ends at the same loudness, -16 LUFS, with no sample above -1 dBFS, so lines treated differently sit at one level.
+
+The settings come from measurement. Nobody has judged a sound by ear until a person listens; the softening of "s" is an approximation, because macOS has no true de-esser, and Telephone and Radio are the least certain.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+It takes no parameters.
+
+### `sound_effects_file`
+
+Puts sound effects on any sound file of a voice on this Mac and writes the result as a new WAV file. It is for sound that is not a line of the open project: another project's takes, a narration, a recording. It reads nothing from a project and changes none, and the source is only read.
+
+Choose a one-click sound with `sound`. To change it, give `settings` with only what differs, in the shape `sound_effects` shows: `{"room": {"on": true, "kind": "cathedral", "amount": 0.3}}` puts the sound in a cathedral and leaves the rest alone. A figure outside its range is brought to the nearer end. A sound with changed settings is called "Custom" unless `settings` gives it a `name`.
+
+The result is one channel, 16-bit, at the source's own sample rate. Without an echo, a room or a change of speed it is exactly as long as the source and lines up with it. With an echo or a room it is longer by the time they ring on, 12 seconds at most. As recorded is the exception: it copies a WAV file byte for byte, and unpacks any other file as it is, with every channel, at 24-bit. WAV, AIFF, CAF, MP3 and M4A files are read. A file that is already at `path` is kept unless `overwrite` is true, so a list of files can be run again after a failure. It is fast: a line of a few seconds takes well under a second.
+
+When it makes the file, the answer has `path`, `made` (`true`), `sound`, `seconds` (the length written), `sourceSeconds`, `ringsOnSeconds`, `sampleRate`, `channels`, `loudness` and `sourceLoudness` (LUFS; `null` for silence), `peakDb` and `sourcePeakDb` (the highest sample, dBFS), `reachedLoudness`, `workSeconds`, `does`, the `settings` used, and a `note`. `reachedLoudness` is `false` when the loudness asked for cannot be reached under the ceiling; the file is then as loud as it goes, and the note says so. When the file was already there, the answer has `path`, `made` (`false`) and a `note`.
+
+It is refused, and nothing is written, when `path` does not end in `.wav`; when there is no file at `source`; when `path` is the source, by any spelling of its path; when `sound` is not one of the eight names; when `settings` has a key that is not a setting, a value of the wrong kind, or a room or character that does not exist; and when the source cannot be read as sound or holds none.
+
+To put the result on a line of the open project, give it to `sound_line_use_file`: the take the line had is kept and can be put back. No tool puts effects on a line's take in one step, and the app has no screen for effects yet.
+
+Read-only: no · Changes the project: yes (files) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `source` | string | yes | — | The sound file to read, as an absolute path. `~` is expanded |
+| `path` | string | yes | Must end in `.wav` | The file to write, as an absolute path. Its folder is made if needed. Never the source |
+| `sound` | choice | no | `As recorded`, `Clean voice`, `Warm narrator`, `Small room`, `Large hall`, `Telephone`, `Radio`, `Echo`; default `Clean voice` | The one-click sound to start from. Its case does not matter |
+| `settings` | object | no | — | Only the settings that differ from that sound |
+| `overwrite` | boolean | no | default `false` | Make it again even when the file is already there |
 
 ## Tools: reports
 
@@ -2513,7 +2571,7 @@ No parameters.
 
 ### `tools_list`
 
-Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 136 tools: `tools/list` in the protocol does that.
+Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 138 tools: `tools/list` in the protocol does that.
 
 Read-only: yes · Changes the project: no · Spends money: no
 
@@ -2696,6 +2754,7 @@ To time the pictures, call `project_timing` with `{"scene": "<scene>"}` before s
 
 ## Known limits
 
+- **Sound effects reach a file, not a line.** `sound_effects_file` writes a new file from any sound file. No tool puts effects on a line's own take in one step: make the file, then give it to `sound_line_use_file`. The effects were set by measurement and nobody has judged them by ear; the app has no screen for them yet, and nothing records from a microphone.
 - **No approval, cost gate or plan check.** A call that spends money runs at once, and so does a call that changes or deletes part of the project. Compare the in-app Assistant, which shows every change and spend on a card first. `project_put` writes production items on any plan, although the app's **Production** section is locked below Creator.
 - **No tool presses a Generate button, and none makes video.** `picture_generate` makes a loose picture, and `project_put` can store its path on a shot, a character, a location or a prop. That is a way round, not the app's own generation, and it has not been tested: see "What you cannot do today".
 - **`project_put` does not check names and does not follow a rename.** A line whose `character`, or a scene whose `location`, matches nothing is accepted. After you change a `name`, rewrite everything that points at it yourself, in the same `items` call. `project_check` reports names that match nothing for speakers, shot casts and scene locations only.

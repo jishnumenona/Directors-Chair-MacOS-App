@@ -313,6 +313,18 @@ public enum SoundTools {
         EditToolSpec(id: "sound_file_restore", category: category, title: "Put a sound back as it first was",
                      summary: "Undo every saved edit to a sound: the first version, kept beside the file, is put back.",
                      params: SoundTools.targetParams, symbol: "arrow.uturn.backward.circle"),
+        EditToolSpec(id: "sound_effects", category: category, title: "Read the sound effects",
+                     summary: "The effects the app can put on a voice, made with macOS's own audio units on this Mac: \"As recorded\" and the seven one-click sounds (Clean voice, Warm narrator, Small room, Large hall, Telephone, Radio, Echo), each with one sentence (says), what it does stage by stage (does) and its settings as sound_effects_file takes them; the thirteen rooms and the characters to choose from; and the range every figure is kept inside. Every sound but As recorded ends at the same loudness (-16 LUFS) with no sample above its ceiling (-1 dBFS). Free; nothing leaves this Mac. Whether a sound is right is for a person's ears: the settings come from measurement, and nobody has judged one until someone listens.",
+                     symbol: "slider.horizontal.3", readOnly: true),
+        EditToolSpec(id: "sound_effects_file", category: category, title: "Put effects on any sound file",
+                     summary: "Puts sound effects on any sound file of a voice on this Mac and writes the result as a new WAV file: a one-click sound by name, or a one-click sound with some of its settings changed. For sound that is not a line of the open project: no project has to be open and none is changed, and the source is only read. The result is one channel, 16-bit, at the source's own rate, at the sound's loudness with no sample above its ceiling (As recorded copies the file instead); unless its speed is changed it is as long as the source and lines up with it, plus, with an echo or a room, the time they ring on. Fast: a line of a few seconds takes well under a second. A file that is already at path is kept, unless overwrite is true, so a list of files can be resumed. Free; nothing leaves this Mac. Nobody has listened to the result until a person does.",
+                     params: [
+                        EditParamSpec("source", .string, "The sound file to read, as an absolute path. ~ is expanded. WAV, AIFF, CAF, MP3 or M4A.", required: true),
+                        EditParamSpec("path", .string, "The WAV file to write, as an absolute path. Its folder is made if needed. Never the source.", required: true),
+                        EditParamSpec("sound", .choice, "The one-click sound to start from. sound_effects says what each does.", default: .string(VoiceSound.cleanVoice.name), options: VoiceSound.all.map(\.name)),
+                        EditParamSpec("settings", .object, "Only the settings that differ from that sound, in the shape sound_effects shows: {\"room\": {\"on\": true, \"kind\": \"cathedral\", \"amount\": 0.3}}. A key that is not a setting, or a value of the wrong kind, is refused; a figure outside its range is brought to the nearer end."),
+                        EditParamSpec("overwrite", .boolean, "Make it again even when the file is already there.", default: false)
+                     ], symbol: "waveform.badge.plus"),
 
         EditToolSpec(id: "sound_line_words", category: category, title: "Find a line's words in its take",
                      summary: "Where each word of a dialogue line falls in its voice take, in seconds, and where the pauses are. Use it to choose a phrase to direct, or to place an edit between words. The times are an estimate made from the pauses in the sound, close enough to choose a phrase, not to cut on a syllable.",
@@ -525,6 +537,81 @@ public enum SoundTools {
         }
         if let match = args.bool("matchPitch") { options.matchPitch = match }
         return options
+    }
+
+    // MARK: - Sound effects (DC-0199)
+
+    /// The sound an effects tool was asked for: a one-click sound by name,
+    /// with the settings that differ laid over it.
+    static func voiceSound(_ args: EditArguments, tool: String) throws -> VoiceSound {
+        let name = args.string("sound") ?? VoiceSound.cleanVoice.name
+        guard let base = VoiceSound.named(name) else {
+            throw EditError.invalid("\(tool): there is no sound called \"\(name)\". The sounds are \(VoiceSound.all.map(\.name).joined(separator: ", ")).")
+        }
+        guard let given = args.value("settings"), given != .null else { return base }
+        guard let changes = ProjectTools.any(given) as? [String: Any] else {
+            throw EditError.invalid("\(tool): settings must be a group such as {\"echo\": {\"on\": true, \"timeSeconds\": 0.4}}.")
+        }
+        do {
+            return try base.with(changes: changes)
+        } catch let problem as VoiceSound.SettingProblem {
+            throw EditError.invalid("\(tool): \(problem.errorDescription ?? "a setting was not understood") sound_effects shows every setting.")
+        } catch {
+            throw EditError.invalid("\(tool): the settings could not be read: \(error.localizedDescription)")
+        }
+    }
+
+    private static func settings(of sound: VoiceSound) throws -> EditValue {
+        try EditValue.parse(try JSONEncoder().encode(sound))
+    }
+
+    private static func tenths(_ value: Double) -> EditValue { .number((value * 10).rounded() / 10) }
+    private static func hundredths(_ value: Double) -> EditValue { .number((value * 100).rounded() / 100) }
+    private static func number(_ value: Int) -> EditValue { .number(Double(value)) }
+
+    /// What the effects are, as an agent reads them.
+    static func effectsAnswer() throws -> EditValue {
+        let sounds: [EditValue] = try VoiceSound.all.map { sound in
+            ["name": .string(sound.name), "says": .string(sound.says), "does": .array(sound.does.map { .string($0) }),
+             "ringsOn": .bool(sound.ringsOn), "settings": try settings(of: sound)]
+        }
+        let rooms: [EditValue] = VoiceSound.RoomKind.allCases.map {
+            ["kind": .string($0.rawValue), "title": .string($0.title), "ringsSeconds": hundredths($0.measuredTailSeconds)]
+        }
+        let limits: [EditValue] = VoiceSound.limits.map {
+            ["setting": .string($0.path), "from": .number($0.low), "to": .number($0.high), "unit": .string($0.unit)]
+        }
+        return ["ok": true, "sounds": .array(sounds), "rooms": .array(rooms),
+                "characters": .array(VoiceSound.CharacterKind.allCases.map { .string($0.rawValue) }),
+                "limits": .array(limits),
+                "order": "level, rumble cut and voice only, pitch and speed, tone, softer s, evening out, character, echo, room, limiter",
+                "note": "sound_effects_file puts one of these on any sound file. They are made with macOS's own audio units; a figure outside its range is brought to the nearer end. The settings come from measurement: nobody has judged a sound by ear until a person listens. Effects on a line's own take are not offered yet."]
+    }
+
+    /// What a file with effects came out as.
+    static func effectsAnswer(_ report: VoiceRenderReport, sound: VoiceSound) throws -> EditValue {
+        func level(_ value: Double?) -> EditValue { value.map(tenths) ?? .null }
+        var words = String(format: "%.2f s made into %.2f s with %@ in %.2f s.", report.source.seconds, report.result.seconds,
+                           sound.name, report.workSeconds)
+        if let before = report.source.loudness, let after = report.result.loudness {
+            words += String(format: " Loudness %.1f LUFS before, %.1f after; highest sample %.1f dBFS.", before, after, report.result.samplePeakDB)
+        }
+        if report.tailSeconds > 0 { words += String(format: " It rings on for %.1f s after the voice ends.", report.tailSeconds) }
+        if report.copiedAsItIs { words += " The file was copied as it is." }
+        if !sound.untouched, !report.reachedTarget {
+            words += String(format: " %g LUFS could not be reached under the ceiling: this is as loud as it goes.", sound.targetLoudness)
+        }
+        words += " Nobody has listened to it yet."
+        return ["ok": true, "path": .string(report.file.path), "made": true, "sound": .string(sound.name),
+                "seconds": hundredths(report.result.seconds), "sourceSeconds": hundredths(report.source.seconds),
+                "ringsOnSeconds": hundredths(report.tailSeconds),
+                "sampleRate": .number(report.result.sampleRate), "channels": number(report.result.channels),
+                "loudness": level(report.result.loudness), "sourceLoudness": level(report.source.loudness),
+                "peakDb": tenths(report.result.samplePeakDB), "sourcePeakDb": tenths(report.source.samplePeakDB),
+                "reachedLoudness": .bool(sound.untouched || report.reachedTarget),
+                "workSeconds": hundredths(report.workSeconds),
+                "does": .array(sound.does.map { .string($0) }), "settings": try settings(of: sound),
+                "note": .string(words)]
     }
 
     /// "2 min 10 s", "45 s".
@@ -1061,6 +1148,35 @@ extension EditorToolHost {
                     "note": .string(String(format: "%.1f s changed in %@ (%.1f times its length%@). Nobody has listened to it yet.",
                                            voice.sourceSeconds, SoundTools.duration(voice.workSeconds), voice.speed,
                                            voice.loadedModels ? ", loading the models included" : ""))]
+
+        case "sound_effects":
+            return try SoundTools.effectsAnswer()
+
+        case "sound_effects_file":
+            let source = URL(fileURLWithPath: (try args.requireString("source") as NSString).expandingTildeInPath)
+            let file = URL(fileURLWithPath: (try args.requireString("path") as NSString).expandingTildeInPath)
+            guard file.pathExtension.lowercased() == "wav" else {
+                throw EditError.invalid("sound_effects_file: path must end in .wav.")
+            }
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                throw EditError.notFound("sound_effects_file: there is no source file at \(source.path).")
+            }
+            guard file.standardizedFileURL != source.standardizedFileURL,
+                  file.resolvingSymlinksInPath() != source.resolvingSymlinksInPath() else {
+                throw EditError.invalid("sound_effects_file: path must not be the source; it is never written over.")
+            }
+            let sound = try SoundTools.voiceSound(args, tool: name)
+            if FileManager.default.fileExists(atPath: file.path), !(args.bool("overwrite") ?? false) {
+                return ["ok": true, "path": .string(file.path), "made": false,
+                        "note": "The file is already there, so it was kept. Pass overwrite to make it again."]
+            }
+            let report: VoiceRenderReport
+            do {
+                report = try await VoiceRenderer.renderInBackground(take: source, sound: sound, to: file)
+            } catch {
+                throw EditError.conflict("sound_effects_file: \((error as? LocalizedError)?.errorDescription ?? String(describing: error)) Nothing was written.")
+            }
+            return try SoundTools.effectsAnswer(report, sound: sound)
 
         default: break
         }

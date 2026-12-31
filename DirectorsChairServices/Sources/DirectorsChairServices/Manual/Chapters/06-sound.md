@@ -1076,6 +1076,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 
 **Voices and services**
 
+- **No effects on a voice in the app yet, and no recording.** There is no screen for tone, evening out, a room or an echo on a take, and the app does not record from a microphone into a line. An agent can put effects on a sound file with `sound_effects_file` (MCP) and make the result a line's take with `sound_line_use_file`; the take the line had is kept. See `11-agents-and-mcp.md`.
 - **A voice made from a description on this Mac is not the same from line to line.** Qwen3-TTS Voice Design builds the voice again for every line, and one character can sound like different people. Choosing a voice for the character fixes it: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
 - **A chosen voice works only on this Mac and only with Qwen3-TTS Voice Copy downloaded.** An online service never uses it. A line in an Indian script never uses it: svara-TTS speaks that line in its own voice.
 - **Choosing a voice does not re-make takes.** Lines voiced before keep their old takes until you voice them again.

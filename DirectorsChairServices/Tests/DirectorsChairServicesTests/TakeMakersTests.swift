@@ -859,13 +859,13 @@ final class TakeMakersTests: XCTestCase {
     #endif
 
     func testTheNewToolIsInTheCatalogue() throws {
-        XCTAssertEqual(SoundTools.specs.count, 44)
+        XCTAssertEqual(SoundTools.specs.count, 46)
         let spec = try XCTUnwrap(SoundTools.specs.first { $0.id == "sound_line_use_file" })
         XCTAssertFalse(spec.readOnly)
         XCTAssertEqual(spec.params.map(\.name), ["line", "path"])
-        XCTAssertEqual(SoundTools.specs.filter(\.readOnly).count, 12, "reading who made a take needed no new tool")
-        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 136)
-        XCTAssertEqual(EditorToolHost.hostSpecs.filter(\.readOnly).count + EditCatalog.operations.filter(\.readOnly).count, 33)
+        XCTAssertEqual(SoundTools.specs.filter(\.readOnly).count, 13, "reading who made a take needed no new tool; sound_effects is the thirteenth")
+        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 138)
+        XCTAssertEqual(EditorToolHost.hostSpecs.filter(\.readOnly).count + EditCatalog.operations.filter(\.readOnly).count, 34)
         XCTAssertLessThan(EditorGuide.instructions.count, 4096)
         XCTAssertTrue(EditorGuide.full.contains("sound_line_use_file"))
     }
