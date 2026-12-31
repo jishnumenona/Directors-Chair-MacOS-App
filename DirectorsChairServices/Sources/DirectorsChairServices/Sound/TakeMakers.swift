@@ -364,6 +364,10 @@ public enum TakeMakers {
         case before
         /// A record is there, for another sound: this one was put here without one.
         case replaced
+        /// A record is there for another sound, and this sound is one of the
+        /// line's own kept takes whose maker nobody recorded: a take from
+        /// before the app kept this, put back in use.
+        case kept
         /// The sound file is not in the project.
         case missing
     }
@@ -388,7 +392,17 @@ public enum TakeMakers {
         // The line's kept takes are written with their sound too: a take
         // chosen from them is known by its sound.
         if let uuid, let maker = kept(seal, line: uuid, projectFolder: projectFolder) { return .recorded(maker) }
-        return .notRecorded(record == nil ? .before : .replaced)
+        guard record != nil else { return .notRecorded(.before) }
+        // One of the line's own takes, put back: nothing went wrong, its maker was simply never written down.
+        if let uuid, isAKeptTake(seal, line: uuid, projectFolder: projectFolder) { return .notRecorded(.kept) }
+        return .notRecorded(.replaced)
+    }
+
+    /// The sound is one of the line's kept takes (whose maker is not recorded, or it would have been found).
+    private static func isAKeptTake(_ seal: Fingerprint, line uuid: String, projectFolder: URL) -> Bool {
+        SoundTakes.book(line: uuid, projectFolder: projectFolder).takes.contains { take in
+            take.maker == nil && fingerprint(of: projectFolder.appendingPathComponent(take.file)) == seal
+        }
     }
 
     /// Who made the take a line plays now.
@@ -497,6 +511,7 @@ public enum TakeMakers {
             switch reason {
             case .before: why = "Made before the app kept this."
             case .replaced: why = "The sound file was put here without a record."
+            case .kept: why = "One of this line's kept takes. Who made it was not written down."
             case .missing: why = "The take's sound file is not in the project."
             }
             return Words(title: "Not recorded", detail: why, mark: "",

@@ -601,6 +601,7 @@ When the server does not offer the chosen Gemini 3.8 model, an amber line follow
 | "Voice changed with Seed-VC to Anita audition.wav", then "from a svara-TTS take · on this Mac · 30 Dec 2026, 14:05" | The voice changer made it, from a take by the model named. "from your file “set.wav”" when it was changed from a file; "from a take whose maker was not recorded" when that is not known |
 | "Not recorded", then "Made before the app kept this." | The take was made by a version of the app that kept no record |
 | "Not recorded", then "The sound file was put here without a record." | The sound at the line's path is not the sound the record describes: it was replaced outside the app, or by something that leaves no record |
+| "Not recorded", then "One of this line's kept takes. Who made it was not written down." | You put back a take the line had kept, and that take was made before the app kept this. Nothing is wrong |
 | "Not recorded", then "The take's sound file is not in the project." | The line names a file that is missing |
 
 After a **Save** in the waveform editor the line ends "· edited in the app since". After a phrase is joined in from a take made by another model it ends "· with a phrase from a svara-TTS take", naming that model.

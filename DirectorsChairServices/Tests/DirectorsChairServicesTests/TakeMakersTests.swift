@@ -411,7 +411,8 @@ final class TakeMakersTests: XCTestCase {
         try SoundTakes.use(answer.id, line: "t1", projectFolder: folder)
         XCTAssertEqual(try standing("t1", in: project).maker?.model, "Gemini 3.8 Flash TTS")
         try SoundTakes.use(stray.id, line: "t1", projectFolder: folder)
-        XCTAssertEqual(try standing("t1", in: project), .notRecorded(.replaced), "its maker was never known, and is not taken from the take before")
+        XCTAssertEqual(try standing("t1", in: project), .notRecorded(.kept), "its maker was never known, and is not taken from the take before")
+        XCTAssertEqual(TakeMakers.words(for: .notRecorded(.kept)).detail, "One of this line's kept takes. Who made it was not written down.")
         try SoundTakes.use(asItWas.id, line: "t1", projectFolder: folder)
         XCTAssertEqual(try standing("t1", in: project).maker?.model, "Qwen3-TTS Voice Design")
 
@@ -690,6 +691,19 @@ final class TakeMakersTests: XCTestCase {
         try SoundTakes.use(kept.id, line: "t1", projectFolder: folder)
         XCTAssertEqual(try standing("t1", in: bridge.project).maker?.model, "Gemini 3.8 Flash TTS")
         XCTAssertEqual(FilmClock.seconds(of: dialogue, wpm: 150, folder: folder), 1 + FilmClock.takeTail, accuracy: 0.01)
+
+        // A take from before the app kept makers, replaced by a file and put back: nothing went wrong, and it says so.
+        var older = film()
+        try voice("t2", in: &older, sound(0.7))
+        XCTAssertEqual(try standing("t2", in: older), .notRecorded(.before))
+        let olderBridge = FakeBridge(project: older, folder: folder)
+        let swapped = try LineFileRun.use(try file("Anita take 5.wav", sound(1.1)), line: "t2", bridge: olderBridge)
+        XCTAssertNil(try XCTUnwrap(swapped.kept).maker)
+        try SoundTakes.use(try XCTUnwrap(swapped.kept).id, line: "t2", projectFolder: folder)
+        XCTAssertEqual(try standing("t2", in: olderBridge.project), .notRecorded(.kept))
+        // A sound put at the line's path by something else is still called that.
+        try sound(0.9).write(to: folder.appendingPathComponent("assets/audio/dialogues/t2.wav"))
+        XCTAssertEqual(try standing("t2", in: olderBridge.project), .notRecorded(.replaced))
 
         // A second file: the take in use is one of the kept takes already, so it is not kept twice.
         try SoundTakes.use(used.take.id, line: "t1", projectFolder: folder)
