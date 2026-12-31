@@ -138,6 +138,14 @@ public protocol InputDeviceListing: AnyObject {
     /// the system's default changes. Keep the returned object for as long as
     /// the calls are wanted.
     func watch(_ onChange: @escaping ([InputDevice]) -> Void) -> InputDeviceWatch
+    /// The level the Mac has set for this device's input, from 0 to 1. Nil
+    /// when the device does not let the Mac set it (it is set on the sound
+    /// card itself).
+    func inputLevel(uid: String) -> Double?
+    /// Sets that level. False when the device refused. This is the device's
+    /// own input level, the one System Settings shows; it is the one thing
+    /// about a microphone that cannot be changed for one app alone.
+    @discardableResult func setInputLevel(_ level: Double, uid: String) -> Bool
 }
 
 public extension InputDeviceListing {
@@ -187,6 +195,44 @@ public final class SystemInputDevices: InputDeviceListing {
     /// Whether Core Audio still counts the device as present and usable.
     static func isAlive(_ deviceID: AudioObjectID) -> Bool {
         (number(deviceID, address(kAudioDevicePropertyDeviceIsAlive)) ?? 0) != 0
+    }
+
+    public func inputLevel(uid: String) -> Double? {
+        guard let device = Self.read().first(where: { $0.uid == uid }) else { return nil }
+        let levels = Self.levelAddresses(device).compactMap { Self.scalar(device.deviceID, $0) }
+        guard !levels.isEmpty else { return nil }
+        return Double(levels.reduce(0, +)) / Double(levels.count)
+    }
+
+    @discardableResult
+    public func setInputLevel(_ level: Double, uid: String) -> Bool {
+        guard let device = Self.read().first(where: { $0.uid == uid }) else { return false }
+        var value = Float32(min(1, max(0, level)))
+        var done = false
+        for var address in Self.levelAddresses(device) {
+            let size = UInt32(MemoryLayout<Float32>.size)
+            if AudioObjectSetPropertyData(device.deviceID, &address, 0, nil, size, &value) == noErr { done = true }
+        }
+        return done
+    }
+
+    /// Where a device keeps its input level: one control for the whole
+    /// device when it has one, otherwise one for each channel.
+    private static func levelAddresses(_ device: InputDevice) -> [AudioObjectPropertyAddress] {
+        let whole = address(kAudioDevicePropertyVolumeScalar, scope: kAudioObjectPropertyScopeInput)
+        if settable(device.deviceID, whole) { return [whole] }
+        return (1...max(1, device.inputChannels))
+            .map { address(kAudioDevicePropertyVolumeScalar, scope: kAudioObjectPropertyScopeInput, element: AudioObjectPropertyElement($0)) }
+            .filter { settable(device.deviceID, $0) }
+    }
+
+    private static func scalar(_ id: AudioObjectID, _ address: AudioObjectPropertyAddress) -> Float32? {
+        var address = address
+        var value: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        guard AudioObjectHasProperty(id, &address),
+              AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
     }
 
     // MARK: Reading Core Audio
@@ -297,9 +343,24 @@ public final class ScriptedInputDevices: InputDeviceListing {
     private var list: [InputDevice]
     private var watchers: [UUID: ([InputDevice]) -> Void] = [:]
 
+    /// The input level of each device that lets the Mac set it, by identifier.
+    public private(set) var levels: [String: Double] = [:]
+
     public init(_ devices: [InputDevice] = []) { list = devices }
 
     public func devices() -> [InputDevice] { list }
+
+    public func inputLevel(uid: String) -> Double? {
+        guard let device = list.first(where: { $0.uid == uid }), device.hasSettableVolume else { return nil }
+        return levels[uid] ?? 0.5
+    }
+
+    @discardableResult
+    public func setInputLevel(_ level: Double, uid: String) -> Bool {
+        guard let device = list.first(where: { $0.uid == uid }), device.hasSettableVolume else { return false }
+        levels[uid] = min(1, max(0, level))
+        return true
+    }
 
     public func watch(_ onChange: @escaping ([InputDevice]) -> Void) -> InputDeviceWatch {
         let key = UUID()

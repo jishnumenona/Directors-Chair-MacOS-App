@@ -63,6 +63,22 @@ public protocol TakeRecording: AnyObject {
     /// Called on the main thread when a take ends, however it ends.
     var onEnd: ((RecordedTake) -> Void)? { get set }
 
+    /// The microphone is open for the level check and nothing is being recorded.
+    var isListening: Bool { get }
+    /// Meter readings while listening and not recording, at the same pace.
+    /// Called on the main thread.
+    var onLevel: (([TakeReading]) -> Void)? { get set }
+    /// Called on the main thread when listening ends by itself (the
+    /// microphone was unplugged or its settings changed), with a sentence.
+    var onListeningEnded: ((String) -> Void)? { get set }
+
+    /// Opens the microphone for the level check only: nothing is written.
+    /// A take started from the same microphone and channel afterwards uses
+    /// the microphone as it is, already open.
+    func listen(deviceUID: String?, channel: Int) throws
+    /// Closes the microphone, unless a take is being recorded from it.
+    func stopListening()
+
     /// Starts recording channel `channel` (counted from 0) of the device
     /// with this identifier, or of the system's default when nil, into a
     /// new file. Never asks for permission itself and never records over an
@@ -155,10 +171,18 @@ public final class EngineTakeRecorder: TakeRecording {
     public var isRecording: Bool { session.isRecording }
     public var elapsedSeconds: Double { session.elapsedSeconds }
 
+    public private(set) var isListening = false
+    public var onLevel: (([TakeReading]) -> Void)?
+    public var onListeningEnded: ((String) -> Void)?
+
     private let permission: MicrophonePermitting
     private let devices: InputDeviceListing
     private let session = TakeSession()
+    private let router = TakeRouter()
+    private var level: LevelWatch?
     private var engine: AVAudioEngine?
+    /// The microphone the engine is open on.
+    private var opened: (uid: String?, channel: Int, sampleRate: Double)?
     private var timer: DispatchSourceTimer?
     private var changeObserver: NSObjectProtocol?
     private var watchedDevice: AudioObjectID?
@@ -172,10 +196,53 @@ public final class EngineTakeRecorder: TakeRecording {
 
     deinit { teardown() }
 
+    public func listen(deviceUID: String?, channel: Int) throws {
+        guard !session.isRecording else { throw TakeRecorderError.alreadyRecording }
+        if isListening, let opened, opened.uid == deviceUID, opened.channel == channel { return }
+        teardown()
+        let rate = try open(deviceUID: deviceUID, channel: channel)
+        let level = LevelWatch(sampleRate: rate, channel: channel)
+        self.level = level
+        router.watch(level)
+        isListening = true
+    }
+
+    public func stopListening() {
+        isListening = false
+        level = nil
+        router.watch(nil)
+        if !session.isRecording { teardown() }
+    }
+
     public func start(deviceUID: String?, channel: Int, to file: URL) throws {
         guard !session.isRecording else { throw TakeRecorderError.alreadyRecording }
-        // Every check that needs no microphone comes first, so a refusal
-        // never opens one.
+        let rate: Double
+        if engine != nil, let opened, opened.uid == deviceUID, opened.channel == channel {
+            // The microphone is open for the level check already. The
+            // checks that need no microphone are still made, so a device
+            // pulled out a moment ago is refused by name.
+            _ = try TakeSession.check(deviceUID: deviceUID, channel: channel, permission: permission, devices: devices)
+            rate = opened.sampleRate
+        } else {
+            teardown()
+            isListening = false
+            level = nil
+            router.watch(nil)
+            rate = try open(deviceUID: deviceUID, channel: channel)
+        }
+        do {
+            let capture = try session.begin(file: file, sampleRate: rate, channel: channel)
+            router.record(into: capture)
+        } catch {
+            if !isListening { teardown() }
+            throw error
+        }
+    }
+
+    /// Opens an engine on the microphone and starts it. Returns the rate
+    /// the microphone gives. Every check that needs no microphone comes
+    /// first, so a refusal never opens one.
+    private func open(deviceUID: String?, channel: Int) throws -> Double {
         let chosen = try TakeSession.check(deviceUID: deviceUID, channel: channel, permission: permission, devices: devices)
 
         let engine = AVAudioEngine()
@@ -195,22 +262,23 @@ public final class EngineTakeRecorder: TakeRecording {
             throw TakeRecorderError.noSuchChannel(asked: channel, has: Int(format.channelCount))
         }
 
-        let capture = try session.begin(file: file, sampleRate: format.sampleRate, channel: channel)
         // The system hands over at least a tenth of a second at a time
         // whatever is asked for; `TakeCapture` cuts it finer.
+        let router = self.router
         input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: format) { buffer, _ in
-            capture.accept(buffer)
+            router.accept(buffer)
         }
         do {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
-            session.abandon()
-            throw TakeRecorderError.cannotStart("Recording could not start: \(error.localizedDescription)")
+            throw TakeRecorderError.cannotStart("The microphone could not be opened: \(error.localizedDescription)")
         }
         self.engine = engine
+        opened = (deviceUID, channel, format.sampleRate)
         watch(engine: engine, device: chosen?.deviceID ?? devices.systemDefault?.deviceID)
         startTimer()
+        return format.sampleRate
     }
 
     @discardableResult
@@ -218,10 +286,31 @@ public final class EngineTakeRecorder: TakeRecording {
         finish(.stopped)
     }
 
+    /// Ends the take. The microphone stays open when it was open for the
+    /// level check before the take began.
     private func finish(_ reason: TakeEnd) -> RecordedTake? {
         guard session.isRecording else { return nil }
-        teardown()
+        router.record(into: nil)
+        if !isListening || reason != .stopped { closeAll() }
         return session.end(reason)
+    }
+
+    /// The microphone went away or changed: whatever was going on ends.
+    private func lost(_ reason: TakeEnd) {
+        let wasListening = isListening
+        if session.isRecording {
+            _ = finish(reason)
+        } else {
+            closeAll()
+        }
+        if wasListening { onListeningEnded?(reason.sentence ?? "The microphone stopped.") }
+    }
+
+    private func closeAll() {
+        isListening = false
+        level = nil
+        router.watch(nil)
+        teardown()
     }
 
     private func teardown() {
@@ -240,6 +329,7 @@ public final class EngineTakeRecorder: TakeRecording {
             engine.stop()
         }
         engine = nil
+        opened = nil
     }
 
     /// Two signs that the microphone has gone or changed under the take:
@@ -251,13 +341,15 @@ public final class EngineTakeRecorder: TakeRecording {
         ) { [weak self] _ in
             guard let self else { return }
             let gone = device.map { !SystemInputDevices.isAlive($0) } ?? false
-            _ = self.finish(gone ? .deviceLost
-                                 : .failed("The microphone's settings changed while recording, so the take ended there. What was recorded is kept."))
+            self.lost(gone ? .deviceLost
+                           : .failed(self.session.isRecording
+                                ? "The microphone's settings changed while recording, so the take ended there. What was recorded is kept."
+                                : "The microphone's settings changed."))
         }
         guard let device else { return }
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self, !SystemInputDevices.isAlive(device) else { return }
-            _ = self.finish(.deviceLost)
+            self.lost(.deviceLost)
         }
         var address = SystemInputDevices.address(kAudioDevicePropertyDeviceIsAlive)
         if AudioObjectAddPropertyListenerBlock(device, &address, DispatchQueue.main, block) == noErr {
@@ -271,8 +363,10 @@ public final class EngineTakeRecorder: TakeRecording {
         source.schedule(deadline: .now() + 1.0 / 60, repeating: 1.0 / 60)
         source.setEventHandler { [weak self] in
             guard let self else { return }
-            self.session.deliver(now: ProcessInfo.processInfo.systemUptime)
+            let now = ProcessInfo.processInfo.systemUptime
+            self.session.deliver(now: now)
             if let problem = self.session.capture?.problem { _ = self.finish(.failed(problem)) }
+            if !self.session.isRecording, let due = self.level?.readings(now: now), !due.isEmpty { self.onLevel?(due) }
         }
         source.resume()
         timer = source
@@ -306,8 +400,18 @@ public final class ScriptedTakeRecorder: TakeRecording {
     /// The device being recorded from, when one was named.
     public private(set) var recordingUID: String?
 
+    public private(set) var isListening = false
+    public var onLevel: (([TakeReading]) -> Void)?
+    public var onListeningEnded: ((String) -> Void)?
+    /// The device and channel the level check is open on.
+    public private(set) var listeningTo: (uid: String?, channel: Int)?
+    /// How many times the "microphone" was opened: a take started on the
+    /// microphone the level check already has open does not open it again.
+    public private(set) var timesOpened = 0
+
     private let session = TakeSession()
     private var watch: InputDeviceWatch?
+    private var level: LevelWatch?
 
     public init(permission: MicrophonePermitting = ScriptedMicrophonePermission(.allowed),
                 devices: InputDeviceListing = ScriptedInputDevices([
@@ -317,12 +421,38 @@ public final class ScriptedTakeRecorder: TakeRecording {
         self.devices = devices
     }
 
-    public func start(deviceUID: String?, channel: Int, to file: URL) throws {
+    public func listen(deviceUID: String?, channel: Int) throws {
         guard !session.isRecording else { throw TakeRecorderError.alreadyRecording }
+        let device = try device(deviceUID, channel: channel)
+        if isListening, let listeningTo, listeningTo.uid == deviceUID, listeningTo.channel == channel { return }
+        level = LevelWatch(sampleRate: device?.currentSampleRate ?? fallbackSampleRate, channel: channel)
+        listeningTo = (deviceUID, channel)
+        isListening = true
+        timesOpened += 1
+    }
+
+    public func stopListening() {
+        isListening = false
+        level = nil
+        listeningTo = nil
+    }
+
+    private func device(_ deviceUID: String?, channel: Int) throws -> InputDevice? {
         let chosen = try TakeSession.check(deviceUID: deviceUID, channel: channel, permission: permission, devices: devices)
         let device = chosen ?? devices.systemDefault
         if chosen == nil, let device, channel >= device.inputChannels {
             throw TakeRecorderError.noSuchChannel(asked: channel, has: device.inputChannels)
+        }
+        return device
+    }
+
+    public func start(deviceUID: String?, channel: Int, to file: URL) throws {
+        guard !session.isRecording else { throw TakeRecorderError.alreadyRecording }
+        let device = try device(deviceUID, channel: channel)
+        // As the real recorder does: the microphone the level check has open is used as it is.
+        if !(isListening && listeningTo?.uid == deviceUID && listeningTo?.channel == channel) {
+            stopListening()
+            timesOpened += 1
         }
         _ = try session.begin(file: file, sampleRate: device?.currentSampleRate ?? fallbackSampleRate, channel: channel)
         recordingUID = device?.uid
@@ -341,19 +471,44 @@ public final class ScriptedTakeRecorder: TakeRecording {
         watch?.cancel()
         watch = nil
         recordingUID = nil
-        return session.end(reason)
+        // A take that ended by itself closes the microphone, as the real one does.
+        let wasListening = isListening
+        if reason != .stopped { stopListening() }
+        let take = session.end(reason)
+        if wasListening, !isListening { onListeningEnded?(reason.sentence ?? "The microphone stopped.") }
+        return take
     }
 
     /// One hand-over of sound from the "device", one array per channel, the
     /// way the system would deliver it.
     public func feed(_ channels: [[Float]]) {
-        session.capture?.accept(channels: channels, now: now)
+        if let capture = session.capture {
+            capture.accept(channels: channels, now: now)
+        } else {
+            level?.accept(channels: channels, now: now)
+        }
     }
 
     /// Lets time pass; the readings that fall due are handed over.
     public func advance(by seconds: TimeInterval) {
         now += seconds
         session.deliver(now: now)
+        if !session.isRecording, let due = level?.readings(now: now), !due.isEmpty { onLevel?(due) }
+    }
+
+    /// Sound arriving while only the level is being watched, a tenth of a
+    /// second at a time, with the display asking sixty times a second.
+    public func hear(_ channels: [[Float]]) {
+        guard let level, !session.isRecording else { return }
+        let frames = channels.map(\.count).min() ?? 0
+        let chunk = max(1, Int(level.sampleRate / 10))
+        var start = 0
+        while start < frames, isListening {
+            let end = min(frames, start + chunk)
+            feed(channels.map { Array($0[start..<end]) })
+            for _ in 0..<6 { advance(by: 1.0 / 60) }
+            start = end
+        }
     }
 
     /// Records `channels` the way a microphone would give it: a tenth of a
@@ -372,10 +527,24 @@ public final class ScriptedTakeRecorder: TakeRecording {
     }
 
     /// The device is unplugged mid-take.
+    /// The microphone's settings change under the level check, as a
+    /// wireless headset's do when it switches to its microphone: listening
+    /// ends, the device is still there.
+    public func changeSettings() {
+        guard isListening, !session.isRecording else { return }
+        stopListening()
+        onListeningEnded?("The microphone's settings changed.")
+    }
+
     public func loseDevice() {
         if let uid = recordingUID, let scripted = devices as? ScriptedInputDevices {
             scripted.unplug(uid: uid)
         }
-        if session.isRecording { end(.deviceLost) }
+        if session.isRecording {
+            end(.deviceLost)
+        } else if isListening {
+            stopListening()
+            onListeningEnded?(TakeEnd.deviceLost.sentence ?? "The microphone stopped.")
+        }
     }
 }

@@ -99,6 +99,13 @@ final class SoundDeskModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     /// The sound open in the waveform editor, if one is.
     @Published private(set) var editor: SoundEditorModel?
+    /// DC-0199: "Record a take" or "Shape the sound", while its screen is open.
+    @Published var recording: RecordTakeDesk?
+    /// What is asked before one sound goes on a character's other lines.
+    @Published var soundForAll: SoundForAll?
+    /// The microphone, the player and the rest of what the recording screen
+    /// works with. Replaceable, so a test never opens a real microphone.
+    var recordingParts: () -> RecordTakeDesk.Parts = { .real() }
     /// Counts sounds changed on disk, so players re-read them.
     @Published private(set) var soundRevision = 0
 

@@ -37,6 +37,8 @@ Three words are used the same way throughout this chapter:
 | Say how a line is spoken | [Write a line's emotion](#write-a-lines-emotion) |
 | Make takes for one line, a scene or everything missing | [Voice lines](#voice-lines) |
 | Use a sound file of your own as a line's take, or throw a take away | [Use a file of your own or discard a take](#use-a-file-of-your-own-or-discard-a-take) |
+| Speak a line yourself into a microphone or a sound card | [Record a line yourself](#record-a-line-yourself) |
+| Make a take louder, cleaner, or put a room, an echo or a telephone on it | [Shape the sound of a take](#shape-the-sound-of-a-take) |
 | Cut, fade, level, speed or pitch a sound | [Edit a sound in the waveform editor](#edit-a-sound-in-the-waveform-editor) |
 | Have a line, or a phrase of it, performed again three ways | [Direct a line or a phrase again](#direct-a-line-or-a-phrase-again) |
 | Bring back an earlier performance | [Bring back an earlier take](#bring-back-an-earlier-take) |
@@ -151,7 +153,7 @@ The panel's small headings are in capitals on screen; after their first mention 
 
 When the section opens, the first scene with dialogue is selected, so the panel starts on a scene.
 
-The **line menu** (right-click a line in the Score or the Table Read, or the **…** button in the panel) holds: **Play**, **Open in the editor**, **Voice this line** / **New take**, **Direct from the scene**, **Use a File…**, **Show in Bubble**, **Discard the take**. Play, Open in the editor and Discard the take appear only when the line has a take.
+The **line menu** (right-click a line in the Score or the Table Read, or the **…** button in the panel) holds: **Play**, **Open in the editor**, **Voice this line** / **New take**, **Direct from the scene**, **Use a File…**, **Record a Take…**, **Shape the Sound…**, **Show in Bubble**, **Discard the take**. Play, Open in the editor, Shape the Sound… and Discard the take appear only when the line has a take.
 
 **Show in Bubble** (side panel, line menu, the Table Read's Bubble link, the waveform editor's title bar) opens the line's scene in the Bubble view and highlights the line's bubble. It changes nothing.
 
@@ -598,13 +600,14 @@ When the server does not offer the chosen Gemini 3.8 model, an amber line follow
 | "Qwen3-TTS Voice Design", then "On this Mac · a voice made from the character's description · 30 Dec 2026, 14:05" | Qwen3-TTS made it on this Mac from the description |
 | "Qwen3-TTS Voice Copy", then "On this Mac · the character's chosen voice · 30 Dec 2026, 14:05" | Qwen3-TTS copied the character's chosen voice |
 | "Your file: Anita take 3.m4a", then "Brought in 30 Dec 2026, 14:05" | A sound file of your own ([Use a file of your own or discard a take](#use-a-file-of-your-own-or-discard-a-take)) |
+| "Recorded in the app", then "Studio Display Microphone · 30 Dec 2026, 14:05" | You recorded it in the app, with that microphone ([Record a line yourself](#record-a-line-yourself)) |
 | "Voice changed with Seed-VC to Anita audition.wav", then "from a svara-TTS take · on this Mac · 30 Dec 2026, 14:05" | The voice changer made it, from a take by the model named. "from your file “set.wav”" when it was changed from a file; "from a take whose maker was not recorded" when that is not known |
 | "Not recorded", then "Made before the app kept this." | The take was made by a version of the app that kept no record |
 | "Not recorded", then "The sound file was put here without a record." | The sound at the line's path is not the sound the record describes: it was replaced outside the app, or by something that leaves no record |
 | "Not recorded", then "One of this line's kept takes. Who made it was not written down." | You put back a take the line had kept, and that take was made before the app kept this. Nothing is wrong |
 | "Not recorded", then "The take's sound file is not in the project." | The line names a file that is missing |
 
-After a **Save** in the waveform editor the line ends "· edited in the app since". After a phrase is joined in from a take made by another model it ends "· with a phrase from a svara-TTS take", naming that model.
+A take with a sound on it ends "· with the sound “Warm narrator” on it" ([Shape the sound of a take](#shape-the-sound-of-a-take)): who made the take stays who made it. After a **Save** in the waveform editor the line ends "· edited in the app since". After a phrase is joined in from a take made by another model it ends "· with a phrase from a svara-TTS take", naming that model.
 
 Under it, **A NEW TAKE WOULD BE MADE BY** names the model a new take would get, with the settings as they are, and has the **Change** menu: see [Check what will speak a line](#check-what-will-speak-a-line). A line with no take shows only this block, headed **A TAKE WOULD BE MADE BY**.
 
@@ -621,6 +624,7 @@ Under it, **A NEW TAKE WOULD BE MADE BY** names the model a new take would get, 
 | Qwen | Qw | Qwen3-TTS Voice Design |
 | Copy | Cp | Qwen3-TTS Voice Copy |
 | File | File | A sound file of your own |
+| Recorded | Rec | A take you recorded in the app |
 | Seed-VC | VC | The voice changer |
 | a small ring | | Not recorded |
 
@@ -762,6 +766,165 @@ To throw a take away, choose **Discard the take** in the line menu. The line cou
 
 > **For agents:** `sound_line_use_file` (MCP) with `line` and `path` (the sound file, an absolute path on this Mac; `~` is expanded) does the same, by the same rules and with the same refusals; a path with no file is refused. It answers with `path`, `take`, `kept` (the id of the take the line had; absent when it had none), `seconds`, `sampleRate`, `channels` and `madeBy`. `sound_take_use` with the `kept` id puts the earlier take back. `sound_line_clear_take` (MCP) with `line` discards a line's take; it changes the project and leaves the file. `project_put` (MCP) with `kind: "dialogue"` can still point a line's `audio_file_path` at a file inside the project folder, but it copies nothing, keeps no earlier take and leaves no record, so that take reads "Not recorded".
 
+## Record a line yourself
+
+Speak a line into a microphone or a sound card and make that recording the take the line plays. You see the sound as it is recorded, keep every attempt until you close, and choose one.
+
+**Where:** either of these:
+
+- the side panel with the line selected › **Record a Take…**;
+- the line menu › **Record a Take…**.
+
+The screen covers the Sound section until you close it. Nothing in the film changes until you choose **Use This Take**.
+
+**What is on the screen**
+
+| Part | What it is |
+|---|---|
+| Top bar | **‹ Sound** and **Close** go back to Sound. The character and the line, "Record a take · project name", what is happening ("Recording take 3", "Take 2 of 3 · with effects"), and **Use This Take** |
+| **MICROPHONE** | The microphone or sound card to record from, each with its kind, its number of inputs and its rate ("USB · 2 inputs · 48 kHz"). The choice is for Directors Chair only: the Mac's own sound setting stays as it is. A sound card with more than one input also shows **Input 1**, **Input 2** and so on: the input the microphone is plugged into |
+| **INPUT LEVEL** | How loud the microphone comes into the Mac. Shown only for a microphone whose level the Mac can set; a sound card usually has a knob of its own instead |
+| **CUE** | Three switches: **3·2·1** counts three, two, one before recording starts; the next plays the line before this one, then records (off when that line has no take); the last shows the take in use above the new take, as a guide |
+| **THIS RECORDING** | The format: for example "48 kHz · one channel · kept as it was recorded, effects are added after" |
+| Left column | The scene's picture and name, the character, the line before, the line in large type, "How it is spoken:" with the line's emotion, the line after, and how long the line is in the film now |
+| Middle | A time ruler; **GUIDE · THE TAKE IN USE**, the take the line plays now, with who made it; the take being recorded, drawn as it comes in; a dashed line where the take in use ends; and one card for each take of this sitting |
+| Meter | The level now, the loudest moment lately, a dashed box to aim for, and a lamp at the top that turns red if the recording distorts. **PEAK** is the loudest lately, in dB |
+| Right column | **BEFORE YOU RECORD** and **WHILE RECORDING** (the keys). Once there is a take, the effects: see [Shape the sound of a take](#shape-the-sound-of-a-take) |
+| Bottom bar | Back to the start, the red record button, play, the clock, **TAKE** and **LOUDEST SO FAR**, and a line saying what a press will do |
+
+**The first time**
+
+1. The screen reads "Directors Chair has not asked to use the microphone yet." Click **Allow the Microphone**. macOS asks once.
+2. If you said no earlier, it reads "Directors Chair is not allowed to use the microphone. Allow it in System Settings, under Privacy & Security, Microphone." Click **Open System Settings**, turn Directors Chair on, and come back.
+
+The microphone is open only while this screen is open. macOS shows its orange dot for as long as it is.
+
+**Record**
+
+1. Choose the microphone under **MICROPHONE**, and the input if the sound card has several.
+2. Speak the line once at the level you will use and watch the meter. The bar should reach the dashed box and stay under the red lamp.
+
+   | It says | Do this |
+   |---|---|
+   | "Waiting to hear you" | Speak |
+   | "Too quiet. Come closer, or turn the level up." | Move closer, raise **INPUT LEVEL**, or turn up the sound card |
+   | "The level is good" | Record |
+   | "Too loud: the loudest moments would distort. Move back a little, or turn the level down." | Move back or lower the level |
+
+3. Press **R** or the red button. With **3·2·1** on, the screen counts down first; press **R** again to call it off.
+4. Speak. The waveform grows as you go; the dashed line shows where the take in use ends, so you can match its length or not.
+5. Press **R** or the red button to stop. The take appears as a card ("Take 1", its length) and is chosen.
+
+| Key | What it does |
+|---|---|
+| **R** | Record, or stop |
+| **Shift-R** | Stop and record again at once |
+| **Option-R** | Play the line before this one, then record |
+| **Space** | Listen to the chosen take, or pause |
+
+Every recording of the sitting is kept as a card until you close. Click a card to hear that take. A red dot on a card means that take distorted somewhere.
+
+**Listen and choose**
+
+- **As recorded** / **With effects**: hear the take as it came from the microphone, or with the sound set on the right.
+- **This line alone** / **In the scene**: hear the take by itself, or with the line before it and the line after it, each as the film plays it now. In the scene is offered when one of those lines has a take. The scene's music and ambience are not played.
+- Click in the waveform to listen from there.
+- **Use This Take** puts the chosen take on the line: with its sound when With effects is what you are hearing, as it was recorded otherwise. A message in Sound confirms it: "The take you recorded is this line's take now, with “Warm narrator” on it. The recording as it was is kept too. The take it had is kept in the line's takes."
+- **Open in the Editor** does the same and then opens the take in the waveform editor, to trim it or mend a word.
+- **Close** leaves the line as it was. Takes you did not use are let go.
+
+What happens when a take is used:
+
+- The recording is written into the project as it was recorded: one channel, 24-bit, at the microphone's own rate. It is kept among the line's takes with the note "Recorded with Studio Display Microphone", whether or not a sound is put on it.
+- With a sound, the take with the sound on it is a second take, and that is the one the line plays. The sound can be changed or taken off later: see [Shape the sound of a take](#shape-the-sound-of-a-take).
+- The take the line had is kept among the line's takes, so it can be put back: see [Bring back an earlier take](#bring-back-an-earlier-take).
+- The side panel reads "Recorded in the app" under **This take was made by**, and the Score shows "Recorded" under the line ([Which engine voices a line](#which-engine-voices-a-line)).
+- The line now lasts as long as the take on the Timeline and in Playback, as with any take. The lines after it move by the difference.
+
+What it says when something goes wrong:
+
+| It says | Meaning |
+|---|---|
+| "No microphone is connected." | The Mac has no input to record from |
+| "That take was too short to keep." | It was shorter than a third of a second |
+| "The microphone was disconnected, so the take ended there. What was recorded is kept." | The microphone was unplugged or switched off mid-take. The Mac's own microphone is chosen in its place |
+| "The microphone's settings changed while recording, so the take ended there. What was recorded is kept." | Its rate or format changed under the take: a wireless headset does this when it switches modes |
+| "The microphone's settings changed. It stopped several times in a row, so it was left closed. Choose the microphone again to try once more." | It stopped every time it was opened |
+| "A take can be at most 10 minutes long, so this one ended there. What was recorded is kept." | A recording left running is stopped at ten minutes |
+
+**What it saves:** nothing until **Use This Take**. Then the line's take under `assets/audio/dialogues/`; the take it had, your recording and, with a sound, the take with the sound on it under `assets/audio/dialogues/takes/`, in the line's folder; and the record of who made it beside the sound. Takes you did not use are deleted when the screen closes. The microphone, the input and the three cue switches are remembered on this Mac for every project.
+
+**Cost and plan:** free on every plan. Nothing leaves this Mac.
+
+> **For agents:** no tool records: a microphone is for a person. An agent reads a recorded take like any other (`sound_takes_list`: `kind` `recorded`, `maker.service` `microphone`), can put a sound on it (`sound_line_effects`), and can bring in a recording made elsewhere with `sound_line_use_file`.
+
+## Shape the sound of a take
+
+Make a take sound finished: louder or quieter, cleaner, warmer or clearer, evened out, in a room, with an echo, or like a telephone or a radio. It works on any take a line plays: one you recorded, one a voice service made, or a file of your own. The effects are macOS's own audio tools and run on this Mac.
+
+**Where:** any of these:
+
+- the side panel with the line selected › **Shape the Sound…** (shown when the line has a take);
+- the line menu › **Shape the Sound…**;
+- **Record a Take…**: once a take is recorded, the same controls appear beside it.
+
+Opened with Shape the Sound…, the screen shows the take the line has and the microphone stays closed. The red button still records a new take if you want one.
+
+**A sound in one click.** Seven sounds set every control at once. Click one, listen, and adjust from there.
+
+| Sound | What it is |
+|---|---|
+| Clean voice | Rumble out, a little less boxiness, a little more clarity and air, harsh "s" softened, gently evened out |
+| Warm narrator | A fuller low end and a softer top, evened out more firmly and more slowly than Clean voice |
+| Small room | Clean voice, placed in a small room |
+| Large hall | Clean voice, placed in a large hall that rings on for about three seconds |
+| Telephone | Only the narrow band a telephone line passes, slightly gritty, squashed hard |
+| Radio | The low and the top end cut, overdriven a little, squashed hard |
+| Echo | Clean voice with a fading echo a little over a quarter of a second behind |
+
+A new recording starts on Clean voice. A take that already has a sound opens on that sound.
+
+**The sound, in order.** The right-hand column holds the effects in the order the voice passes through them. The dot beside each name turns it on or off. Drag a dial up or down to change it; double-click to put it back. Changes are heard at once while the take plays.
+
+| Effect | Controls | What it does |
+|---|---|---|
+| **Amplifier** | gain; a tick beside "matches the other lines" | Louder or quieter. With the tick on, the take is brought to the loudness of the film's other voiced lines by itself, and the gain is added on top. With no other voiced line it reads "set to a level for speech". Click the tick to turn the matching off |
+| **Clean up** | rumble cut; voice only | Cuts low rumble below the frequency set, and turns down what is not a voice (hum, hiss, the room) |
+| **Tone** | a curve with four points: low, mid, presence, air | Warmth and clarity. Drag a point sideways for where it works, up or down for how much |
+| **Even out** | amount | A compressor: quiet words come up and loud ones are held down. The bar shows how much is being held down as the take plays ("holding down 4 dB") |
+| **Room** | which room; how much | Puts the voice in a room. Thirteen rooms, from a small room to a cathedral |
+| **Echo** | time; repeats; how much | A delay: the voice again, later and fading |
+| **Character** | Off, Telephone or Radio; **pitch · speed** | A telephone or radio colour, and, behind the words "pitch · speed", a higher or lower, faster or slower voice. Changing the speed changes how long the take is |
+| **Limiter** | always on | Never louder than −1 dB, so nothing distorts |
+
+Every sound ends at the same loudness (−16 LUFS for the one-click sounds, or the level of the other lines when matched), so lines treated differently sit at one level.
+
+With a room or an echo the sound rings on after the last word. The waveform shows it, marked "the room dies away here; it is kept": the take is that much longer, and so is the line on the Timeline.
+
+**Listen.** **As recorded** / **With effects** compares the two as the take plays. **This line alone** / **In the scene** hears it by itself or between the line before and the line after. **Space** plays and pauses.
+
+**Keep a sound of your own.** **Save mine…** keeps the sound as it is set now under a name of your own. It is offered beside the seven from then on, in every project on this Mac. A name that one of the seven has is refused: "“Echo” is the name of a sound that comes with the app. Give yours another name."
+
+**Use it**
+
+- **Use This Take** puts the take with the sound on the line. A message in Sound confirms it: "“Warm narrator” is on this line's take now. The take as it was is kept in the line's takes."
+- **Use for all of Dana's lines…** gives the character's other lines the same sound. It asks first: "Put “Warm narrator” on Dana's other 13 lines?" and says how many of the character's lines have no take and are left alone. Each line keeps the take it had. This line itself gets the sound when you choose Use This Take. When it is done it reads, for example, "“Warm narrator” is on 13 lines of Dana's. Each kept the take it had."
+
+**Change the sound later, or take it off.** A sound is never put on top of another. Open **Shape the Sound…** on the line again: it shows the take as it was before any sound, with the sound it has now. Choose another sound and **Use This Take** to change it. To take the sound off, switch to **As recorded** and choose **Use This Take**: the line plays the take as it was, unchanged. With As recorded chosen, **Use for all of …'s lines…** takes the sound off the character's other lines.
+
+What happens when a sound is used:
+
+- The take as it was is kept among the line's takes (it is kept first if it never was), and so is the take with the sound. Nothing is changed in place.
+- The take with the sound is one channel, 16-bit, at the take's own rate.
+- Who made the take stays who made it. The side panel adds "with the sound “Warm narrator” on it".
+- The line lasts as long as the new take on the Timeline and in Playback.
+
+**What it saves:** the line's take under `assets/audio/dialogues/`, and the take as it was and the take with the sound under `assets/audio/dialogues/takes/`, in the line's folder, with the sound's settings in the line's `takes.json`. Sounds kept with Save mine… are in the app's settings on this Mac, not in the project.
+
+**Cost and plan:** free on every plan. Nothing leaves this Mac.
+
+> **For agents:** `sound_line_effects` (MCP) does what Use This Take does here: `line`, a `sound` by name, and optionally `settings` with only what differs. Call it again to change the sound and with `sound` `As recorded` to take it off. `sound_effects` lists the sounds, the rooms and every setting with its range. `sound_effects_file` puts a sound on a file outside the project. There is no tool for all of a character's lines: call `sound_line_effects` once per line. Sounds kept with Save mine… are not offered to agents; send their settings instead.
+
 ## Edit a sound in the waveform editor
 
 The waveform editor opens any one sound in the project (a line's take, a music track, or a sound note's file) to look at it, play it and change it: cut, fade, level, speed, pitch. For a voice take it also shows the line's words under the sound.
@@ -879,6 +1042,8 @@ When a take is kept, and when it is not:
 | **Use this part** / **Use the whole take** | Voicing from the Bubble view, the Timeline or Playback |
 | **Change N takes** in Sound › Cast and **Change This Take** in a line's side panel (the take as it was, then the changed one) | |
 | **Use a File…**, and a sound file dropped on a line (the take as it was, then the file) | |
+| **Use This Take** in Record a take (the take as it was, then your recording, then the recording with its sound when it has one) | |
+| **Use This Take** in Shape the sound, and **Use for all of …'s lines…** (the take as it was, then the take with the sound) | |
 
 So a plain **New take** replaces the take with no way back. If the performance you have is worth keeping, open it in the waveform editor and direct it from there instead.
 
@@ -1076,7 +1241,7 @@ The price appears on the "Voice N missing lines" button, in the "Voice N lines?"
 
 **Voices and services**
 
-- **No effects on a voice in the app yet, and no recording.** There is no screen for tone, evening out, a room or an echo on a take, and the app does not record from a microphone into a line. An agent can put effects on a sound file with `sound_effects_file` (MCP) and make the result a line's take with `sound_line_use_file`; the take the line had is kept. See `11-agents-and-mcp.md`.
+- **Recording and effects: what is not there.** You cannot hear yourself in headphones through the app while you record: through the Mac the voice comes back a moment late, so use a sound card's own direct monitoring. The effects work in one fixed order and cannot be rearranged. "In the scene" plays the line before and the line after around the take, without the scene's music and ambience. A recording is one channel. Softening a harsh "s" is an approximation, because macOS has no true de-esser, and nothing removes a room's echo, clicks or breaths from a recording. The settings of the one-click sounds come from measurement: judge them by ear before using one across a film.
 - **A voice made from a description on this Mac is not the same from line to line.** Qwen3-TTS Voice Design builds the voice again for every line, and one character can sound like different people. Choosing a voice for the character fixes it: see "Choose a voice for a character" in [Story Design](04-story-design.md#choose-a-voice-for-a-character).
 - **A chosen voice works only on this Mac and only with Qwen3-TTS Voice Copy downloaded.** An online service never uses it. A line in an Indian script never uses it: svara-TTS speaks that line in its own voice.
 - **Choosing a voice does not re-make takes.** Lines voiced before keep their old takes until you voice them again.

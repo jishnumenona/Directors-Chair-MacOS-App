@@ -74,7 +74,23 @@ for p in $PACKAGES; do
 done
 
 echo "==> Building & testing the app target (shared scheme)..."
+# DC_DERIVED_DATA=<folder> builds the app somewhere of its own. Use it while
+# the app is open and in use: without it this build rewrites the very bundle
+# the running app was launched from (scripts/run.sh launches from the
+# default DerivedData).
+# DC_SOURCE_PACKAGES=<folder> names the package checkouts to use with it
+# (the default DerivedData's SourcePackages), so nothing is fetched again.
+DERIVED=()
+if [ -n "${DC_DERIVED_DATA:-}" ]; then
+  mkdir -p "$DC_DERIVED_DATA"
+  DERIVED=(-derivedDataPath "$DC_DERIVED_DATA")
+  if [ -n "${DC_SOURCE_PACKAGES:-}" ]; then
+    DERIVED+=(-clonedSourcePackagesDirPath "$DC_SOURCE_PACKAGES")
+  fi
+  echo "    (building into $DC_DERIVED_DATA)"
+fi
 appout=$(xcodebuild test -scheme DirectorsChair-Desktop -destination 'platform=macOS' \
+  ${DERIVED[@]+"${DERIVED[@]}"} \
   -only-testing:DirectorsChair-DesktopTests CODE_SIGNING_ALLOWED=NO 2>&1)
 if echo "$appout" | grep -q "TEST SUCCEEDED"; then
   tests=$(echo "$appout" | grep -oE "Executed [0-9]+ tests" | grep -oE "[0-9]+" | sort -rn | head -1)

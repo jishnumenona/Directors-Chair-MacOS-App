@@ -44,7 +44,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>DirectorsChair needs camera access to capture video from your HDMI capture card for recording takes during production.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>DirectorsChair needs microphone access to capture audio alongside video during take recording.</string>
+	<string>DirectorsChair uses the microphone when you record a line of dialogue in Sound, and to capture sound with a video take. It listens only while a recording screen is open.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

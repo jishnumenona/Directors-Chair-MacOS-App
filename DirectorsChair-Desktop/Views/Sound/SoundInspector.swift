@@ -131,6 +131,29 @@ struct SoundInspector: View {
                 }
             }
             HStack(spacing: 8) {
+                // DC-0199: record the line yourself, or put a sound on the take it has.
+                Button {
+                    desk.record(line: line, in: project)
+                } label: {
+                    Label("Record a Take…", systemImage: "mic.fill")
+                }
+                .buttonStyle(SoundButtonStyle())
+                .disabled(desk.isBusy)
+                .help("Record this line yourself, from a microphone or a sound card. Nothing in the film changes until you use a take, and the take the line has now is kept.")
+                .accessibilityIdentifier("sound-record-take")
+                if line.hasTake {
+                    Button {
+                        desk.record(line: line, in: project, shaping: true)
+                    } label: {
+                        Label("Shape the Sound…", systemImage: "slider.horizontal.3")
+                    }
+                    .buttonStyle(SoundButtonStyle())
+                    .disabled(desk.isBusy)
+                    .help("Put a sound on this take: louder, cleaner, a room around it, an echo, a telephone. The take as it is now is kept, and the sound can be changed or taken off later.")
+                    .accessibilityIdentifier("sound-shape-sound")
+                }
+            }
+            HStack(spacing: 8) {
                 // DC-0198: a sound file of the owner's own in place of the take.
                 Button {
                     desk.chooseFile(forLine: line.uuid)

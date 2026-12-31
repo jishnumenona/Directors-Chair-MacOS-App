@@ -27,7 +27,8 @@ public struct SoundTake: Codable, Equatable, Identifiable, Sendable {
     /// What the director asked for, in a few words ("breaking on 'whose is it'").
     public var note: String
     /// voiced, recorded, edited, answer (made for a request, not yet
-    /// chosen), or changed (another take in a reference voice, DC-0196).
+    /// chosen), changed (another take in a reference voice, DC-0196), or
+    /// shaped (another take with a sound on it, DC-0199).
     public var kind: String
     public var made: Date
     /// For a take made to answer a request: the phrase that was directed,
@@ -35,9 +36,12 @@ public struct SoundTake: Codable, Equatable, Identifiable, Sendable {
     /// line when the take is chosen.
     public var phrase: SoundPhrase? = nil
     public var base: String? = nil
-    /// For a changed take: the id of the take it was made from, which is
-    /// the one put back when the change is undone.
+    /// For a changed or shaped take: the id of the take it was made from,
+    /// which is the one put back when the change is undone.
     public var source: String? = nil
+    /// For a shaped take: the sound that was put on it, so it can be
+    /// changed or taken off later.
+    public var sound: VoiceSound? = nil
     /// For a changed take: a short mark of the reference recording it was
     /// changed to, so a take made with an earlier recording can be told apart.
     public var reference: String? = nil

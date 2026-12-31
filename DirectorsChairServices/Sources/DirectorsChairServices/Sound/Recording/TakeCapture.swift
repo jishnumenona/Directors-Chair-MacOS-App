@@ -212,3 +212,71 @@ final class TakeCapture: @unchecked Sendable {
         return (take, unseen)
     }
 }
+
+/// The level of a microphone while nothing is being recorded: the same
+/// meter a take uses, with no file behind it. It is what the screen shows
+/// before the first take, so the level can be set by speaking the line once.
+final class LevelWatch: @unchecked Sendable {
+
+    let sampleRate: Double
+    let channel: Int
+
+    private let lock = NSLock()
+    private var meter: TakeMeter
+    private var feed = SmoothFeed()
+
+    init(sampleRate: Double, channel: Int) {
+        self.sampleRate = sampleRate
+        self.channel = max(0, channel)
+        meter = TakeMeter(sampleRate: sampleRate)
+    }
+
+    func accept(_ buffer: AVAudioPCMBuffer, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard let data = buffer.floatChannelData, buffer.frameLength > 0, buffer.format.channelCount > 0 else { return }
+        let index = min(channel, Int(buffer.format.channelCount) - 1)
+        accept(Array(UnsafeBufferPointer(start: data[index], count: Int(buffer.frameLength))), now: now)
+    }
+
+    func accept(channels: [[Float]], now: TimeInterval) {
+        guard !channels.isEmpty else { return }
+        accept(channels[min(channel, channels.count - 1)], now: now)
+    }
+
+    func accept(_ samples: [Float], now: TimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        guard !samples.isEmpty else { return }
+        feed.push(meter.take(samples), now: now)
+    }
+
+    func readings(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [TakeReading] {
+        lock.lock(); defer { lock.unlock() }
+        return feed.pull(now: now)
+    }
+}
+
+/// Where a microphone's sound goes as it arrives: into the take being
+/// recorded, or, when there is none, to the level check. One engine serves
+/// both, so pressing record does not have to open the microphone again.
+final class TakeRouter: @unchecked Sendable {
+
+    private let lock = NSLock()
+    private var capture: TakeCapture?
+    private var level: LevelWatch?
+
+    func record(into capture: TakeCapture?) {
+        lock.lock(); defer { lock.unlock() }
+        self.capture = capture
+    }
+
+    func watch(_ level: LevelWatch?) {
+        lock.lock(); defer { lock.unlock() }
+        self.level = level
+    }
+
+    func accept(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        let capture = self.capture, level = self.level
+        lock.unlock()
+        if let capture { capture.accept(buffer) } else { level?.accept(buffer) }
+    }
+}

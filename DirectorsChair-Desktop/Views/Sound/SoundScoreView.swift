@@ -470,6 +470,12 @@ struct SoundLineMenu: View {
             .disabled(desk.isBusy)
         Button("Use a File…") { desk.chooseFile(forLine: line.uuid) }
             .disabled(desk.isBusy)
+        Button("Record a Take…") { desk.record(line: line, in: project) }
+            .disabled(desk.isBusy)
+        if line.hasTake {
+            Button("Shape the Sound…") { desk.record(line: line, in: project, shaping: true) }
+                .disabled(desk.isBusy)
+        }
         Button("Show in Bubble") { desk.showInBubble?(line) }
         if line.hasTake {
             Divider()

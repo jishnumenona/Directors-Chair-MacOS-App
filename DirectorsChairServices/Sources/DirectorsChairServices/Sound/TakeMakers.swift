@@ -54,13 +54,19 @@ public struct TakeMaker: Codable, Equatable, Hashable, Sendable {
     public var edited: Bool?
     /// A phrase was joined in from a take made by another model: its name.
     public var joined: String?
+    /// For a take recorded in the app (DC-0199): the microphone's name.
+    public var microphone: String?
+    /// A sound was put on the take (DC-0199): its name, "Warm narrator".
+    /// The take as it was before is kept among the line's takes.
+    public var sound: String?
     /// The size in bytes and a checksum of the sound this describes.
     public var bytes: Int?
     public var mark: String?
 
     public init(service: String, model: String, modelId: String? = nil, voice: String? = nil, online: Bool,
                 made: String, file: String? = nil, from: String? = nil, reference: String? = nil,
-                edited: Bool? = nil, joined: String? = nil, bytes: Int? = nil, mark: String? = nil) {
+                edited: Bool? = nil, joined: String? = nil, microphone: String? = nil, sound: String? = nil,
+                bytes: Int? = nil, mark: String? = nil) {
         self.service = service
         self.model = model
         self.modelId = modelId
@@ -72,12 +78,14 @@ public struct TakeMaker: Codable, Equatable, Hashable, Sendable {
         self.reference = reference
         self.edited = edited
         self.joined = joined
+        self.microphone = microphone
+        self.sound = sound
         self.bytes = bytes
         self.mark = mark
     }
 
     enum CodingKeys: String, CodingKey {
-        case service, model, modelId, voice, online, made, file, from, reference, edited, joined, bytes, mark
+        case service, model, modelId, voice, online, made, file, from, reference, edited, joined, microphone, sound, bytes, mark
     }
 
     /// Any field may be missing: a record written by a later version, or
@@ -95,6 +103,8 @@ public struct TakeMaker: Codable, Equatable, Hashable, Sendable {
         reference = (try? container.decodeIfPresent(String.self, forKey: .reference)) ?? nil
         edited = (try? container.decodeIfPresent(Bool.self, forKey: .edited)) ?? nil
         joined = (try? container.decodeIfPresent(String.self, forKey: .joined)) ?? nil
+        microphone = (try? container.decodeIfPresent(String.self, forKey: .microphone)) ?? nil
+        sound = (try? container.decodeIfPresent(String.self, forKey: .sound)) ?? nil
         bytes = (try? container.decodeIfPresent(Int.self, forKey: .bytes)) ?? nil
         mark = (try? container.decodeIfPresent(String.self, forKey: .mark)) ?? nil
     }
@@ -119,6 +129,8 @@ public enum TakeMakers {
     public static let deviceService = "device"
     public static let fileService = "file"
     public static let changerService = "changer"
+    /// A take recorded in the app from a microphone (DC-0199).
+    public static let microphoneService = "microphone"
     /// The voice of a take copied from the character's chosen voice.
     public static let chosenVoice = "chosen voice"
     /// The voice of a take built from the character's description.
@@ -240,6 +252,21 @@ public enum TakeMakers {
         TakeMaker(service: fileService, model: "", online: false, made: stamp(now), file: name)
     }
 
+    /// A take recorded in the app (DC-0199).
+    public static func recorded(with microphone: String, now: Date = Date()) -> TakeMaker {
+        TakeMaker(service: microphoneService, model: "", online: false, made: stamp(now), microphone: microphone)
+    }
+
+    /// The record of a take after a sound was put on it: the same maker,
+    /// with the sound's name. A take with no record has none afterwards.
+    public static func shaped(_ maker: TakeMaker?, sound: String, now: Date = Date()) -> TakeMaker? {
+        guard var made = maker else { return nil }
+        made.sound = sound
+        made.bytes = nil
+        made.mark = nil
+        return made
+    }
+
     /// A take changed into a reference voice by the voice changer.
     /// `source` is the maker of the take it was changed from, when recorded.
     public static func changed(from source: TakeMaker?, reference: String, now: Date = Date()) -> TakeMaker {
@@ -270,6 +297,7 @@ public enum TakeMakers {
     public static func name(of maker: TakeMaker) -> String {
         switch maker.service {
         case fileService: return "your file “\(maker.file ?? "")”"
+        case microphoneService: return "your recording"
         case "google": return maker.model.isEmpty ? "Google" : maker.model
         case "elevenlabs": return maker.model.isEmpty ? "ElevenLabs" : maker.model
         default: return maker.model.isEmpty ? maker.service : maker.model
@@ -281,6 +309,7 @@ public enum TakeMakers {
     public static func group(_ maker: TakeMaker) -> String {
         switch maker.service {
         case fileService: return "Your own files"
+        case microphoneService: return "Your own recordings"
         case "google": return maker.model.isEmpty ? "A Google voice model" : maker.model
         default: return name(of: maker)
         }
@@ -293,7 +322,7 @@ public enum TakeMakers {
 
     /// "a svara-TTS take", "your file “take.wav”".
     static func asASource(_ maker: TakeMaker) -> String {
-        maker.service == fileService ? name(of: maker) : aTake(by: name(of: maker))
+        maker.service == fileService || maker.service == microphoneService ? name(of: maker) : aTake(by: name(of: maker))
     }
 
     // MARK: - The record beside the sound
@@ -457,6 +486,7 @@ public enum TakeMakers {
     public static func mark(of maker: TakeMaker) -> String {
         switch maker.service {
         case fileService: return "File"
+        case microphoneService: return "Recorded"
         case changerService: return maker.model.isEmpty ? "Changed" : maker.model
         case "elevenlabs": return "ElevenLabs"
         case "google":
@@ -482,6 +512,7 @@ public enum TakeMakers {
     public static func shortMark(of maker: TakeMaker) -> String {
         switch maker.service {
         case fileService: return "File"
+        case microphoneService: return "Rec"
         case changerService: return "VC"
         case "elevenlabs": return "EL"
         case "google":
@@ -528,6 +559,7 @@ public enum TakeMakers {
         let spoken = when.map { "on \($0.day) at \($0.time.replacingOccurrences(of: ":", with: "."))" }
         var after: [String] = []
         if let joined = maker.joined, !joined.isEmpty { after.append("with a phrase from \(aTake(by: joined))") }
+        if let sound = maker.sound, !sound.isEmpty { after.append("with the sound “\(sound)” on it") }
         if maker.edited == true { after.append("edited in the app since") }
 
         let title: String
@@ -539,6 +571,11 @@ public enum TakeMakers {
             title = "Your file: \(name)"
             detail = [onScreen.map { "Brought in \($0)" } ?? "Brought in"]
             sentence = "Your file “\(name)”" + (spoken.map { ", brought in \($0)" } ?? "")
+        case microphoneService:
+            let microphone = (maker.microphone ?? "").isEmpty ? nil : maker.microphone
+            title = "Recorded in the app"
+            detail = (microphone.map { [$0] } ?? []) + (onScreen.map { [$0] } ?? [])
+            sentence = "Recorded in the app" + (microphone.map { " with \($0)" } ?? "") + (spoken.map { ", \($0)" } ?? "")
         case changerService:
             let reference = (maker.reference ?? "").isEmpty ? "a reference voice" : (maker.reference ?? "")
             let source = maker.from ?? "a take whose maker was not recorded"

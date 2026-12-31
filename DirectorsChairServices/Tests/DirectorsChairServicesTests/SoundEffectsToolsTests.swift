@@ -301,7 +301,7 @@ final class SoundEffectsToolsTests: XCTestCase {
             XCTAssertTrue(EditorGuide.full.contains(id), "the guide names \(id)")
         }
         XCTAssertLessThan(EditorGuide.instructions.count, 4096)
-        XCTAssertEqual(SoundTools.specs.count, 46)
-        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 138)
+        XCTAssertEqual(SoundTools.specs.count, 47)
+        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 139)
     }
 }

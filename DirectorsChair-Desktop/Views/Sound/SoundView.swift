@@ -48,18 +48,35 @@ struct SoundView: View {
                 SoundEditorView(desk: desk, editor: editor, project: project)
                     .transition(.opacity)
             }
+            // DC-0199: recording a take, or shaping one, covers the section too.
+            if let recording = desk.recording {
+                SoundRecordTake(desk: desk, recording: recording)
+                    .transition(.opacity)
+            }
         }
         .animation(.easeInOut(duration: 0.18), value: desk.editor == nil)
+        .animation(.easeInOut(duration: 0.18), value: desk.recording == nil)
+        .onDisappear { desk.recording?.close() }
         // The space bar. The app reads it before any view does and hands it
         // on by section, so it is answered here and not by a button's shortcut.
         .onReceive(NotificationCenter.default.publisher(for: .toggleSoundPlayback)) { _ in
-            if let editor = desk.editor {
+            if let recording = desk.recording {
+                recording.play()
+            } else if let editor = desk.editor {
                 editor.togglePlay()
             } else if desk.mode != .cast {
                 play(score, sceneLines: score.clips.filter { $0.line.sceneUUID == desk.sceneID }.map(\.line))
             }
         }
         .onChange(of: desk.editor == nil) { _, closed in if !closed { playback.pause() } }
+        .onChange(of: desk.recording == nil) { _, closed in
+            guard !closed else { return }
+            // Nothing else sounds while a take is recorded or listened to:
+            // the Score's player here, and the film in Playback behind this
+            // view (it stops when another player says it has started, N-047).
+            playback.pause()
+            NotificationCenter.default.post(name: .filmPlayerDidStart, object: desk)
+        }
     }
 
     private func section(_ score: SoundScore) -> some View {

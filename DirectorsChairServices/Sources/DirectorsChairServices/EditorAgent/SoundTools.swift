@@ -221,6 +221,13 @@ public enum SoundTools {
                         EditParamSpec("line", .string, "The line's id from sound_lines_list.", required: true),
                         EditParamSpec("path", .string, "The sound file, as an absolute path. ~ is expanded.", required: true)
                      ], symbol: "waveform.badge.plus"),
+        EditToolSpec(id: "sound_line_effects", category: category, title: "Put a sound on a line's take",
+                     summary: "Puts sound effects on the take a line plays: a one-click sound by name, or one with some of its settings changed (sound_effects shows them all). It is what \"Shape the Sound…\" does in the app. The sound goes on the take as it was before any sound was put on it, never on top of an earlier one: call it again to change the sound, and with \"As recorded\" to take the sound off. Nothing is changed in place. The result is kept as a new take of kind shaped that remembers the take it was made from (madeFrom) and its settings (sound); the take as it was stays among the line's takes (sound_takes_list) and sound_take_use puts any of them back. The result is one channel, 16-bit, at the take's own rate, at the sound's loudness with no sample above its ceiling, and the line then lasts as long as it does: with a room or an echo that is the words plus the time they ring on. Who made the take stays who made it, with the sound's name added. Refused, with the reason and nothing changed: a line with no take, a take whose file is missing, As recorded for a take that has no sound on it, a setting that is not one. Fast: a few seconds of voice take well under a second. Free; nothing leaves this Mac. Whether it sounds right is for a person's ears: nobody has judged it until someone listens.",
+                     params: [
+                        EditParamSpec("line", .string, "The line's id from sound_lines_list.", required: true),
+                        EditParamSpec("sound", .choice, "The one-click sound to start from. As recorded takes the sound off. sound_effects says what each does.", default: .string(VoiceSound.cleanVoice.name), options: VoiceSound.all.map(\.name)),
+                        EditParamSpec("settings", .object, "Only the settings that differ from that sound, in the shape sound_effects shows: {\"room\": {\"on\": true, \"kind\": \"cathedral\", \"amount\": 0.3}}. A key that is not a setting, or a value of the wrong kind, is refused; a figure outside its range is brought to the nearer end.")
+                     ], symbol: "slider.horizontal.3"),
         EditToolSpec(id: "sound_line_clear_take", category: category, title: "Discard a line's take",
                      summary: "Forget a line's voice take so the line counts as unvoiced again. The file stays in the project folder.",
                      params: [EditParamSpec("line", .string, "The line's id.", required: true)], symbol: "waveform.slash"),
@@ -585,7 +592,7 @@ public enum SoundTools {
                 "characters": .array(VoiceSound.CharacterKind.allCases.map { .string($0.rawValue) }),
                 "limits": .array(limits),
                 "order": "level, rumble cut and voice only, pitch and speed, tone, softer s, evening out, character, echo, room, limiter",
-                "note": "sound_effects_file puts one of these on any sound file. They are made with macOS's own audio units; a figure outside its range is brought to the nearer end. The settings come from measurement: nobody has judged a sound by ear until a person listens. Effects on a line's own take are not offered yet."]
+                "note": "sound_effects_file puts one of these on any sound file. They are made with macOS's own audio units; a figure outside its range is brought to the nearer end. The settings come from measurement: nobody has judged a sound by ear until a person listens. sound_line_effects puts one on the take a line plays, keeping the take as it was."]
     }
 
     /// What a file with effects came out as.
@@ -838,6 +845,8 @@ extension EditorToolHost {
             "made": .string(ISO8601DateFormatter().string(from: take.made))]
         // DC-0196: a take changed to a reference voice names the take it was made from.
         if let source = take.source { value["madeFrom"] = .string(source) }
+        // DC-0199: a shaped take names the sound that was put on it.
+        if let sound = take.sound { value["sound"] = .string(sound.name) }
         // DC-0197: who made it, as it was recorded when the take was kept.
         let standing: TakeMakers.Standing = take.maker.map { .recorded($0) } ?? .notRecorded(.before)
         value["madeBy"] = .string(TakeMakers.words(for: standing).sentence)
@@ -1659,6 +1668,39 @@ extension EditorToolHost {
                 "note": .string(String(format: "“%@” (%.1f s) is the take this line plays now. ", file.lastPathComponent, used.seconds)
                     + (used.kept.map { "The take it had is kept as \($0.id): sound_take_use puts it back." } ?? "The line had no take before.")
                     + " Nobody has listened to it in the film yet.")]
+            if let kept = used.kept { answer["kept"] = .string(kept.id) }
+            return .object(answer)
+
+        case "sound_line_effects":
+            let id = try args.requireString("line")
+            guard SoundDesk.lines(in: project).contains(where: { $0.uuid == id }) else {
+                throw EditError.notFound("sound_line_effects: no line has the id \(id). Call sound_lines_list for the current ids.")
+            }
+            let sound = try SoundTools.voiceSound(args, tool: name)
+            let used: LineSound.Used
+            do { used = try await LineSoundRun.shape(line: id, sound: sound, bridge: bridge) } catch let problem as SoundDesk.Problem {
+                throw EditError.invalid("sound_line_effects: \(problem.message) Nothing was changed.")
+            } catch {
+                throw EditError.conflict("sound_line_effects: \(error.localizedDescription) Nothing was changed.")
+            }
+            let standing: TakeMakers.Standing = used.take.maker.map { .recorded($0) } ?? .notRecorded(.kept)
+            var words: String
+            if let on = used.sound {
+                words = String(format: "“%@” is on this line's take now (%.1f s", on.name, used.seconds)
+                    + (used.tailSeconds > 0 ? String(format: ", of which it rings on for %.1f s after the words", used.tailSeconds) : "")
+                    + "). The take as it was is kept as \(used.original?.id ?? "a take"): call this again with As recorded, or sound_take_use, to put it back."
+            } else {
+                words = "The sound was taken off: the line plays the take as it was (\(used.take.id)). The shaped takes stay among its takes."
+            }
+            words += " Nobody has listened to it in the film yet."
+            var answer: [String: EditValue] = [
+                "ok": true, "line": .string(id), "path": .string(used.path), "take": .string(used.take.id),
+                "sound": .string(used.sound?.name ?? VoiceSound.asRecorded.name),
+                "seconds": Self.hundredths(used.seconds), "ringsOnSeconds": Self.hundredths(used.tailSeconds),
+                "loudness": used.loudness.map { .number(($0 * 10).rounded() / 10) } ?? .null,
+                "madeBy": .string(TakeMakers.words(for: standing).sentence),
+                "note": .string(words)]
+            if let original = used.original { answer["madeFrom"] = .string(original.id) }
             if let kept = used.kept { answer["kept"] = .string(kept.id) }
             return .object(answer)
 
