@@ -10,6 +10,27 @@ import XCTest
 @MainActor
 final class RecordTakeGeometryTests: XCTestCase {
 
+    // MARK: The columns
+
+    func testTheScriptColumnGivesWayBeforeTheWaveformDoes() {
+        // What the screen needs with the script column as drawn: 995 points.
+        XCTAssertEqual(RecordTakeColumns.withoutScript, 717)
+        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 1440), 268)
+        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 995), 268)
+        // Less room: the column narrows, and the waveform keeps its 300.
+        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 960), 233)
+        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 927), 200)
+        // Too narrow to read: it steps aside.
+        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 926), 0)
+        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 700), 0)
+        // Whatever is shown, the columns add up to no more than the screen.
+        for width in stride(from: CGFloat(720), through: 1600, by: 7) {
+            let script = RecordTakeColumns.scriptWidth(in: width)
+            let used = RecordTakeColumns.withoutScript + (script > 0 ? script + RecordTakeColumns.gap : 0)
+            XCTAssertLessThanOrEqual(used, width, "at \(width)")
+        }
+    }
+
     // MARK: Dials
 
     func testADialPointsWhereItsValueIsAndStaysInItsRange() {

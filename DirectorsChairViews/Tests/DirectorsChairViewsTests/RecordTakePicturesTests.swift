@@ -212,9 +212,12 @@ final class RecordTakePicturesTests: XCTestCase {
                       width: CGFloat = 1440, height: CGFloat = 900) throws -> NSSize {
         // Offered a window of this size, the screen must not ask for more: nothing
         // in it (a long name, many takes, many sounds) may push it wider or taller.
+        // What is measured is everything on the screen before it is held to its
+        // room (the screen itself is cut to what it is given, so it always "fits").
         var loose = sample.2
         let free = RecordTakeScreen(state: sample.0, live: sample.1,
                                     sound: Binding(get: { loose }, set: { loose = $0 }), actions: RecordTakeActions())
+            .board(RecordTakeFaces.groups(for: sample.0), scriptWidth: RecordTakeColumns.scriptWidth(in: width))
         let taken = NSHostingController(rootView: free).sizeThatFits(in: CGSize(width: width, height: height))
         XCTAssertLessThanOrEqual(taken.width, width + 0.5, "\(name): the screen fits the width it is given")
         XCTAssertLessThanOrEqual(taken.height, height + 0.5, "\(name): and the height")
@@ -261,6 +264,63 @@ final class RecordTakePicturesTests: XCTestCase {
     func testItHoldsTogetherInASmallerWindow() throws {
         try draw(Self.shaping(), named: "6 Shape the sound at 1180 x 720 (built)", width: 1180, height: 720)
         try draw(Self.recording(), named: "7 Recording at 1180 x 720 (built)", width: 1180, height: 720)
+    }
+
+    // MARK: The owner's first run (31 Dec 2026)
+
+    /// A picture of a given shape: amber, with a dark shape in the middle so
+    /// a picture that has been cut is seen to be cut.
+    static func picture(width: Int, height: Int) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0.86, green: 0.55, blue: 0.16, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(CGColor(gray: 0.04, alpha: 1))
+        context.fillEllipse(in: CGRect(x: width / 4, y: height / 5, width: width / 2, height: height * 3 / 5))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    /// A scene picture wider than the column it sits in made the column as
+    /// wide as the picture: it lay over the app's scene list on one side and
+    /// the waveform on the other.
+    func testAWidePictureKeepsToTheRoomItIsGiven() throws {
+        let wide = try Self.picture(width: 972, height: 400)          // 2.43 to 1, the owner's scene picture
+        let column = VStack(alignment: .leading, spacing: 10) {
+            RTPicture(url: nil, maxPixel: 720, ready: wide) { Color.black }
+                .frame(height: 150)
+                .frame(maxWidth: .infinity)
+            Text("The line to say")
+        }
+        let taken = NSHostingController(rootView: column).sizeThatFits(in: CGSize(width: 268, height: 600))
+        XCTAssertLessThanOrEqual(taken.width, 268.5, "the picture is cut to the column, it does not widen it")
+        let tall = try Self.picture(width: 300, height: 900)
+        let portrait = RTPicture(url: nil, maxPixel: 136, ready: tall) { Color.black }.frame(width: 34, height: 34)
+        let small = NSHostingController(rootView: portrait).sizeThatFits(in: CGSize(width: 200, height: 200))
+        XCTAssertEqual(small.width, 34, accuracy: 0.5)
+        XCTAssertEqual(small.height, 34, accuracy: 0.5)
+    }
+
+    /// The window the owner had open, with a wide scene picture and a line
+    /// in Malayalam: everything stays inside the screen.
+    func testTheOwnersWindowWithAWideScenePicture() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rt-wide-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("scene.png")
+        let rep = NSBitmapImageRep(cgImage: try Self.picture(width: 972, height: 400))
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: file)
+
+        var (state, live, sound) = Self.firstOpen()
+        state.title = "Narrator · “ആ വനത്തിന്റെ ഹൃദയത്തിൽ, കാലത്തേക്കാൾ പഴക്കമുള്ളൊരു വൃക്ഷം നിന്നിരുന്നു…”"
+        state.subtitle = "Record a take · shadow_play_part1"
+        state.scene = .init(title: "2 · കാലത്തേക്കാൾ പഴക്കമുള്ള വൃക്ഷം – The Tree Older Than Time", caption: "The Shadow Screen", picture: file)
+        state.person = .init(name: "Narrator", detail: "Man, 55", tint: "#c98a3a")
+        state.text = "ആ വനത്തിന്റെ ഹൃദയത്തിൽ, കാലത്തേക്കാൾ പഴക്കമുള്ളൊരു വൃക്ഷം നിന്നിരുന്നു…"
+        state.after = .init(speaker: "Narrator", text: "അതിന്റെ വേരുകൾ ഭൂമിയുടെ ഹൃദയത്തിൽ തൊട്ടിരുന്നു.")
+        state.before = nil
+        state.problem = "The microphone's settings changed. It stopped several times in a row, so it was left closed. Choose the microphone again to try once more."
+        try draw((state, live, sound), named: "9 The owner's window, wide scene picture (built)", width: 1399, height: 705)
     }
 
     /// A take minutes long, many takes, long names and a long line: nothing

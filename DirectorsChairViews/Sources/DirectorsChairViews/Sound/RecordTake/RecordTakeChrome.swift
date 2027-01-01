@@ -400,20 +400,29 @@ struct RTScript: View, Equatable {
 
 /// A picture from a file, made small off the main thread; a stand-in until
 /// it is read and when there is none.
+///
+/// The picture fills the room the stand-in is given and is cut to it. It is
+/// laid over the stand-in and not beside it: a picture that fills asks for
+/// more room than it was offered whenever its shape is wider, and a column
+/// holding it then grows past its own edge (a wide scene picture pushed the
+/// script column over the scene list and the waveform).
 struct RTPicture<Placeholder: View>: View {
     let url: URL?
     let maxPixel: Int
+    /// A picture already in hand, shown until one is read from `url`.
+    var ready: CGImage?
     @ViewBuilder let placeholder: Placeholder
 
     @State private var image: CGImage?
 
     var body: some View {
-        ZStack {
-            placeholder
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
+        placeholder
+            .overlay {
+                if let image = image ?? ready {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                }
             }
-        }
+            .clipped()
         .task(id: url) {
             guard let url else { image = nil; return }
             let maxPixel = maxPixel

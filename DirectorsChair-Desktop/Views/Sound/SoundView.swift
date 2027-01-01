@@ -41,8 +41,21 @@ struct SoundView: View {
 
     var body: some View {
         let score = desk.score(of: project)
+        let covered = desk.editor != nil || desk.recording != nil
         ZStack {
             section(score)
+                // A cover lies over the section, but the section's tooltips
+                // still came up through it wherever the pointer rested: the
+                // app finds a tooltip by where the pointer is, whatever is
+                // drawn on top. (The owner saw "Record this line yourself…"
+                // on top of the recording screen.) So under a cover the
+                // section is moved out from under the pointer. It is moved,
+                // not removed, so it keeps its zoom and where it was
+                // scrolled to.
+                .offset(x: covered ? 30_000 : 0)
+                .animation(nil, value: covered)
+                .allowsHitTesting(!covered)
+                .accessibilityHidden(covered)
             // A sound opened on its own covers the section until it is closed.
             if let editor = desk.editor {
                 SoundEditorView(desk: desk, editor: editor, project: project)

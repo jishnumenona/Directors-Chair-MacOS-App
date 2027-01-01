@@ -9,6 +9,34 @@
 import DirectorsChairServices
 import Foundation
 
+// MARK: - The columns
+
+enum RecordTakeColumns {
+    /// The script column as drawn.
+    static let script: CGFloat = 268
+    /// Narrower than this its lines cannot be read, and it steps aside.
+    static let narrowestScript: CGFloat = 200
+    /// The waveform at its narrowest.
+    static let narrowestWave: CGFloat = 300
+    static let meter: CGFloat = 46
+    /// The right-hand column: its rule, its margins and the rack.
+    static let side: CGFloat = 1 + 14 + 300 + 4
+    static let gap: CGFloat = 10
+    static let margin: CGFloat = 16
+
+    /// What the screen needs beside the script column.
+    static let withoutScript = margin * 2 + narrowestWave + gap + meter + gap + side
+
+    /// How wide the script column is in a screen this wide: as drawn when
+    /// there is room, narrower when there is less, and 0 (not shown) when
+    /// it could not be read. It gives way before the waveform does.
+    static func scriptWidth(in width: CGFloat) -> CGFloat {
+        let room = (width - withoutScript - gap).rounded(.down)
+        if room >= script { return script }
+        return room >= narrowestScript ? room : 0
+    }
+}
+
 // MARK: - A dial
 
 enum RecordTakeDialMath {

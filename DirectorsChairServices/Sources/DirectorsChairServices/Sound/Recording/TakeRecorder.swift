@@ -10,13 +10,14 @@
 // input is never changed. The take is written untouched; effects are
 // applied afterwards, from the file.
 //
-// NOT RUN: no microphone was opened while this was written, by instruction.
-// Everything up to and including the tap being installed was shown to work
-// in the research for the report; starting the engine, the sound that then
-// arrives, and a device vanishing mid-take have not been run. What sits
-// behind the engine (writing, metering, slicing, pacing, the handling of a
-// lost device) is `TakeCapture` and `TakeSession`, which the tests run for
-// real through `ScriptedTakeRecorder`.
+// RUN FOR REAL on 31 Dec 2026, after the owner's first try closed the
+// microphone by itself: opening, the sound arriving and the level, on a
+// virtual input and on a display's microphone. What that showed is in
+// `answer(toChange:)`. A device vanishing mid-take has still not been run
+// on a real device. What sits behind the engine (writing, metering,
+// slicing, pacing, the handling of a lost device) is `TakeCapture` and
+// `TakeSession`, which the tests run for real through `ScriptedTakeRecorder`.
+// `testARealInputStaysOpen` opens a real input when it is asked to by name.
 
 import AVFAudio
 import CoreAudio
@@ -181,8 +182,11 @@ public final class EngineTakeRecorder: TakeRecording {
     private let router = TakeRouter()
     private var level: LevelWatch?
     private var engine: AVAudioEngine?
-    /// The microphone the engine is open on.
-    private var opened: (uid: String?, channel: Int, sampleRate: Double)?
+    /// The microphone the engine is open on, and the sound it gives.
+    private var opened: (uid: String?, channel: Int, sampleRate: Double, channels: Int)?
+    /// When the engine was last started again where it stood, so a
+    /// microphone that never settles is given up.
+    private var startedAgain: [TimeInterval] = []
     private var timer: DispatchSourceTimer?
     private var changeObserver: NSObjectProtocol?
     private var watchedDevice: AudioObjectID?
@@ -247,11 +251,28 @@ public final class EngineTakeRecorder: TakeRecording {
 
         let engine = AVAudioEngine()
         let input = engine.inputNode                    // the output side is never touched
-        if let chosen {
+        // A new engine is on the system's own microphone already, so a
+        // device is only chosen when it is another one. (Choosing makes the
+        // engine announce a change of settings a moment after it starts,
+        // even for the device it was on: see `answer(toChange:)`.)
+        if let chosen, input.auAudioUnit.deviceID != chosen.deviceID {
             do { try input.auAudioUnit.setDeviceID(chosen.deviceID) } catch {
                 throw TakeRecorderError.cannotStart("“\(chosen.name)” could not be chosen: \(error.localizedDescription)")
             }
         }
+        let format = try run(engine, channel: channel)
+        self.engine = engine
+        opened = (deviceUID, channel, format.sampleRate, Int(format.channelCount))
+        startedAgain = []
+        watch(engine: engine, device: chosen?.deviceID ?? devices.systemDefault?.deviceID)
+        startTimer()
+        return format.sampleRate
+    }
+
+    /// Puts the tap on the engine's microphone and starts the engine.
+    /// Returns the sound the microphone gives.
+    private func run(_ engine: AVAudioEngine, channel: Int) throws -> AVAudioFormat {
+        let input = engine.inputNode
         // The device's own format. The node goes on offering its old rate
         // after a change of device, so the tap is given the real one.
         let format = input.inputFormat(forBus: 0)
@@ -261,7 +282,6 @@ public final class EngineTakeRecorder: TakeRecording {
         guard channel < Int(format.channelCount) else {
             throw TakeRecorderError.noSuchChannel(asked: channel, has: Int(format.channelCount))
         }
-
         // The system hands over at least a tenth of a second at a time
         // whatever is asked for; `TakeCapture` cuts it finer.
         let router = self.router
@@ -274,11 +294,75 @@ public final class EngineTakeRecorder: TakeRecording {
             input.removeTap(onBus: 0)
             throw TakeRecorderError.cannotStart("The microphone could not be opened: \(error.localizedDescription)")
         }
-        self.engine = engine
-        opened = (deviceUID, channel, format.sampleRate)
-        watch(engine: engine, device: chosen?.deviceID ?? devices.systemDefault?.deviceID)
-        startTimer()
-        return format.sampleRate
+        return format
+    }
+
+    // MARK: When the engine says its settings changed
+
+    /// What the engine's announcement of a change is answered with.
+    enum ChangeAnswer: Equatable {
+        /// Nothing is different: carry on.
+        case carryOn
+        /// The engine stopped, or the microphone gives another sound now:
+        /// it is started again where it stands.
+        case startAgain
+        /// Whatever was going on ends, and the screen is told.
+        case end
+    }
+
+    /// An engine announces "my settings changed" for more than a changed
+    /// microphone. Seen on 31 Dec 2026, on a virtual input and on a
+    /// display's microphone: choosing the device for a new engine makes it
+    /// announce a change a few hundredths of a second after it starts, while
+    /// it goes on running and the sound goes on arriving. Taking that for a
+    /// fault closed the microphone, which was then opened again, announced
+    /// the same thing, and was closed again, until it was left closed.
+    ///
+    /// So the announcement is weighed against what is actually so. Still
+    /// running on the same sound: nothing happened. Stopped, or another
+    /// rate or channel count: a take being recorded cannot go on across the
+    /// gap and ends there; a microphone open only for its level is started
+    /// again where it stands, which announces nothing. One that has had to
+    /// be started again several times in a few seconds is given up.
+    static func answer(toChange change: (running: Bool, sameSound: Bool, recording: Bool, startedAgainLately: Int)) -> ChangeAnswer {
+        if change.running, change.sameSound { return .carryOn }
+        if change.recording { return .end }
+        return change.startedAgainLately < 4 ? .startAgain : .end
+    }
+
+    private func settingsChanged(on engine: AVAudioEngine, device: AudioObjectID?) {
+        guard engine === self.engine, let opened else { return }
+        if let device, !SystemInputDevices.isAlive(device) { lost(.deviceLost); return }
+        let format = engine.inputNode.inputFormat(forBus: 0)
+        let now = ProcessInfo.processInfo.systemUptime
+        startedAgain.removeAll { now - $0 > 5 }
+        let answer = Self.answer(toChange: (running: engine.isRunning,
+                                            sameSound: format.sampleRate == opened.sampleRate && Int(format.channelCount) == opened.channels,
+                                            recording: session.isRecording,
+                                            startedAgainLately: startedAgain.count))
+        switch answer {
+        case .carryOn:
+            return
+        case .startAgain:
+            do {
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+                let format = try run(engine, channel: opened.channel)
+                startedAgain.append(now)
+                self.opened = (opened.uid, opened.channel, format.sampleRate, Int(format.channelCount))
+                if isListening, format.sampleRate != opened.sampleRate {
+                    let level = LevelWatch(sampleRate: format.sampleRate, channel: opened.channel)
+                    self.level = level
+                    router.watch(level)
+                }
+            } catch {
+                lost(.failed("The microphone's settings changed, and it could not be opened again."))
+            }
+        case .end:
+            lost(.failed(session.isRecording
+                ? "The microphone's settings changed while recording, so the take ended there. What was recorded is kept."
+                : "The microphone's settings changed."))
+        }
     }
 
     @discardableResult
@@ -334,17 +418,14 @@ public final class EngineTakeRecorder: TakeRecording {
 
     /// Two signs that the microphone has gone or changed under the take:
     /// the device says it is no longer alive, or the engine reports that its
-    /// hardware changed (it stops itself when that happens).
+    /// hardware changed (it stops itself when that really happens; it also
+    /// says so when nothing has, which `answer(toChange:)` tells apart).
     private func watch(engine: AVAudioEngine, device: AudioObjectID?) {
         changeObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            let gone = device.map { !SystemInputDevices.isAlive($0) } ?? false
-            self.lost(gone ? .deviceLost
-                           : .failed(self.session.isRecording
-                                ? "The microphone's settings changed while recording, so the take ended there. What was recorded is kept."
-                                : "The microphone's settings changed."))
+        ) { [weak self, weak engine] _ in
+            guard let self, let engine else { return }
+            self.settingsChanged(on: engine, device: device)
         }
         guard let device else { return }
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in

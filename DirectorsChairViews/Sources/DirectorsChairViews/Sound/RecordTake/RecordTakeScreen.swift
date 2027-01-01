@@ -36,28 +36,13 @@ public struct RecordTakeScreen: View {
 
     public var body: some View {
         let groups = RecordTakeFaces.groups(for: state)
-        VStack(spacing: 0) {
-            RTHeader(state: state, actions: actions).equatable()
-            RTStrip(state: state, actions: actions).equatable()
-            if let problem = state.problem {
-                RTMessage(text: problem, isProblem: true, dismiss: actions.dismissProblem)
-            } else if let notice = state.notice {
-                RTMessage(text: notice, isProblem: false, dismiss: nil)
-            }
-            HStack(alignment: .top, spacing: 10) {
-                RTScript(state: state).equatable()
-                    .frame(width: 268)
-                centre(groups)
-                RTMeter(levelDB: live.levelDB, averageDB: live.averageDB, heldDB: live.heldDB, clipped: live.clipped,
-                        showsTarget: groups.targetBox, peak: Self.peakFigure(state, live: live))
-                    .equatable()
-                    .padding(.bottom, 10)
-                side(groups)
-            }
-            .padding(.top, 14)
-            .padding(.horizontal, 16)
-            .frame(maxHeight: .infinity)
-            RTTransport(state: state, live: live, actions: actions)
+        // The screen keeps to the room it is given, whatever is in it: it
+        // is measured, laid out to that size, and cut to it. Nothing of it
+        // can lie over the view it covers or the views beside it.
+        GeometryReader { room in
+            board(groups, scriptWidth: RecordTakeColumns.scriptWidth(in: room.size.width))
+                .frame(width: room.size.width, height: room.size.height, alignment: .topLeading)
+                .clipped()
         }
         .background(RTLook.board)
         .background {
@@ -67,6 +52,37 @@ public struct RecordTakeScreen: View {
         }
         .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("record-take-screen")
+    }
+
+    /// Everything on the screen, before it is held to the room it has. Not
+    /// private, so a test can ask how much room it would take by itself.
+    func board(_ groups: RecordTakeFaces.Groups, scriptWidth: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            RTHeader(state: state, actions: actions).equatable()
+            RTStrip(state: state, actions: actions).equatable()
+            if let problem = state.problem {
+                RTMessage(text: problem, isProblem: true, dismiss: actions.dismissProblem)
+            } else if let notice = state.notice {
+                RTMessage(text: notice, isProblem: false, dismiss: nil)
+            }
+            HStack(alignment: .top, spacing: RecordTakeColumns.gap) {
+                if scriptWidth > 0 {
+                    RTScript(state: state).equatable()
+                        .frame(width: scriptWidth, alignment: .topLeading)
+                        .clipped()
+                }
+                centre(groups)
+                RTMeter(levelDB: live.levelDB, averageDB: live.averageDB, heldDB: live.heldDB, clipped: live.clipped,
+                        showsTarget: groups.targetBox, peak: Self.peakFigure(state, live: live))
+                    .equatable()
+                    .padding(.bottom, 10)
+                side(groups)
+            }
+            .padding(.top, 14)
+            .padding(.horizontal, RecordTakeColumns.margin)
+            .frame(maxHeight: .infinity)
+            RTTransport(state: state, live: live, actions: actions)
+        }
     }
 
     // MARK: The middle
@@ -88,7 +104,7 @@ public struct RecordTakeScreen: View {
                 RTTakeCards(state: state, live: live, actions: actions).equatable()
             }
         }
-        .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: RecordTakeColumns.narrowestWave, maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: The right-hand column

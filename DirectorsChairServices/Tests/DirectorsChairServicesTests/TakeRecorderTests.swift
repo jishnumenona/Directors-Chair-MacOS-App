@@ -1,6 +1,8 @@
 // DC-0199: recording, as far as it can be proved without a microphone. No
 // input device is opened and no permission is asked for anywhere in this
-// file: sound is handed to the same code a microphone would feed.
+// file: sound is handed to the same code a microphone would feed. The one
+// exception is `testARealInputStaysOpen`, which is skipped unless a person
+// names an input for it.
 
 import AVFoundation
 import XCTest
@@ -429,5 +431,75 @@ final class TakeRecorderTests: XCTestCase {
         let loud = try XCTUnwrap(recorder.stop())
         XCTAssertTrue(loud.clipped)
         XCTAssertEqual(loud.peakDB, 0, accuracy: 0.01)
+    }
+
+    // MARK: When the engine says its settings changed
+
+    func testAnEngineThatIsStillRunningOnTheSameSoundHasNotChanged() {
+        // What the owner's first try ran into: choosing the microphone makes
+        // a new engine announce a change a moment after it starts. It is
+        // running and the sound is the same, so nothing is done about it,
+        // take or no take.
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: true, sameSound: true, recording: false, startedAgainLately: 0)), .carryOn)
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: true, sameSound: true, recording: true, startedAgainLately: 0)), .carryOn)
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: true, sameSound: true, recording: false, startedAgainLately: 9)), .carryOn)
+    }
+
+    func testAMicrophoneOpenForItsLevelIsStartedAgainWhereItStands() {
+        // The engine stopped itself, or the microphone gives another rate now.
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: false, sameSound: true, recording: false, startedAgainLately: 0)), .startAgain)
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: true, sameSound: false, recording: false, startedAgainLately: 0)), .startAgain)
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: false, sameSound: false, recording: false, startedAgainLately: 3)), .startAgain)
+        // One that never settles is given up, and the screen is told.
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: false, sameSound: true, recording: false, startedAgainLately: 4)), .end)
+    }
+
+    func testATakeEndsWhereTheSoundReallyChanged() {
+        // A take cannot go on across a gap, or at another rate.
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: false, sameSound: true, recording: true, startedAgainLately: 0)), .end)
+        XCTAssertEqual(EngineTakeRecorder.answer(toChange: (running: true, sameSound: false, recording: true, startedAgainLately: 0)), .end)
+    }
+
+    /// Opens a real input for two seconds. Never run by the gate: a person
+    /// asks for it by naming the input, and nothing it hears is kept.
+    ///
+    ///     DC_LIVE_INPUT="BlackHole" swift test --filter testARealInputStaysOpen
+    ///
+    /// With DC_LIVE_INPUT_TAKE=1 a one-second take is also recorded into a
+    /// temporary file and removed again (meant for a silent virtual input).
+    func testARealInputStaysOpen() throws {
+        let wanted = ProcessInfo.processInfo.environment["DC_LIVE_INPUT"] ?? ""
+        try XCTSkipIf(wanted.isEmpty, "Opens a real input. Run by hand with DC_LIVE_INPUT=<part of its name>.")
+        let devices = SystemInputDevices()
+        let device = try XCTUnwrap(devices.devices().first { $0.name.localizedCaseInsensitiveContains(wanted) },
+                                   "no input named like “\(wanted)”: \(devices.devices().map(\.name))")
+        let recorder = EngineTakeRecorder(devices: devices)
+        var readings = 0
+        var loudest = -200.0
+        var ended: [String] = []
+        recorder.onLevel = { readings += $0.count; loudest = max(loudest, $0.map(\.peakDB).max() ?? -200) }
+        recorder.onListeningEnded = { ended.append($0) }
+
+        try recorder.listen(deviceUID: device.uid, channel: 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        XCTAssertTrue(recorder.isListening, "the microphone is still open after two seconds")
+        XCTAssertEqual(ended, [], "and was never reported as stopped")
+        XCTAssertGreaterThan(readings, 100, "its level arrived all the while (a hundred readings a second)")
+        print("LIVE INPUT “\(device.name)”\(device.isSystemDefault ? " (the system's default)" : ""): \(readings) readings in 2 s, loudest \(String(format: "%.1f", loudest)) dBFS, stopped \(ended.count) times")
+
+        if ProcessInfo.processInfo.environment["DC_LIVE_INPUT_TAKE"] == "1" {
+            var takeReadings = 0
+            recorder.onReadings = { takeReadings += $0.count }
+            try recorder.start(deviceUID: device.uid, channel: 0, to: file("live.wav"))
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            let take = try XCTUnwrap(recorder.stop())
+            XCTAssertEqual(take.seconds, 1, accuracy: 0.25)
+            XCTAssertGreaterThan(takeReadings, 50)
+            XCTAssertTrue(recorder.isListening, "the microphone stays open for the level after a take")
+            XCTAssertEqual(ended, [])
+            print("LIVE TAKE: \(String(format: "%.2f", take.seconds)) s at \(Int(take.sampleRate)) Hz, \(takeReadings) readings; the file is removed with the test's folder")
+        }
+        recorder.stopListening()
+        XCTAssertFalse(recorder.isListening)
     }
 }
