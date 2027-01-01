@@ -1,9 +1,10 @@
 // DirectorsChairViews/Sound/RecordTake/RecordTakeLook.swift
 //
 // DC-0199: the colours, type and small controls of the "Record a take"
-// screen, taken from the approved drawing (reports/Recording interface
-// design 2026-12-30). The app's Sound section keeps its own look in the app
-// target; the few values shared with it are repeated here.
+// screen, taken from the approved drawings (reports/Recording interface
+// design 2026-12-30, and the second drawing of 2026-12-31 for the takes
+// and the line to say). The app's Sound section keeps its own look in the
+// app target; the few values shared with it are repeated here.
 
 import DirectorsChairServices
 import SwiftUI
@@ -19,6 +20,8 @@ enum RTLook {
     static let menu = Color(hex: "#232323")
     static let menuOpen = Color(hex: "#2c2c2c")
     static let pop = Color(hex: "#262626")
+    /// The bed the line to say is written on.
+    static let prompter = Color(hex: "#151515")
 
     static let text = Color(hex: "#f2f2f2")
     static let bright = Color(hex: "#e6e6e6")
@@ -28,6 +31,8 @@ enum RTLook {
     static let cap = Color(hex: "#8f8f8f")
     static let dim = Color(hex: "#7d7d7d")
     static let faint = Color(hex: "#6f6f6f")
+    /// The line to say: the brightest thing on the screen.
+    static let words = Color(hex: "#f6f6f6")
 
     static let accent = Color(hex: "#2dd4bf")
     static let onAccent = Color(hex: "#06231f")
@@ -41,6 +46,10 @@ enum RTLook {
     static let blue = Color(hex: "#5fb4e6")
     static let guideWave = Color(hex: "#6a6a6a")
     static let cardWave = Color(hex: "#8a8a8a")
+    /// The plate after a take's name: what kind the film's take is, and a rejected one.
+    static let plate = Color(hex: "#2a2a2a")
+    static let rejectedPlate = Color(hex: "#3a1f1d")
+    static let rejectText = Color(hex: "#ff8c84")
 
     static func line(_ opacity: Double) -> Color { Color.white.opacity(opacity) }
 

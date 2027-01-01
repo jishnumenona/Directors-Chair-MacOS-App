@@ -1,8 +1,8 @@
 // DirectorsChairViews/Sound/RecordTake/RecordTakeChrome.swift
 //
 // DC-0199: the fixed parts around the waveforms of the "Record a take"
-// screen: the title bar, the toolbar, the script down the left, the help
-// down the right while recording, and the transport along the bottom.
+// screen: the title bar, the toolbar, the help down the right while
+// recording, and the transport along the bottom.
 
 import DirectorsChairServices
 import SwiftUI
@@ -108,7 +108,7 @@ struct RTStrip: View, Equatable {
                     .disabled(!state.canHearLineBefore)
                     RTSwitch(isOn: state.showsGuide && state.guide != nil,
                              help: state.guide == nil ? "This line has no take yet to show as a guide"
-                                                      : "Show the take in use above the new take, as a guide",
+                                                      : "Show the take in the film above the new take, as a guide",
                              identifier: "record-take-show-guide") { actions.setShowsGuide(!state.showsGuide) } label: {
                         Image(systemName: "waveform.path.ecg").font(.system(size: 14))
                     }
@@ -302,101 +302,7 @@ struct RTMessage: View {
     }
 }
 
-// MARK: - The script
-
-struct RTScript: View, Equatable {
-    let state: RecordTakeState
-
-    nonisolated static func == (lhs: RTScript, rhs: RTScript) -> Bool {
-        lhs.state.scene == rhs.state.scene && lhs.state.person == rhs.state.person && lhs.state.before == rhs.state.before
-            && lhs.state.after == rhs.state.after && lhs.state.text == rhs.state.text && lhs.state.delivery == rhs.state.delivery
-            && lhs.state.lengthNote == rhs.state.lengthNote
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            still
-            HStack(spacing: 9) {
-                RTPicture(url: state.person.picture, maxPixel: 136) {
-                    LinearGradient(colors: [Color(hex: state.person.tint), Color(hex: state.person.tint).opacity(0.35)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-                .frame(width: 34, height: 34)
-                .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(state.person.name).font(.system(size: 13, weight: .bold)).foregroundColor(RTLook.text).lineLimit(1)
-                    if !state.person.detail.isEmpty {
-                        Text(state.person.detail).font(.system(size: 10)).foregroundColor(RTLook.soft).lineLimit(2)
-                    }
-                }
-            }
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let before = state.before { neighbour(before) }
-                    Text(state.text)
-                        .font(RTLook.serif(21)).foregroundColor(RTLook.text).lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                        .accessibilityIdentifier("record-take-line")
-                    if !state.delivery.isEmpty {
-                        Text("How it is spoken: \(state.delivery)")
-                            .font(.system(size: 11)).foregroundColor(RTLook.amber).lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let after = state.after { neighbour(after) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if !state.lengthNote.isEmpty {
-                Text(RTLook.rich(state.lengthNote))
-                    .font(.system(size: 10)).foregroundColor(RTLook.soft).lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 10)
-            }
-        }
-    }
-
-    private var still: some View {
-        RTPicture(url: state.scene.picture, maxPixel: 720) {
-            // No picture of the scene yet: a dark room with one warm light.
-            ZStack {
-                LinearGradient(colors: [Color(hex: "#141b24"), Color(hex: "#1c2430"), Color(hex: "#2a2018")],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [Color(hex: "#3c5878").opacity(0.55), .clear], center: UnitPoint(x: 0.3, y: 0.4),
-                               startRadius: 0, endRadius: 190)
-                RadialGradient(colors: [Color(hex: "#ffc478").opacity(0.55), .clear], center: UnitPoint(x: 0.72, y: 0.58),
-                               startRadius: 0, endRadius: 95)
-            }
-        }
-        .frame(height: 150)
-        .frame(maxWidth: .infinity)
-        .overlay {
-            LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.6), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .overlay(alignment: .bottomLeading) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(state.scene.title).font(.system(size: 11, weight: .semibold)).foregroundColor(RTLook.text).lineLimit(1)
-                if !state.scene.caption.isEmpty {
-                    Text(state.scene.caption).font(.system(size: 10)).foregroundColor(Color(hex: "#c8c8c8")).lineLimit(1)
-                }
-            }
-            .padding(.leading, 10)
-            .padding(.bottom, 8)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func neighbour(_ line: RecordTakeState.Neighbour) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(line.speaker.uppercased()).font(.system(size: 9, weight: .semibold)).tracking(1.2).foregroundColor(RTLook.faint)
-            Text(line.text).font(RTLook.serif(12)).foregroundColor(RTLook.dim).lineSpacing(2)
-                .lineLimit(4).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, 3.5)
-        .padding(.bottom, 1.5)
-    }
-}
+// MARK: - A picture
 
 /// A picture from a file, made small off the main thread; a stand-in until
 /// it is read and when there is none.
@@ -405,7 +311,7 @@ struct RTScript: View, Equatable {
 /// laid over the stand-in and not beside it: a picture that fills asks for
 /// more room than it was offered whenever its shape is wider, and a column
 /// holding it then grows past its own edge (a wide scene picture pushed the
-/// script column over the scene list and the waveform).
+/// left-hand column over the scene list and the waveform).
 struct RTPicture<Placeholder: View>: View {
     let url: URL?
     let maxPixel: Int
@@ -483,8 +389,16 @@ struct RTHelp: View, Equatable {
             VStack(spacing: 4) {
                 key("Record / stop", "R")
                 key("Stop and record again", "⇧R")
-                key("Listen to the take", "Space")
                 key("Hear the line before, then record", "⌥R").opacity(state.canHearLineBefore ? 1 : 0.45)
+                key("Larger / smaller words", "⌘+  ⌘−")
+            }
+            separator
+            RTLook.cap("CHOOSING A TAKE")
+            VStack(spacing: 4) {
+                key("Listen to the take", "Space")
+                key("The take above / below", "↑  ↓")
+                key("Approve it", "A")
+                key("Reject it", "⌫")
             }
             Spacer(minLength: 8)
             Text("When you stop, the sound can be shaped: louder, cleaner, a room around it, an echo. The recording itself is never changed.")

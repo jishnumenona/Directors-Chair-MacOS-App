@@ -642,13 +642,15 @@ final class RecordTakeDeskTests: XCTestCase {
         XCTAssertEqual(recorder.timesOpened, 0, "no microphone is opened to put a sound on a take")
         XCTAssertFalse(recorder.isListening)
         XCTAssertEqual(desk.state.subtitle, "Shape the sound · Estate of Henry Okafor")
-        XCTAssertEqual(desk.state.guide?.label, "The take in use · Gemini 3.8 Flash TTS")
+        XCTAssertEqual(desk.state.guide?.label, "The take in the film")
         XCTAssertEqual(desk.state.guide?.seconds ?? 0, 3, accuracy: 0.01)
-        XCTAssertEqual(desk.state.takes.map(\.title), ["In use"])
+        XCTAssertEqual(desk.state.takes.map(\.title), ["In the film now"])
+        XCTAssertEqual(desk.state.takes.first?.caption, "Gemini 3.8 Flash TTS · the take the film plays")
+        XCTAssertEqual(desk.state.takes.first?.isInFilm, true)
         XCTAssertEqual(desk.state.takeID, RecordTakeDesk.originalID)
         XCTAssertEqual(desk.state.face, .shaping)
-        XCTAssertEqual(desk.state.status, "The take in use · with effects")
-        XCTAssertEqual(desk.state.takesNote, "This is the take the line plays now. Record one, or shape this one.")
+        XCTAssertEqual(desk.state.status, "The take in the film · with effects")
+        XCTAssertEqual(desk.state.takesNote, "This is the take the film plays now. Record one, or shape this one.")
         XCTAssertEqual(desk.state.spanSeconds, 8)
 
         desk.chooseSound("Telephone")
@@ -687,13 +689,195 @@ final class RecordTakeDeskTests: XCTestCase {
         await desk.settle()
         recordATake()
         XCTAssertEqual(recorder.timesOpened, 1)
-        XCTAssertEqual(desk.state.takes.map(\.title), ["In use", "Take 1"])
+        XCTAssertEqual(desk.state.takes.map(\.title), ["In the film now", "Take 1"])
         XCTAssertEqual(desk.state.takeID, "take-1")
         XCTAssertEqual(desk.state.status, "Take 1 · with effects")
         XCTAssertEqual(desk.state.subtitle, "Record a take")
         XCTAssertTrue(recorder.isListening, "once a take was recorded the level is watched")
-        XCTAssertEqual(desk.state.lengthNote, "This take is **0:01.0**, 1.0 s shorter than the take in use. The lines after it move by that much.")
+        XCTAssertEqual(desk.state.lengthNote, "This take is **0:01.0**, 1.0 s shorter than the take in the film. The lines after it move by that much.")
         await desk.settle()
+    }
+
+    // MARK: Approving and rejecting (DC-0202)
+
+    private var verdicts: [RecordTakeState.Take.Verdict] { desk.state.takes.map(\.verdict) }
+
+    func testOneTakeIsApprovedAtATimeAndApprovingRejectsNone() {
+        open()
+        recordATake()
+        recordATake()
+        recordATake()
+        XCTAssertEqual(desk.state.takes.map(\.title), ["Take 1", "Take 2", "Take 3"])
+        XCTAssertEqual(verdicts, [.undecided, .undecided, .undecided])
+        XCTAssertTrue(desk.state.takes[0].caption.hasPrefix("loudest −12"), desk.state.takes[0].caption)
+        XCTAssertEqual(desk.state.takesNote, "**Approve** the take you want: **Use This Take** puts it in the film, and the take the film had is kept. **Rejected** takes are let go when you close. The others stay with the line, for another day.")
+
+        desk.actions.approveTake("take-1")
+        XCTAssertEqual(verdicts, [.approved, .undecided, .undecided], "the others stay until they are rejected")
+        XCTAssertEqual(desk.state.takeID, "take-3", "approving a take does not stop what is being listened to")
+        XCTAssertEqual(desk.state.status, "Take 1 approved · listening to take 3")
+        XCTAssertEqual(desk.state.takes[0].caption, "goes into the film")
+        XCTAssertEqual(desk.state.hints.last, "**Use This Take** puts take 1 in the film; the earlier take is kept")
+        XCTAssertEqual(desk.state.toUse?.id, "take-1")
+
+        desk.actions.approveTake("take-2")
+        XCTAssertEqual(verdicts, [.undecided, .approved, .undecided], "one take at most is approved")
+
+        desk.actions.chooseNeighbour(-1)
+        XCTAssertEqual(desk.state.takeID, "take-2")
+        XCTAssertEqual(desk.state.status, "Take 2 approved · with effects")
+        desk.actions.approveChosen()
+        XCTAssertEqual(verdicts, [.undecided, .undecided, .undecided], "approving the approved take takes the mark off")
+        XCTAssertEqual(desk.state.status, "Take 2 of 3 · with effects")
+        XCTAssertEqual(desk.state.hints.last, "**Use This Take** puts it in the film; the earlier take is kept")
+    }
+
+    func testUseThisTakePutsTheApprovedTakeOnTheLineNotTheOneBeingHeard() async {
+        open()
+        recordATake()
+        recordATake()
+        XCTAssertEqual(desk.state.takeID, "take-2")
+        desk.actions.approveTake("take-1")
+        var kept: RecordTakeLeftovers?
+        desk.onLeftovers = { kept = $0 }
+        desk.useThisTake()
+        await desk.settle()
+        guard case .recording(let file, _, _) = committed.first else { return XCTFail("\(committed)") }
+        XCTAssertEqual(file.lastPathComponent, "take-1.wav")
+        XCTAssertEqual(kept?.keep.map(\.file.lastPathComponent), ["take-2.wav"], "the take that was used is not kept a second time")
+        XCTAssertEqual(kept?.keep.first?.microphone, "MacBook Pro Microphone")
+        XCTAssertEqual(kept?.remove, [])
+    }
+
+    func testARejectedTakeIsPassedOverAndCanBePutBack() {
+        open()
+        recordATake()
+        recordATake()
+        recordATake()
+        desk.actions.approveTake("take-3")
+        desk.actions.rejectChosen()
+        XCTAssertEqual(verdicts, [.undecided, .undecided, .rejected], "a rejected take is no longer the approved one")
+        XCTAssertEqual(desk.state.takeID, "take-2", "the nearest take that is not rejected is listened to instead")
+
+        desk.actions.rejectTake("take-1")
+        desk.actions.chooseNeighbour(-1)
+        XCTAssertEqual(desk.state.takeID, "take-2", "a rejected take is passed over")
+        desk.actions.chooseTake("take-1")
+        XCTAssertEqual(desk.state.takeID, "take-2", "and cannot be listened to until it is put back")
+
+        desk.actions.putBackTake("take-1")
+        XCTAssertEqual(verdicts, [.undecided, .undecided, .rejected])
+        desk.actions.chooseNeighbour(-1)
+        XCTAssertEqual(desk.state.takeID, "take-1")
+        desk.actions.chooseNeighbour(1)
+        XCTAssertEqual(desk.state.takeID, "take-2")
+        desk.actions.chooseNeighbour(1)
+        XCTAssertEqual(desk.state.takeID, "take-2", "there is no take below that is not rejected")
+
+        desk.actions.rejectTake("take-1")
+        desk.actions.rejectTake("take-2")
+        XCTAssertNil(desk.state.takeID)
+        XCTAssertEqual(desk.state.face, .recording, "with every take rejected the screen is ready to record again")
+        XCTAssertFalse(desk.state.canUseTake)
+        XCTAssertEqual(preview.log.last, "unload")
+
+        desk.actions.putBackTake("take-2")
+        XCTAssertEqual(desk.state.takeID, "take-2", "the take put back is listened to when there was none")
+        XCTAssertTrue(desk.state.canUseTake)
+    }
+
+    func testClosingKeepsTheUndecidedTakesAndLetsTheRejectedGo() {
+        open()
+        recordATake()
+        recordATake()
+        recordATake()
+        desk.actions.rejectTake("take-2")
+        desk.actions.approveTake("take-3")
+        var kept: RecordTakeLeftovers?
+        var there: [Bool] = []
+        desk.onLeftovers = { leftovers in
+            kept = leftovers
+            there = leftovers.keep.map { FileManager.default.fileExists(atPath: $0.file.path) }
+        }
+        XCTAssertEqual(desk.leftovers.keep.count, 2)
+        desk.close()
+        XCTAssertEqual(kept?.keep.map(\.file.lastPathComponent), ["take-1.wav", "take-3.wav"],
+                       "a take approved but never used stays with the line too")
+        XCTAssertEqual(there, [true, true], "they are handed over before the sitting's files are removed")
+        XCTAssertEqual(kept?.remove, [])
+        XCTAssertTrue(committed.isEmpty, "closing puts nothing in the film")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
+    }
+
+    func testNothingIsHandedOverWhenThereIsNothingToKeep() {
+        open()
+        recordATake()
+        desk.actions.rejectTake("take-1")
+        var called = false
+        desk.onLeftovers = { _ in called = true }
+        desk.close()
+        XCTAssertFalse(called)
+    }
+
+    func testRecordingsKeptOnAnotherDayAreTakesAgain() async throws {
+        let inUse = try soundFile("line-1.wav", seconds: 3)
+        let first = try soundFile("kept-a.wav", seconds: 2)
+        let second = try soundFile("kept-b.wav", seconds: 1)
+        var day = DateComponents()
+        (day.year, day.month, day.day, day.hour) = (2026, 12, 30, 12)
+        let made = try XCTUnwrap(Calendar.current.date(from: day))
+        var opening = RecordTakeOpening(line: line(take: "line-1.wav"), guide: inUse, guideMaker: "Gemini 3.8 Flash TTS",
+                                        original: inUse)
+        opening.guideBadge = "VOICED"
+        opening.spares = [.init(id: "take-4", file: first, microphone: "Studio Microphone", made: made),
+                          .init(id: "take-6", file: second)]
+        open(opening)
+        desk.record()
+        XCTAssertEqual(desk.state.status, "Recording take 3", "the kept takes have their numbers before they are read")
+        recorder.record([VoiceFX.sine(440, seconds: 1, sampleRate: 48_000, level: 0.25)])
+        desk.record()
+        await desk.settle()
+
+        XCTAssertEqual(desk.state.takes.map(\.title), ["In the film now", "Take 1", "Take 2", "Take 3"])
+        XCTAssertEqual(desk.state.takes.map(\.id), [RecordTakeDesk.originalID, "kept-take-4", "kept-take-6", "take-3"])
+        XCTAssertEqual(desk.state.takes[0].badge, "VOICED")
+        XCTAssertEqual(desk.state.takes[1].caption, "kept 30 Dec · loudest −8.0 dB")
+        XCTAssertEqual(desk.state.takes[2].caption, "kept earlier · loudest −8.0 dB")
+
+        desk.actions.approveTake(RecordTakeDesk.originalID)
+        XCTAssertEqual(verdicts, [.undecided, .undecided, .undecided, .undecided], "the take the film plays is not approved: it is there already")
+        desk.actions.rejectTake(RecordTakeDesk.originalID)
+        XCTAssertEqual(verdicts, [.undecided, .undecided, .undecided, .undecided], "nor rejected")
+
+        desk.actions.approveTake("kept-take-4")
+        desk.actions.rejectTake("kept-take-6")
+        var kept: RecordTakeLeftovers?
+        desk.onLeftovers = { kept = $0 }
+        desk.chooseSound("Warm narrator")
+        desk.useThisTake()
+        await desk.settle()
+        guard case .kept(let id, let sound) = committed.first else { return XCTFail("\(committed)") }
+        XCTAssertEqual(id, "take-4")
+        XCTAssertEqual(sound.name, "Warm narrator")
+        XCTAssertEqual(kept?.keep.map(\.file.lastPathComponent), ["take-3.wav"], "a take kept before is not kept again")
+        XCTAssertEqual(kept?.remove, ["take-6"], "a kept take that was rejected is let go")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path), "the desk removes nothing of the line's itself")
+    }
+
+    func testTheWordsCanBeMadeLargerAndSmallerAndTheSizeIsRemembered() {
+        open()
+        XCTAssertEqual(desk.state.wordsSize, 0)
+        desk.actions.resizeWords(1)
+        desk.actions.resizeWords(1)
+        XCTAssertEqual(desk.state.wordsSize, 2)
+        for _ in 0..<10 { desk.actions.resizeWords(1) }
+        XCTAssertEqual(desk.state.wordsSize, RecordTakeState.wordsSizes.upperBound)
+        for _ in 0..<10 { desk.actions.resizeWords(-1) }
+        XCTAssertEqual(desk.state.wordsSize, RecordTakeState.wordsSizes.lowerBound)
+        desk.actions.resizeWords(1)
+        desk.close()
+        open()
+        XCTAssertEqual(desk.state.wordsSize, RecordTakeState.wordsSizes.lowerBound + 1, "the size is remembered")
     }
 
     // MARK: Closing

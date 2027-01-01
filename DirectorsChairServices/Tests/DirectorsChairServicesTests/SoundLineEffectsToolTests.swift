@@ -127,6 +127,50 @@ final class SoundLineEffectsToolTests: XCTestCase {
         XCTAssertEqual(SoundTakes.book(line: "t1", projectFolder: folder).takes.count, 3)
     }
 
+    // DC-0202: what a sitting at the recording screen leaves with the line.
+    func testTakesLeftOverFromASittingAreKeptWithTheLineAndAnAgentSeesThem() async throws {
+        var project = film()
+        try voice("t1", in: &project, seed: 5)
+        let bridge = FakeBridge(project: project, folder: folder)
+        let host = host(bridge)
+        let path = "\(SoundDesk.takeFolder)/t1.wav"
+        let film = try Data(contentsOf: folder.appendingPathComponent(path))
+        let outside = VoiceFX.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let first = try VoiceFX.write([VoiceFX.voiceLike(seconds: 1, sampleRate: 48_000, seed: 8)], sampleRate: 48_000,
+                                      to: outside.appendingPathComponent("take-1.wav"))
+        let second = try VoiceFX.write([VoiceFX.voiceLike(seconds: 1, sampleRate: 48_000, seed: 9)], sampleRate: 48_000,
+                                       to: outside.appendingPathComponent("take-2.wav"))
+
+        let settled = try LineSoundRun.settle(.init(keep: [.init(file: first, microphone: "Studio Microphone"),
+                                                           .init(file: second, microphone: "Studio Microphone")]),
+                                              line: "t1", bridge: bridge)
+        XCTAssertEqual(settled.kept.map(\.id), ["take-2", "take-3"])
+        XCTAssertEqual(settled.removed, [])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(path)), film, "the film plays what it played")
+        XCTAssertEqual(bridge.changed, [], "so nothing is told to play the line again")
+
+        var takes = try await call(host, "sound_takes_list", ["line": "t1"])
+        var list = try XCTUnwrap(takes["takes"]?.arrayValue)
+        XCTAssertEqual(list.map { $0["kind"]?.stringValue }, ["voiced", "recorded", "recorded"])
+        XCTAssertEqual(list.map { $0["spare"]?.boolValue }, [nil, true, true])
+        XCTAssertEqual(takes["inUse"]?.stringValue, "take-1")
+
+        // An agent makes one of them the take in use: it is no spare any more.
+        _ = try await call(host, "sound_take_use", ["line": "t1", "take": "take-2"])
+        takes = try await call(host, "sound_takes_list", ["line": "t1"])
+        list = try XCTUnwrap(takes["takes"]?.arrayValue)
+        XCTAssertEqual(list.map { $0["spare"]?.boolValue }, [nil, nil, true])
+        XCTAssertEqual(takes["inUse"]?.stringValue, "take-2")
+
+        // At the next sitting the other is rejected. Only a spare can be let go.
+        let again = try LineSoundRun.settle(.init(remove: ["take-1", "take-2", "take-3"]), line: "t1", bridge: bridge)
+        XCTAssertEqual(again.removed, ["take-3"])
+        XCTAssertEqual(SoundTakes.book(line: "t1", projectFolder: folder).takes.map(\.id), ["take-1", "take-2"])
+
+        XCTAssertThrowsError(try LineSoundRun.settle(.init(remove: ["take-1"]), line: "nobody", bridge: bridge))
+    }
+
     func testOneSoundOnManyLinesKeepsEveryTakeAndSaysWhatBecameOfEach() async throws {
         var project = film()
         try voice("t1", in: &project, seed: 5)

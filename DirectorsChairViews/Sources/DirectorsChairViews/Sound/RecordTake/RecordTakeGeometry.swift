@@ -5,6 +5,9 @@
 // ruler's ticks fall, how a long waveform becomes a few hundred bars, where
 // a tone point sits, how tall the meter's bar is, and which groups each
 // face of the screen shows.
+//
+// DC-0202: how wide the column of takes is, what a take's row carries, how
+// large the line to say is written and what gives way when it has no room.
 
 import DirectorsChairServices
 import Foundation
@@ -12,28 +15,189 @@ import Foundation
 // MARK: - The columns
 
 enum RecordTakeColumns {
-    /// The script column as drawn.
-    static let script: CGFloat = 268
-    /// Narrower than this its lines cannot be read, and it steps aside.
-    static let narrowestScript: CGFloat = 200
-    /// The waveform at its narrowest.
+    /// The column of takes as drawn.
+    static let takes: CGFloat = 288
+    /// The column of takes at its narrowest: a row's buttons still fit, with
+    /// their words. It is never hidden, however little room there is.
+    static let narrowestTakes: CGFloat = 220
+    /// The middle (the line to say, the waveforms) as narrow as it goes
+    /// while the column of takes can still give way.
     static let narrowestWave: CGFloat = 300
+    /// The middle at its very narrowest, once the takes are at theirs.
+    static let leastWave: CGFloat = 180
     static let meter: CGFloat = 46
     /// The right-hand column: its rule, its margins and the rack.
     static let side: CGFloat = 1 + 14 + 300 + 4
     static let gap: CGFloat = 10
     static let margin: CGFloat = 16
 
-    /// What the screen needs beside the script column.
-    static let withoutScript = margin * 2 + narrowestWave + gap + meter + gap + side
+    /// What the screen needs beside the takes and the middle: the margins,
+    /// the meter, the right-hand column and the gaps between the four.
+    static let fixed = margin * 2 + gap + meter + gap + side + gap
 
-    /// How wide the script column is in a screen this wide: as drawn when
-    /// there is room, narrower when there is less, and 0 (not shown) when
-    /// it could not be read. It gives way before the waveform does.
-    static func scriptWidth(in width: CGFloat) -> CGFloat {
-        let room = (width - withoutScript - gap).rounded(.down)
-        if room >= script { return script }
-        return room >= narrowestScript ? room : 0
+    /// How wide the column of takes is in a screen this wide: as drawn when
+    /// there is room, narrower when there is less. It gives way before the
+    /// middle does, and stops at its narrowest.
+    static func takesWidth(in width: CGFloat) -> CGFloat {
+        let room = (width - fixed - narrowestWave).rounded(.down)
+        return min(takes, max(narrowestTakes, room))
+    }
+
+    /// The least the middle may be in a screen this wide. Once the takes
+    /// are at their narrowest it is the middle that gives way.
+    static func waveWidth(in width: CGFloat) -> CGFloat {
+        let room = (width - fixed - takesWidth(in: width)).rounded(.down)
+        return min(narrowestWave, max(leastWave, room))
+    }
+
+    /// The narrowest screen in which nothing is cut off at the right.
+    static let narrowest = fixed + narrowestTakes + leastWave
+}
+
+// MARK: - A take's row
+
+enum RecordTakeRows {
+    /// The small plate after a take's name.
+    enum Badge: Equatable {
+        /// What kind of take the film's is: "VOICE CHANGED".
+        case film(String)
+        case approved, rejected
+        case recording, getReady
+
+        var text: String {
+            switch self {
+            case .film(let words): return words
+            case .approved: return "APPROVED"
+            case .rejected: return "REJECTED"
+            case .recording: return "RECORDING"
+            case .getReady: return "GET READY"
+            }
+        }
+    }
+
+    enum Action: Equatable { case listen, approve, reject, putBack }
+
+    /// A verdict is said before anything else; a take with none says what
+    /// kind it is, when it has a word for that.
+    static func badge(of take: RecordTakeState.Take) -> Badge? {
+        switch take.verdict {
+        case .approved: return .approved
+        case .rejected: return .rejected
+        case .undecided: return take.badge.isEmpty ? nil : .film(take.badge)
+        }
+    }
+
+    /// The take the film plays is only listened to: it is neither approved
+    /// nor rejected. A rejected take can only be put back.
+    static func actions(of take: RecordTakeState.Take) -> [Action] {
+        if take.verdict == .rejected { return [.putBack] }
+        if take.isInFilm { return [.listen] }
+        return [.listen, .approve, .reject]
+    }
+
+    /// The line under a take's waveform: "playing" while it is heard.
+    static func caption(of take: RecordTakeState.Take, isPlaying: Bool) -> String {
+        isPlaying ? "playing" : take.caption
+    }
+
+    /// "loudest so far −5.9 dB"; nothing before any sound has come in.
+    static func liveCaption(loudestDB: Double?, clipped: Bool) -> String {
+        guard let loudestDB else { return clipped ? "distorted" : "" }
+        return "loudest so far \(RecordTakeWords.decibels(loudestDB)) dB" + (clipped ? " · distorted" : "")
+    }
+
+    /// The line on the scene's picture: where it is, then who speaks.
+    /// "The Shadow Screen · Narrator, man, 55"
+    static func stillCaption(scene: RecordTakeState.SceneCard, person: RecordTakeState.Person) -> String {
+        var who = person.name
+        if !person.detail.isEmpty {
+            let detail = person.detail.prefix(1).lowercased() + person.detail.dropFirst()
+            who = who.isEmpty ? person.detail : "\(who), \(detail)"
+        }
+        return [scene.caption, who].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// What a take is called when it is read out: "Take 2, 0:05.3, approved".
+    static func spoken(_ take: RecordTakeState.Take) -> String {
+        var parts = [take.title, RecordTakeWords.length(take.seconds)]
+        switch take.verdict {
+        case .approved: parts.append("approved")
+        case .rejected: parts.append("rejected")
+        case .undecided: break
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - The line to say
+
+enum RecordTakeWordsSize {
+    /// The line to say at the size it starts at, in a prompter as wide as
+    /// the drawing's.
+    static let drawn: CGFloat = 46
+    /// How wide the prompter is in the drawing (a screen 1440 points wide).
+    static let drawnWidth: CGFloat = 725
+    /// Each step is this much larger than the one before.
+    static let ratio = 1.18
+    /// The lines before and after, in the drawing.
+    static let drawnCue: CGFloat = 17
+
+    /// How much of the drawing's size a prompter this wide is written at:
+    /// smaller in a narrow window, a little larger in a wide one.
+    static func room(width: CGFloat) -> CGFloat {
+        guard width.isFinite, width > 0 else { return 1 }
+        return min(1.3, max(0.6, width / drawnWidth))
+    }
+
+    /// The size the line to say is asked for at a step, in a prompter this
+    /// wide. A step outside the ones there are is held at the end.
+    static func points(step: Int, width: CGFloat) -> CGFloat {
+        let steps = RecordTakeState.wordsSizes
+        let held = min(steps.upperBound, max(steps.lowerBound, step))
+        return (drawn * CGFloat(pow(ratio, Double(held))) * room(width: width)).rounded()
+    }
+
+    /// The size of the line before and the line after. They do not grow
+    /// with the steps: only the line to say does.
+    static func cuePoints(width: CGFloat) -> CGFloat {
+        min(drawnCue, max(12, (drawnCue * room(width: width)).rounded()))
+    }
+
+    static func canGrow(_ step: Int) -> Bool { step < RecordTakeState.wordsSizes.upperBound }
+    static func canShrink(_ step: Int) -> Bool { step > RecordTakeState.wordsSizes.lowerBound }
+}
+
+enum RecordTakePrompter {
+    /// One way of laying the prompter out.
+    struct Try: Hashable {
+        var points: CGFloat
+        var showsBefore: Bool
+        var showsAfter: Bool
+    }
+
+    /// The line to say is never written smaller than this; in less room
+    /// than that takes, it scrolls.
+    static let smallest: CGFloat = 15
+    /// Each smaller size is this much of the one before.
+    static let shrink: CGFloat = 0.9
+
+    /// What is tried, in order, until one fits the room there is: the line
+    /// at the size asked for with the lines around it; then without the
+    /// next line; then without the line before; then the line by itself,
+    /// smaller and smaller. The line to say is never cut off.
+    static func tries(points: CGFloat, hasBefore: Bool, hasAfter: Bool) -> [Try] {
+        let asked = max(smallest, points)
+        var tries: [Try] = []
+        if hasBefore && hasAfter { tries.append(Try(points: asked, showsBefore: true, showsAfter: true)) }
+        if hasBefore { tries.append(Try(points: asked, showsBefore: true, showsAfter: false)) }
+        if hasAfter && !hasBefore { tries.append(Try(points: asked, showsBefore: false, showsAfter: true)) }
+        tries.append(Try(points: asked, showsBefore: false, showsAfter: false))
+        var size = asked
+        while size > smallest {
+            size = max(smallest, (size * shrink).rounded(.down))
+            tries.append(Try(points: size, showsBefore: false, showsAfter: false))
+        }
+        return tries
     }
 }
 
@@ -340,9 +504,9 @@ enum RecordTakeFaces {
         var format = false
         var sounds = false
         var allLines = false
-        /// The take in use above the new take.
+        /// The take in the film above the new take.
         var guide = false
-        /// Where the take in use ends, across the new take.
+        /// Where the take in the film ends, across the new take.
         var guideEnd = false
         /// The chosen take as it was recorded, above the take with its sound.
         var asRecorded = false
@@ -353,8 +517,14 @@ enum RecordTakeFaces {
         var rack = false
         var takeFigures = false
         var pickers = false
+        /// "Open in the Editor", at the right of the line while shaping.
         var openInEditor = false
-        var takesNote = false
+        /// The line to say, large, over the waveforms.
+        var prompter = false
+        /// The line in one row over the waveforms, while a take is chosen.
+        var line = false
+        /// A red row at the end of the takes for the one being recorded.
+        var liveTake = false
     }
 
     static func groups(for state: RecordTakeState) -> Groups {
@@ -377,7 +547,9 @@ enum RecordTakeFaces {
         groups.takeFigures = recording
         groups.pickers = !recording
         groups.openInEditor = !recording && state.canOpenInEditor
-        groups.takesNote = !groups.openInEditor
+        groups.prompter = recording && !groups.needsAccess
+        groups.line = !recording
+        groups.liveTake = state.isRecording || state.countdown != nil
         return groups
     }
 }

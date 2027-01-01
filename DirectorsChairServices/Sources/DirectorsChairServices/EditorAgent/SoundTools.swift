@@ -847,6 +847,8 @@ extension EditorToolHost {
         if let source = take.source { value["madeFrom"] = .string(source) }
         // DC-0199: a shaped take names the sound that was put on it.
         if let sound = take.sound { value["sound"] = .string(sound.name) }
+        // DC-0202: a recording kept with the line that has not been in the film.
+        if take.spare == true { value["spare"] = .bool(true) }
         // DC-0197: who made it, as it was recorded when the take was kept.
         let standing: TakeMakers.Standing = take.maker.map { .recorded($0) } ?? .notRecorded(.before)
         value["madeBy"] = .string(TakeMakers.words(for: standing).sentence)

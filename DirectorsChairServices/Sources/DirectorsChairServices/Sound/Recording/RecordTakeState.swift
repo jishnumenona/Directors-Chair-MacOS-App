@@ -93,8 +93,14 @@ public struct RecordTakeState: Equatable, Sendable {
         }
     }
 
-    /// One recording of this sitting.
+    /// One take of the line in the list: the take the film plays now, a
+    /// recording kept with the line on another day, or a recording of this
+    /// sitting.
     public struct Take: Equatable, Identifiable, Sendable {
+        /// What has been decided about a take (DC-0202). One take at most
+        /// is approved; approving one leaves the others as they are.
+        public enum Verdict: String, Sendable { case undecided, approved, rejected }
+
         public var id: String
         public var number: Int
         public var seconds: Double
@@ -105,11 +111,23 @@ public struct RecordTakeState: Equatable, Sendable {
         public var peakDB: Double
         /// A sentence when the take ended by itself (the microphone was unplugged).
         public var endedBecause: String?
-        /// What it is called when it is not a recording of this sitting:
-        /// "In use" for the take the line already had. nil = "Take n".
+        /// What it is called when it is not a recording: "In the film now"
+        /// for the take the line already had. nil = "Take n".
         public var name: String?
+        public var verdict: Verdict
+        /// The take the film plays now. It is listened to and shaped, but
+        /// it is neither approved nor rejected.
+        public var isInFilm: Bool
+        /// A word or two on what kind of take the film's is, in capitals:
+        /// "VOICED", "RECORDED", "VOICE CHANGED", "YOUR FILE". "" = none.
+        public var badge: String
+        /// One line under its waveform: "loudest −6.1 dB", "kept 30 Dec ·
+        /// loudest −7.0 dB", "Seed-VC · the take the film plays", "goes
+        /// into the film" once it is approved.
+        public var caption: String
         public init(id: String, number: Int, seconds: Double, wave: WaveformSummary, clipped: Bool = false,
-                    peakDB: Double = -120, endedBecause: String? = nil, name: String? = nil) {
+                    peakDB: Double = -120, endedBecause: String? = nil, name: String? = nil,
+                    verdict: Verdict = .undecided, isInFilm: Bool = false, badge: String = "", caption: String = "") {
             self.id = id
             self.number = number
             self.seconds = seconds
@@ -118,6 +136,10 @@ public struct RecordTakeState: Equatable, Sendable {
             self.peakDB = peakDB
             self.endedBecause = endedBecause
             self.name = name
+            self.verdict = verdict
+            self.isInFilm = isInFilm
+            self.badge = badge
+            self.caption = caption
         }
         public var title: String { name ?? "Take \(number)" }
     }
@@ -151,7 +173,8 @@ public struct RecordTakeState: Equatable, Sendable {
     public var title = ""
     /// "Record a take · Estate of Henry Okafor"
     public var subtitle = ""
-    /// "Recording take 3", "Take 2 of 3 · with effects", or "".
+    /// "Recording take 3", "Take 2 of 3 · with effects", "Take 2 approved ·
+    /// listening to take 3", or "".
     public var status = ""
     /// The status is a recording under way: drawn in red with a dot.
     public var statusIsLive = false
@@ -195,14 +218,19 @@ public struct RecordTakeState: Equatable, Sendable {
     // The takes
     public var guide: Guide?
     public var takes: [Take] = []
-    /// The take drawn large; nil while there is none.
+    /// The take being listened to, drawn large; nil while there is none.
     public var takeID: String?
     /// The chosen take with the sound on it; nil until it has been made, and
     /// while the sound is "as recorded".
     public var shaped: Shaped?
     /// The sound was changed and `shaped` is being made again.
     public var isShaping = false
-    public var takesNote = "Every take is kept until you close. Click one to hear it."
+    /// A few words under the list of takes. Markdown.
+    public var takesNote = "Every recording becomes a take here. Nothing in the film changes until you click **Use This Take**."
+    /// How large the line to say is written: a step, 0 where it starts.
+    public var wordsSize = 0
+    /// The steps the size of the words can take.
+    public static let wordsSizes = -2...4
     /// How many seconds the ruler and the waveforms span.
     public var spanSeconds: Double = 8
 
@@ -243,6 +271,11 @@ public struct RecordTakeState: Equatable, Sendable {
     public init() {}
 
     public var take: Take? { takes.first { $0.id == takeID } }
+    /// The approved take; nil when none is.
+    public var approved: Take? { takes.first { $0.verdict == .approved } }
+    /// The take "Use This Take" puts in the film: the approved one, or,
+    /// when none is approved, the one being listened to.
+    public var toUse: Take? { approved ?? take }
 }
 
 // MARK: - The fast part
@@ -300,7 +333,25 @@ public struct RecordTakeActions {
     public var play: () -> Void = {}
     public var toStart: () -> Void = {}
     public var seek: (Double) -> Void = { _ in }
+    /// Listens to a take of the list: it is drawn large and played from its start.
     public var chooseTake: (String) -> Void = { _ in }
+    /// Approves a take, or takes the mark off the approved one. Another
+    /// take that was approved is undecided again.
+    public var approveTake: (String) -> Void = { _ in }
+    /// Rejects a take: it is struck out, passed over, and let go on close.
+    public var rejectTake: (String) -> Void = { _ in }
+    /// Puts a rejected take back among the undecided ones.
+    public var putBackTake: (String) -> Void = { _ in }
+    /// The A key: approves the take being listened to.
+    public var approveChosen: () -> Void = {}
+    /// The Delete key: rejects the take being listened to.
+    public var rejectChosen: () -> Void = {}
+    /// The up arrow (-1) and the down arrow (+1): the take above or below
+    /// becomes the one listened to, passing over rejected ones. It is not played.
+    public var chooseNeighbour: (Int) -> Void = { _ in }
+    /// Larger (+1) or smaller (-1) words for the line to say: the two A
+    /// buttons, Command-plus and Command-minus.
+    public var resizeWords: (Int) -> Void = { _ in }
 
     /// A one-click sound or a saved one, by name.
     public var chooseSound: (String) -> Void = { _ in }

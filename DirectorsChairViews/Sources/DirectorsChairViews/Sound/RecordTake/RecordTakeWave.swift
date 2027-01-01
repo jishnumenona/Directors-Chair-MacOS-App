@@ -1,8 +1,10 @@
 // DirectorsChairViews/Sound/RecordTake/RecordTakeWave.swift
 //
-// DC-0199: the middle of the "Record a take" screen: the ruler, the take
-// in use as a guide, the large waveform of the take being recorded or
-// shaped, the row of takes, and the level meter beside them.
+// DC-0199: the waveforms of the "Record a take" screen: the ruler, the take
+// in the film as a guide, the large waveform of the take being recorded or
+// shaped, and the level meter beside them. The takes themselves are in the
+// column on the left (RecordTakeTakes), the line to say over the waveforms
+// (RecordTakePrompter).
 
 import DirectorsChairServices
 import SwiftUI
@@ -88,30 +90,50 @@ struct RTLane<Content: View>: View {
     }
 }
 
-/// The small lane on top: the take in use while recording, the chosen take
-/// as it was recorded while shaping.
+/// A lane's label on a small plate of the lane's own colour, so the
+/// waveform behind it does not run through the words.
+struct RTLaneLabel: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        RTLook.cap(text, color: color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4).fill(RTLook.lane))
+    }
+}
+
+/// The small lane on top: the take in the film while recording, the chosen
+/// take as it was recorded while shaping.
 struct RTSmallLane: View, Equatable {
     let label: String
     let wave: WaveformSummary
     let span: Double
     var amplitude = 0.62
+    var height: CGFloat = RTSmallLane.asRecorded
+
+    /// The guide under the line to say, and the take as it was recorded, as drawn.
+    static let guide: CGFloat = 52
+    static let asRecorded: CGFloat = 56
 
     nonisolated static func == (lhs: RTSmallLane, rhs: RTSmallLane) -> Bool {
-        lhs.label == rhs.label && lhs.span == rhs.span && lhs.amplitude == rhs.amplitude && lhs.wave == rhs.wave
+        lhs.label == rhs.label && lhs.span == rhs.span && lhs.amplitude == rhs.amplitude && lhs.height == rhs.height
+            && lhs.wave == rhs.wave
     }
 
     var body: some View {
         RTLane {
             ZStack(alignment: .topLeading) {
                 RTBars(wave: wave, span: span, color: RTLook.guideWave, amplitude: amplitude).equatable()
-                RTLook.cap(label, color: RTLook.dim).padding(.leading, 10).padding(.top, 6)
+                RTLaneLabel(text: label, color: RTLook.dim).padding(.leading, 8).padding(.top, 4)
             }
         }
-        .frame(height: 64)
+        .frame(height: height)
     }
 
-    /// "GUIDE · THE TAKE IN USE · Gemini 3.8 Flash TTS": the first part of
-    /// the guide's label in capitals, who made it as it is written.
+    /// "GUIDE · THE TAKE IN THE FILM": the first part of the guide's label
+    /// in capitals; anything after it (who made the take) as it is written.
     static func guideLabel(_ label: String) -> String {
         let parts = label.components(separatedBy: " · ")
         guard let first = parts.first, !first.isEmpty else { return "GUIDE" }
@@ -125,6 +147,15 @@ struct RTBigLane: View {
     let state: RecordTakeState
     let live: RecordTakeLive
     let seek: (Double) -> Void
+
+    /// How tall the lane is under the line to say, as drawn. While a take
+    /// is being shaped it takes the room there is.
+    static let whileRecording: CGFloat = 104
+
+    /// The count before a take, as large as the lane lets it be.
+    static func countPoints(height: CGFloat) -> CGFloat {
+        min(140, max(28, (height * 0.7).rounded()))
+    }
 
     /// What the lane is drawing just now.
     struct Showing: Equatable {
@@ -191,10 +222,10 @@ struct RTBigLane: View {
                             .frame(width: 2, height: height)
                             .offset(x: min(width - 2, max(0, at / span * width)))
                     }
-                    RTLook.cap(showing.label, color: showing.labelColor).padding(.leading, 10).padding(.top, 8)
+                    RTLaneLabel(text: showing.label, color: showing.labelColor).padding(.leading, 8).padding(.top, 6)
                     if let count = state.countdown {
                         Text("\(count)")
-                            .font(RTLook.mono(140, weight: .semibold))
+                            .font(RTLook.mono(Self.countPoints(height: height), weight: .semibold))
                             .foregroundColor(RTLook.text.opacity(0.92))
                             .frame(width: width, height: height)
                             .accessibilityIdentifier("record-take-countdown")
@@ -225,7 +256,7 @@ struct RTBigLane: View {
     }
 
     private func guideEnd(at x: Double, seconds: Double, width: Double, height: Double) -> some View {
-        let label = "\(RecordTakeWords.length(seconds)) · where the take in use ends"
+        let label = "\(RecordTakeWords.length(seconds)) · where the take in the film ends"
         let fitsOnLeft = x > 232
         return ZStack(alignment: .topLeading) {
             Path { path in
@@ -238,163 +269,6 @@ struct RTBigLane: View {
                 .frame(width: 224, alignment: fitsOnLeft ? .trailing : .leading)
                 .offset(x: fitsOnLeft ? x - 232 : x + 8, y: height - 22)
         }
-    }
-}
-
-// MARK: - The takes
-
-/// A button that looks only like what is drawn inside it, whether or not
-/// it can be pressed just now: the earlier takes stay bright while another
-/// is being recorded, as drawn.
-struct RTAsDrawnStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
-    }
-}
-
-/// The row of takes. While a take is being recorded its card grows with
-/// it; at any other time the row stands still, whatever the playhead does.
-struct RTTakeCards: View, Equatable {
-    let state: RecordTakeState
-    /// The take being recorded: its waveform, its length, whether it
-    /// distorted. Empty when nothing is being recorded.
-    let liveWave: WaveformSummary
-    let liveSeconds: Double
-    let liveClipped: Bool
-    let actions: RecordTakeActions
-
-    init(state: RecordTakeState, live: RecordTakeLive, actions: RecordTakeActions) {
-        self.state = state
-        self.liveWave = state.isRecording ? live.wave : WaveformSummary(secondsPerSlice: 0.01, low: [], high: [])
-        self.liveSeconds = state.isRecording ? live.seconds : 0
-        self.liveClipped = state.isRecording && live.clipped
-        self.actions = actions
-    }
-
-    nonisolated static func == (lhs: RTTakeCards, rhs: RTTakeCards) -> Bool {
-        lhs.liveSeconds == rhs.liveSeconds && lhs.liveClipped == rhs.liveClipped && lhs.state == rhs.state
-            && lhs.liveWave == rhs.liveWave
-    }
-
-    var body: some View {
-        let groups = RecordTakeFaces.groups(for: state)
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                cards
-                trailing(groups, narrow: false)
-            }
-            HStack(spacing: 8) {
-                // More takes than fit: the row scrolls, and the chosen take is brought into view.
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal, showsIndicators: false) { cards }
-                        .onAppear { reader.scrollTo(state.isRecording ? "live" : state.takeID ?? "", anchor: .center) }
-                        .onChange(of: state.takeID) { _, id in
-                            withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo(id ?? "", anchor: .center) }
-                        }
-                        .onChange(of: state.isRecording) { _, recording in
-                            if recording { reader.scrollTo("live", anchor: .trailing) }
-                        }
-                }
-                trailing(groups, narrow: true).layoutPriority(1)
-            }
-        }
-        .frame(height: RTTakeCard.height)
-        .padding(.bottom, 10)
-    }
-
-    private var cards: some View {
-        HStack(spacing: 8) {
-            ForEach(state.takes) { take in
-                let chosen = !state.isRecording && state.countdown == nil && take.id == state.takeID
-                Button { actions.chooseTake(take.id) } label: {
-                    RTTakeCard(title: take.title, length: RecordTakeWords.length(take.seconds), wave: take.wave,
-                               span: max(0.1, state.spanSeconds), look: chosen ? .chosen : .plain,
-                               clipped: take.clipped, endedBecause: take.endedBecause)
-                        .equatable()
-                }
-                .buttonStyle(RTAsDrawnStyle())
-                .disabled(state.isRecording)
-                .help(take.endedBecause ?? (take.clipped ? "This take distorted somewhere. Click to hear it."
-                                                         : "Click to hear this take and shape its sound"))
-                .accessibilityLabel("\(take.title), \(RecordTakeWords.length(take.seconds))")
-                .accessibilityAddTraits(chosen ? .isSelected : [])
-                .accessibilityIdentifier("record-take-card-\(take.number)")
-                .id(take.id)
-            }
-            if state.isRecording {
-                RTTakeCard(title: "Take \(state.takeNumber)", length: RecordTakeWords.length(liveSeconds), wave: liveWave,
-                           span: max(0.1, state.spanSeconds), look: .live, clipped: liveClipped, endedBecause: nil)
-                    .accessibilityIdentifier("record-take-card-live")
-                    .id("live")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func trailing(_ groups: RecordTakeFaces.Groups, narrow: Bool) -> some View {
-        if groups.openInEditor {
-            if !narrow { Spacer(minLength: 0) }
-            Button("Open in the Editor") { actions.openInEditor() }
-                .buttonStyle(RTButtonStyle())
-                .help("Open this take in the waveform editor, to trim it or mend a word")
-                .accessibilityIdentifier("record-take-open-editor")
-        } else {
-            let note = Text(state.takes.isEmpty && !state.isRecording
-                            ? "Each recording is kept here as a take until you close." : state.takesNote)
-                .font(.system(size: 10)).foregroundColor(RTLook.dim).lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-            if narrow {
-                note.frame(width: 150, alignment: .leading).padding(.leading, 6)
-            } else {
-                // Wraps as drawn beside three cards; asks for no more than that to count as fitting.
-                note.frame(minWidth: 120, idealWidth: 160, maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
-            }
-        }
-    }
-}
-
-struct RTTakeCard: View, Equatable {
-    enum Look { case plain, chosen, live }
-    let title: String
-    let length: String
-    let wave: WaveformSummary
-    let span: Double
-    let look: Look
-    let clipped: Bool
-    let endedBecause: String?
-
-    nonisolated static func == (lhs: RTTakeCard, rhs: RTTakeCard) -> Bool {
-        lhs.title == rhs.title && lhs.length == rhs.length && lhs.span == rhs.span && lhs.look == rhs.look
-            && lhs.clipped == rhs.clipped && lhs.endedBecause == rhs.endedBecause && lhs.wave == rhs.wave
-    }
-
-    static let height: CGFloat = 74
-
-    var body: some View {
-        let tint: Color = look == .live ? RTLook.redText : look == .chosen ? RTLook.accent : RTLook.text
-        let waveColor: Color = look == .live ? RTLook.redWave : look == .chosen ? RTLook.accent : RTLook.cardWave
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(tint)
-                if clipped {
-                    Circle().fill(RTLook.red).frame(width: 6, height: 6).accessibilityLabel("Distorted")
-                }
-                if endedBecause != nil {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundColor(RTLook.amber)
-                }
-                Spacer(minLength: 4)
-                Text(length).font(RTLook.mono(10)).foregroundColor(look == .live ? RTLook.redText : RTLook.soft)
-            }
-            RTBars(wave: wave, span: span, color: waveColor, amplitude: 0.9).equatable().frame(height: 26)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(width: 186, height: RTTakeCard.height, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 9)
-            .fill(look == .live ? RTLook.liveCard : look == .chosen ? RTLook.chosenCard : RTLook.card))
-        .overlay(RoundedRectangle(cornerRadius: 9)
-            .stroke(look == .live ? RTLook.red : look == .chosen ? RTLook.accent : RTLook.line(0.07), lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 9))
     }
 }
 

@@ -140,6 +140,116 @@ final class LineSoundTests: XCTestCase {
         XCTAssertTrue(book().takes.isEmpty, "nothing was kept, because nothing was done")
     }
 
+    // MARK: Takes kept without being used (DC-0202)
+
+    private func spare(_ name: String, seed: UInt64, seconds: Double = 1) throws -> URL {
+        try VoiceFX.write([VoiceFX.voiceLike(seconds: seconds, sampleRate: 48_000, seed: seed)], sampleRate: 48_000, bitDepth: 24,
+                          to: outside.appendingPathComponent(name))
+    }
+
+    func testTakesNotUsedAreKeptWithTheLineAndTheFilmIsNotChanged() throws {
+        try voiceTheLine()
+        let film = try Data(contentsOf: takeFile)
+        let first = try spare("take-1.wav", seed: 5)
+        let second = try spare("take-3.wav", seed: 7)
+        let gone = outside.appendingPathComponent("gone.wav")
+        let kept = try LineSound.keepSpares([.init(file: first, microphone: "Studio Microphone"), .init(file: gone, microphone: ""),
+                                             .init(file: second, microphone: "")], for: line(), projectFolder: project)
+
+        XCTAssertEqual(kept.map(\.id), ["take-2", "take-3"], "a recording whose file is gone is passed over")
+        XCTAssertEqual(try Data(contentsOf: takeFile), film, "the film plays what it played")
+        let takes = book().takes
+        XCTAssertEqual(takes.map(\.kind), ["voiced", "recorded", "recorded"])
+        XCTAssertEqual(takes[0].note, "As it was", "the take the film plays is kept first, so the line's takes hold it")
+        XCTAssertEqual(book().current, takes[0].id)
+        XCTAssertEqual(takes.map(\.spare), [nil, true, true])
+        XCTAssertEqual(takes.map(\.note), ["As it was", "Recorded with Studio Microphone", "Recorded in the app"])
+        XCTAssertEqual(takes[1].maker?.service, TakeMakers.microphoneService)
+        XCTAssertEqual(try Data(contentsOf: file(takes[1])), try Data(contentsOf: first), "kept exactly as it was recorded")
+        XCTAssertEqual(SoundTakes.spares(line: uuid, projectFolder: project).map(\.id), ["take-2", "take-3"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path), "the recording handed over is only read")
+
+        XCTAssertTrue(try LineSound.keepSpares([.init(file: gone, microphone: "")], for: line(), projectFolder: project).isEmpty)
+        XCTAssertEqual(book().takes.count, 3)
+    }
+
+    func testAKeptTakeIsUsedAndIsNoSpareAnyMore() throws {
+        try voiceTheLine()
+        let first = try spare("take-1.wav", seed: 5)
+        let second = try spare("take-2.wav", seed: 7)
+        try LineSound.keepSpares([.init(file: first, microphone: "Studio Microphone"), .init(file: second, microphone: "Studio Microphone")],
+                                 for: line(), projectFolder: project)
+
+        let used = try LineSound.use(kept: "take-2", sound: .asRecorded, for: line(), projectFolder: project)
+        XCTAssertEqual(used.path, takePath)
+        XCTAssertEqual(try Data(contentsOf: takeFile), try Data(contentsOf: first), "the line plays the kept recording itself")
+        XCTAssertEqual(book().current, "take-2")
+        XCTAssertEqual(used.kept?.id, "take-1", "the take the line had is among its takes")
+        XCTAssertNil(used.take.spare)
+        XCTAssertEqual(SoundTakes.spares(line: uuid, projectFolder: project).map(\.id), ["take-3"])
+
+        let shaped = try LineSound.use(kept: "take-3", sound: .warmNarrator, for: line(), projectFolder: project)
+        let takes = book().takes
+        XCTAssertEqual(takes.map(\.kind), ["voiced", "recorded", "recorded", "shaped"])
+        XCTAssertEqual(takes[3].source, "take-3", "the sound went on a copy; the recording stays as it was recorded")
+        XCTAssertEqual(book().current, takes[3].id)
+        XCTAssertEqual(shaped.sound?.name, "Warm narrator")
+        XCTAssertEqual(try Data(contentsOf: file(takes[2])), try Data(contentsOf: second))
+        XCTAssertTrue(SoundTakes.spares(line: uuid, projectFolder: project).isEmpty, "a take that has been in the film is no spare")
+
+        XCTAssertThrowsError(try LineSound.use(kept: "take-99", sound: .asRecorded, for: line(), projectFolder: project)) {
+            XCTAssertEqual(($0 as? SoundDesk.Problem)?.message, "That take is no longer among this line's takes.")
+        }
+    }
+
+    func testARejectedSpareIsLetGoAndNoOtherTakeCanBe() throws {
+        try voiceTheLine()
+        let film = try Data(contentsOf: takeFile)
+        try LineSound.keepSpares([.init(file: try spare("take-1.wav", seed: 5), microphone: ""),
+                                  .init(file: try spare("take-2.wav", seed: 7), microphone: "")], for: line(), projectFolder: project)
+        let going = file(book().takes[1])
+
+        let went = try SoundTakes.discardSpares(["take-1", "take-2", "take-99"], line: uuid, projectFolder: project)
+        XCTAssertEqual(went, ["take-2"], "only a spare is ever removed: not the take the film plays, not a take that is not there")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: going.path))
+        XCTAssertEqual(book().takes.map(\.id), ["take-1", "take-3"])
+        XCTAssertEqual(book().current, "take-1")
+        XCTAssertEqual(try Data(contentsOf: takeFile), film)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file(book().takes[0]).path))
+
+        // A spare that became the take in use cannot be let go either.
+        _ = try LineSound.use(kept: "take-3", sound: .asRecorded, for: line(), projectFolder: project)
+        XCTAssertTrue(try SoundTakes.discardSpares(["take-3"], line: uuid, projectFolder: project).isEmpty)
+        XCTAssertEqual(book().takes.map(\.id), ["take-1", "take-3"])
+    }
+
+    func testSparesOnALineNeverVoicedDoNotHideItsFirstTake() throws {
+        try LineSound.keepSpares([.init(file: try spare("take-1.wav", seed: 5), microphone: "")], for: line(hasTake: false),
+                                 projectFolder: project)
+        XCTAssertEqual(book().takes.map(\.kind), ["recorded"])
+        XCTAssertNil(book().current, "the line has no take: the spare is not in the film")
+
+        // The line is voiced afterwards. Before that take is replaced it is
+        // kept, though the book is not empty.
+        try voiceTheLine()
+        try SoundTakes.keepFirst(of: line(), projectFolder: project)
+        XCTAssertEqual(book().takes.map(\.kind), ["recorded", "voiced"])
+        XCTAssertEqual(book().current, "take-2")
+        XCTAssertTrue(SoundTakes.sameSound(takeFile, file(book().takes[1])))
+        try SoundTakes.keepFirst(of: line(), projectFolder: project)
+        XCTAssertEqual(book().takes.count, 2, "and it is kept once")
+    }
+
+    func testWhatIsSaidAboutTheTakesLeftOver() {
+        XCTAssertNil(LineSound.said(kept: 0, removed: 0))
+        XCTAssertEqual(LineSound.said(kept: 1, removed: 0), "1 take you did not use is kept with this line, for another day.")
+        XCTAssertEqual(LineSound.said(kept: 3, removed: 1),
+                       "3 takes you did not use are kept with this line, for another day. 1 kept take you rejected was let go.")
+        XCTAssertEqual(LineSound.said(kept: 0, removed: 2), "2 kept takes you rejected were let go.")
+        XCTAssertEqual(TakeMakers.badge(for: .noTake), "")
+        XCTAssertEqual(TakeMakers.badge(for: .recorded(TakeMakers.recorded(with: "Studio Microphone"))), "RECORDED")
+    }
+
     // MARK: A sound on the take in use
 
     func testASoundOnAVoicedTakeGoesOnTheTakeAsItWas() throws {

@@ -49,6 +49,27 @@ public struct RecordTakeOpening {
     /// Opened to shape the take the line has, not to record: the
     /// microphone stays closed until record is pressed.
     public var startsShaping: Bool
+    /// What kind of take the line plays now, in a word or two in capitals
+    /// ("VOICED", "RECORDED", "VOICE CHANGED", "YOUR FILE"). "" when not known.
+    public var guideBadge = ""
+    /// Recordings kept with the line on another day without being used in
+    /// the film (DC-0202), oldest first. They are listed as takes again.
+    public var spares: [Spare] = []
+
+    /// A recording kept with the line, never yet in the film.
+    public struct Spare: Equatable, Sendable {
+        /// Its id among the line's takes ("take-7").
+        public var id: String
+        public var file: URL
+        public var microphone: String
+        public var made: Date?
+        public init(id: String, file: URL, microphone: String = "", made: Date? = nil) {
+            self.id = id
+            self.file = file
+            self.microphone = microphone
+            self.made = made
+        }
+    }
 
     public init(line: SoundDesk.Line, projectTitle: String = "", scene: RecordTakeState.SceneCard = .init(),
                 person: RecordTakeState.Person = .init(), before: RecordTakeState.Neighbour? = nil,
@@ -76,6 +97,32 @@ public enum RecordTakeCommit: Equatable, Sendable {
     case recording(URL, microphone: String, sound: VoiceSound)
     /// A sound for the take the line already has.
     case sound(VoiceSound)
+    /// A recording kept with the line on another day, by its id among the
+    /// line's takes, with the sound to put on it.
+    case kept(String, sound: VoiceSound)
+}
+
+/// What is left when the screen closes (DC-0202): the recordings that were
+/// neither used nor rejected, which stay with the line, and the kept
+/// recordings that were rejected, which are let go.
+public struct RecordTakeLeftovers: Equatable, Sendable {
+    public struct Recording: Equatable, Sendable {
+        public var file: URL
+        public var microphone: String
+        public init(file: URL, microphone: String) {
+            self.file = file
+            self.microphone = microphone
+        }
+    }
+    /// Recordings of this sitting to keep with the line, in the order they were made.
+    public var keep: [Recording] = []
+    /// Ids, among the line's takes, of kept recordings that were rejected.
+    public var remove: [String] = []
+    public init(keep: [Recording] = [], remove: [String] = []) {
+        self.keep = keep
+        self.remove = remove
+    }
+    public var isEmpty: Bool { keep.isEmpty && remove.isEmpty }
 }
 
 // MARK: - Small pieces that can be stood in for
@@ -260,6 +307,10 @@ public final class RecordTakeDesk: ObservableObject {
         var microphone: String
         /// The take the line already had, not a recording of this sitting.
         var isOriginal: Bool
+        var verdict: RecordTakeState.Take.Verdict = .undecided
+        /// For a recording kept with the line on another day: its id among the line's takes.
+        var kept: String?
+        var made: Date?
     }
 
     /// Where the screen's choices are remembered, in the app's settings.
@@ -270,6 +321,7 @@ public final class RecordTakeDesk: ObservableObject {
         public static let hearsLineBefore = "recordTake.hearsLineBefore"
         public static let showsGuide = "recordTake.showsGuide"
         public static let savedSounds = "recordTake.savedSounds"
+        public static let wordsSize = "recordTake.wordsSize"
     }
 
     /// A take shorter than this is a slip of the finger, not a take.
@@ -292,6 +344,10 @@ public final class RecordTakeDesk: ObservableObject {
     /// The take was put on the line. The desk closes itself after this.
     public var onUsed: ((LineSound.Used) -> Void)?
     public var onClose: (() -> Void)?
+    /// Called once as the screen closes, before this sitting's files are
+    /// removed, when there are recordings to keep with the line or kept
+    /// ones to let go. Whoever opened the desk does the keeping.
+    public var onLeftovers: ((RecordTakeLeftovers) -> Void)?
     /// "Open in the Editor": the take is used first, then this is called.
     public var onOpenInEditor: (() -> Void)?
     /// "Use for all of …'s lines…": handed the sound as it is set now.
@@ -344,6 +400,9 @@ public final class RecordTakeDesk: ObservableObject {
     /// The take has been heard playing since its turn came.
     private var takeHeard = false
     private var loaded: String?
+    /// The take that was put on the line: it is not kept a second time on closing.
+    private var usedID: String?
+    private var wordsSize: Int
     private var settingSound = false
     private var editorWanted = false
 
@@ -359,6 +418,8 @@ public final class RecordTakeDesk: ObservableObject {
         countsIn = parts.defaults.object(forKey: Key.countsIn) as? Bool ?? true
         hearsLineBefore = parts.defaults.object(forKey: Key.hearsLineBefore) as? Bool ?? false
         showsGuide = parts.defaults.object(forKey: Key.showsGuide) as? Bool ?? true
+        let sizes = RecordTakeState.wordsSizes
+        wordsSize = min(sizes.upperBound, max(sizes.lowerBound, parts.defaults.integer(forKey: Key.wordsSize)))
         if let data = parts.defaults.data(forKey: Key.savedSounds),
            let kept = try? JSONDecoder().decode([VoiceSound].self, from: data) {
             saved = kept
@@ -383,6 +444,7 @@ public final class RecordTakeDesk: ObservableObject {
         }
         readGuide()
         readOriginal()
+        readSpares()
         if let work = loudnessOfOthers {
             pending.append(Task { [weak self] in
                 let found = await Task.detached(priority: .utility) { work() }.value
@@ -400,11 +462,15 @@ public final class RecordTakeDesk: ObservableObject {
         refresh()
     }
 
-    /// Stops everything and removes this sitting's recordings. Nothing in
-    /// the project is changed by closing.
+    /// Stops everything and removes this sitting's recordings. The line's
+    /// take is not changed by closing. Recordings that were neither used
+    /// nor rejected are handed to `onLeftovers` first, to be kept with the
+    /// line, with the kept recordings that were rejected, to be let go.
     public func close() {
         guard !closed else { return }
         closed = true
+        let leftovers = self.leftovers
+        if !leftovers.isEmpty { onLeftovers?(leftovers) }
         cancelTimer?()
         cancelTimer = nil
         shapeTask?.cancel()
@@ -421,6 +487,14 @@ public final class RecordTakeDesk: ObservableObject {
         watch = nil
         try? FileManager.default.removeItem(at: parts.scratch)
         onClose?()
+    }
+
+    /// What closing now would keep with the line, and let go.
+    public var leftovers: RecordTakeLeftovers {
+        RecordTakeLeftovers(
+            keep: takes.filter { !$0.isOriginal && $0.kept == nil && $0.verdict != .rejected && $0.id != usedID }
+                .map { .init(file: $0.file, microphone: $0.microphone) },
+            remove: takes.filter { $0.verdict == .rejected && $0.id != usedID }.compactMap(\.kept))
     }
 
     /// Waits for work begun off the main thread (reading the guide, making
@@ -637,7 +711,7 @@ public final class RecordTakeDesk: ObservableObject {
         }
         stopScene()
         parts.preview.pause()
-        recordingNumber = (takes.filter { !$0.isOriginal }.map(\.number).max() ?? 0) + 1
+        recordingNumber = recordingNumberNext
         let hear = (hearsLineBefore || hearBeforeOnce) && opening.takeBefore != nil
         hearBeforeOnce = false
         if hear, let before = opening.takeBefore {
@@ -761,6 +835,7 @@ public final class RecordTakeDesk: ObservableObject {
                                   seconds: take.seconds, wave: take.waveform, clipped: take.clipped, peakDB: take.peakDB,
                                   ended: take.end.sentence, microphone: recordingMicrophone, isOriginal: false)
             takes.append(sitting)
+            inOrder()
             choose(take: sitting.id, play: false)
         }
         if let sentence = take.end.sentence { problem = sentence }
@@ -789,8 +864,93 @@ public final class RecordTakeDesk: ObservableObject {
     // MARK: Takes and listening
 
     public func chooseTake(_ id: String) {
-        guard phase == .idle else { return }
+        guard phase == .idle, takes.first(where: { $0.id == id })?.verdict != .rejected else { return }
         choose(take: id, play: true)
+        refresh()
+    }
+
+    // MARK: Approving and rejecting (DC-0202)
+
+    /// Approves a take, or takes the mark off when it is the approved one.
+    /// One take at most is approved: another that was goes back to
+    /// undecided, and no take is rejected by this. The take the film plays
+    /// now is not approved: it is already in the film.
+    public func approveTake(_ id: String) {
+        guard phase == .idle, !committing, let index = takes.firstIndex(where: { $0.id == id }),
+              !takes[index].isOriginal else { return }
+        let was = takes[index].verdict
+        for other in takes.indices where takes[other].verdict == .approved { takes[other].verdict = .undecided }
+        takes[index].verdict = was == .approved ? .undecided : .approved
+        problem = nil
+        refresh()
+    }
+
+    /// Rejects a take. It stays in the list, struck out, until the screen
+    /// closes, and can be put back until then. When it was the one being
+    /// listened to, the nearest take that is not rejected takes its place.
+    public func rejectTake(_ id: String) {
+        guard phase == .idle, !committing, let index = takes.firstIndex(where: { $0.id == id }),
+              !takes[index].isOriginal, takes[index].verdict != .rejected else { return }
+        takes[index].verdict = .rejected
+        if takeID == id {
+            let below = takes[(index + 1)...].first { $0.verdict != .rejected }
+            let above = takes[..<index].last { $0.verdict != .rejected }
+            if let next = below ?? above {
+                choose(take: next.id, play: false)
+            } else {
+                stopScene()
+                parts.preview.pause()
+                parts.preview.unload()
+                loaded = nil
+                takeID = nil
+                shaped = nil
+            }
+        }
+        refresh()
+    }
+
+    /// A rejected take is undecided again.
+    public func putBackTake(_ id: String) {
+        guard !committing, let index = takes.firstIndex(where: { $0.id == id }), takes[index].verdict == .rejected else { return }
+        takes[index].verdict = .undecided
+        if takeID == nil, phase == .idle { choose(take: id, play: false) }
+        refresh()
+    }
+
+    public func approveChosen() {
+        if let id = takeID { approveTake(id) }
+    }
+
+    public func rejectChosen() {
+        if let id = takeID { rejectTake(id) }
+    }
+
+    /// The take above (-1) or below (+1) the one being listened to, passing
+    /// over rejected ones. It is drawn large and not played.
+    public func chooseNeighbour(_ step: Int) {
+        guard phase == .idle, step != 0 else { return }
+        let open = takes.filter { $0.verdict != .rejected }
+        guard !open.isEmpty else { return }
+        guard let now = open.firstIndex(where: { $0.id == takeID }) else {
+            choose(take: (step > 0 ? open.first : open.last)?.id ?? open[0].id, play: false)
+            refresh()
+            return
+        }
+        let wanted = min(open.count - 1, max(0, now + (step > 0 ? 1 : -1)))
+        guard wanted != now else { return }
+        choose(take: open[wanted].id, play: false)
+        refresh()
+    }
+
+    // MARK: The size of the words
+
+    /// Larger or smaller words for the line to say. Remembered.
+    public func resizeWords(_ step: Int) {
+        let sizes = RecordTakeState.wordsSizes
+        let wanted = min(sizes.upperBound, max(sizes.lowerBound, wordsSize + (step > 0 ? 1 : step < 0 ? -1 : 0)))
+        guard wanted != wordsSize else { return }
+        wordsSize = wanted
+        parts.defaults.set(wanted, forKey: Key.wordsSize)
         refresh()
     }
 
@@ -957,6 +1117,9 @@ public final class RecordTakeDesk: ObservableObject {
     }
 
     private var chosen: Sitting? { takes.first { $0.id == takeID } }
+    private var approved: Sitting? { takes.first { $0.verdict == .approved } }
+    /// The take "Use This Take" puts on the line.
+    private var toUse: Sitting? { approved ?? chosen }
 
     // MARK: The sound
 
@@ -1073,7 +1236,8 @@ public final class RecordTakeDesk: ObservableObject {
 
     // MARK: Using the take
 
-    /// Puts the chosen take on the line: with the sound when "with
+    /// Puts a take on the line: the approved one, or, when none is
+    /// approved, the one being listened to. With the sound when "with
     /// effects" is what is being heard, as it was recorded otherwise.
     public func useThisTake() {
         use(thenEdit: false)
@@ -1084,7 +1248,7 @@ public final class RecordTakeDesk: ObservableObject {
     }
 
     private func use(thenEdit: Bool) {
-        guard let take = chosen, phase == .idle, !committing else { return }
+        guard let take = toUse, phase == .idle, !committing else { return }
         stopScene()
         parts.preview.pause()
         let wanted = side == .asRecorded ? VoiceSound.asRecorded : sound
@@ -1099,7 +1263,8 @@ public final class RecordTakeDesk: ObservableObject {
             return
         }
         let what: RecordTakeCommit = take.isOriginal ? .sound(wanted)
-                                                     : .recording(take.file, microphone: take.microphone, sound: wanted)
+            : take.kept.map { .kept($0, sound: wanted) } ?? .recording(take.file, microphone: take.microphone, sound: wanted)
+        let id = take.id
         committing = true
         problem = nil
         notice = "Putting the take on the line…"
@@ -1110,6 +1275,7 @@ public final class RecordTakeDesk: ObservableObject {
                 let used = try await commit(what)
                 guard let self else { return }
                 self.committing = false
+                self.usedID = id
                 self.onUsed?(used)
                 let edit = self.editorWanted
                 self.close()
@@ -1135,7 +1301,8 @@ public final class RecordTakeDesk: ObservableObject {
     private func readGuide() {
         guard let file = opening.guide else { return }
         let reader = parts.reader
-        let label = "The take in use" + (opening.guideMaker.isEmpty ? "" : " · \(opening.guideMaker)")
+        // Who made it is said in the list of takes, beside "In the film now".
+        let label = "The take in the film"
         pending.append(Task { [weak self] in
             let read = await Task.detached(priority: .utility) { try? reader(file) }.value
             guard let self, !self.closed, let read else { return }
@@ -1156,12 +1323,60 @@ public final class RecordTakeDesk: ObservableObject {
             let sitting = Sitting(id: Self.originalID, number: 0, file: file, seconds: read.seconds, wave: read.wave,
                                   clipped: false, peakDB: read.peakDB, ended: nil, microphone: "", isOriginal: true)
             self.takes.insert(sitting, at: 0)
+            self.inOrder()
             self.span = max(self.span, (read.seconds + 1).rounded(.up))
             if self.opening.startsShaping, self.takeID == nil, self.phase == .idle {
                 self.choose(take: sitting.id, play: false)
             }
             self.refresh()
         })
+    }
+
+    /// The recordings kept with the line on another day: each is listed as
+    /// a take again, numbered before this sitting's.
+    private func readSpares() {
+        let reader = parts.reader
+        for (index, spare) in opening.spares.enumerated() {
+            pending.append(Task { [weak self] in
+                let read = await Task.detached(priority: .utility) { try? reader(spare.file) }.value
+                guard let self, !self.closed, let read else { return }
+                let sitting = Sitting(id: "kept-\(spare.id)", number: index + 1, file: spare.file, seconds: read.seconds,
+                                      wave: read.wave, clipped: false, peakDB: read.peakDB, ended: nil,
+                                      microphone: spare.microphone, isOriginal: false, kept: spare.id, made: spare.made)
+                self.takes.append(sitting)
+                self.inOrder()
+                self.span = max(self.span, (read.seconds + 1).rounded(.up))
+                self.refresh()
+            })
+        }
+    }
+
+    /// "30 Dec": the day a recording was kept, for its line in the list.
+    static func day(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_GB")
+        format.timeZone = timeZone
+        format.dateFormat = "d MMM"
+        return format.string(from: date)
+    }
+
+    /// The line under a take's waveform in the list.
+    private func caption(of take: Sitting) -> String {
+        if take.isOriginal {
+            return [opening.guideMaker, "the take the film plays"].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        if take.verdict == .approved { return "goes into the film" }
+        var parts: [String] = []
+        if take.kept != nil { parts.append(take.made.map { "kept \(Self.day($0))" } ?? "kept earlier") }
+        parts.append("loudest \(RecordTakeWords.decibels(take.peakDB)) dB")
+        if take.clipped { parts.append("distorted") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A take by the name it has in the middle of a sentence: "take 2",
+    /// "the take in the film".
+    private func spoken(_ take: Sitting) -> String {
+        take.isOriginal ? "the take in the film" : "take \(take.number)"
     }
 
     /// A file's length, waveform (a hundred slices a second) and loudest moment.
@@ -1207,13 +1422,18 @@ public final class RecordTakeDesk: ObservableObject {
         case .hearingBefore:
             next.status = "Take \(recordingNumber) starts when the line before ends"
         case .idle:
-            if let take = chosen {
-                let which = take.isOriginal ? "The take in use"
+            let heard = side == .asRecorded || sound.untouched ? "as recorded" : "with effects"
+            if let approved, let take = chosen, take.id != approved.id {
+                next.status = "Take \(approved.number) approved · listening to \(spoken(take))"
+            } else if let approved {
+                next.status = "Take \(approved.number) approved · \(heard)"
+            } else if let take = chosen {
+                let which = take.isOriginal ? "The take in the film"
                     : recordings.count > 1 ? "Take \(take.number) of \(recordings.count)" : "Take \(take.number)"
-                next.status = "\(which) · \(side == .asRecorded || sound.untouched ? "as recorded" : "with effects")"
+                next.status = "\(which) · \(heard)"
             }
         }
-        next.canUseTake = chosen != nil && !busy && !committing
+        next.canUseTake = toUse != nil && !busy && !committing
 
         next.access = access
         next.microphones = devices.map { .init(id: $0.uid, name: $0.name, detail: RecordTakeWords.detail(of: $0)) }
@@ -1242,16 +1462,25 @@ public final class RecordTakeDesk: ObservableObject {
         next.guide = guide
         next.takes = takes.map {
             var take = RecordTakeState.Take(id: $0.id, number: $0.number, seconds: $0.seconds, wave: $0.wave,
-                                            clipped: $0.clipped, peakDB: $0.peakDB, endedBecause: $0.ended)
-            if $0.isOriginal { take.name = "In use" }
+                                            clipped: $0.clipped, peakDB: $0.peakDB, endedBecause: $0.ended,
+                                            verdict: $0.verdict, isInFilm: $0.isOriginal, caption: caption(of: $0))
+            if $0.isOriginal {
+                take.name = "In the film now"
+                take.badge = opening.guideBadge
+            }
             return take
         }
         next.takeID = takeID
         next.shaped = sound.untouched ? nil : shaped
         next.isShaping = isShaping
-        next.takesNote = recordings.isEmpty && takes.contains(where: \.isOriginal)
-            ? "This is the take the line plays now. Record one, or shape this one."
-            : "Every take is kept until you close. Click one to hear it."
+        if recordings.isEmpty {
+            next.takesNote = takes.contains(where: \.isOriginal)
+                ? "This is the take the film plays now. Record one, or shape this one."
+                : "Every recording becomes a take here. Nothing in the film changes until you click **Use This Take**."
+        } else {
+            next.takesNote = "**Approve** the take you want: **Use This Take** puts it in the film, and the take the film had is kept. **Rejected** takes are let go when you close. The others stay with the line, for another day."
+        }
+        next.wordsSize = wordsSize
         next.spanSeconds = span
 
         next.level = level
@@ -1278,12 +1507,13 @@ public final class RecordTakeDesk: ObservableObject {
         next.takeNumber = busy ? recordingNumber : (chosen.map { $0.isOriginal ? 0 : $0.number } ?? recordingNumberNext)
         switch (phase, next.face) {
         case (.recording, _):
-            next.hints = ["Press **R** or the red button to stop", "The take in use stays in the film until you choose another"]
+            next.hints = ["Press **R** or the red button to stop", "Nothing in the film changes until you use a take"]
         case (.counting, _), (.hearingBefore, _):
-            next.hints = ["Press **R** to call it off", "The take in use stays in the film until you choose another"]
+            next.hints = ["Press **R** to call it off", "Nothing in the film changes until you use a take"]
         case (_, .shaping):
+            let which = approved.map { "take \($0.number)" } ?? "it"
             next.hints = ["Turn a control while it plays to hear the change",
-                          "**Use This Take** puts it in the film; the earlier take is kept"]
+                          "**Use This Take** puts \(which) in the film; the earlier take is kept"]
         default:
             next.hints = access == .allowed
                 ? ["Press **R** or the red button to record", "Nothing in the film changes until you use a take"]
@@ -1294,7 +1524,16 @@ public final class RecordTakeDesk: ObservableObject {
         if next != state { state = next }
     }
 
-    private var recordingNumberNext: Int { (takes.filter { !$0.isOriginal }.map(\.number).max() ?? 0) + 1 }
+    /// The number of the next recording: after every take listed, and
+    /// after the kept ones still being read.
+    private var recordingNumberNext: Int {
+        max(takes.filter { !$0.isOriginal }.map(\.number).max() ?? 0, opening.spares.count) + 1
+    }
+
+    /// The take the film plays first, then the recordings in the order they were made.
+    private func inOrder() {
+        takes.sort { ($0.isOriginal ? -1 : $0.number) < ($1.isOriginal ? -1 : $1.number) }
+    }
 
     private func lengthNote() -> String {
         let inFilm = guide?.seconds
@@ -1310,10 +1549,10 @@ public final class RecordTakeDesk: ObservableObject {
         }
         let difference = length - inFilm
         if abs(difference) < 0.05 {
-            return "This take is **\(RecordTakeWords.length(length))**, the same length as the take in use."
+            return "This take is **\(RecordTakeWords.length(length))**, the same length as the take in the film."
         }
         let by = String(format: "%.1f s", abs(difference))
-        return "This take is **\(RecordTakeWords.length(length))**, \(by) \(difference > 0 ? "longer" : "shorter") than the take in use. The lines after it move by that much."
+        return "This take is **\(RecordTakeWords.length(length))**, \(by) \(difference > 0 ? "longer" : "shorter") than the take in the film. The lines after it move by that much."
     }
 
     // MARK: The screen's buttons
@@ -1340,6 +1579,13 @@ public final class RecordTakeDesk: ObservableObject {
         actions.toStart = { [weak self] in self?.toStart() }
         actions.seek = { [weak self] in self?.seek($0) }
         actions.chooseTake = { [weak self] in self?.chooseTake($0) }
+        actions.approveTake = { [weak self] in self?.approveTake($0) }
+        actions.rejectTake = { [weak self] in self?.rejectTake($0) }
+        actions.putBackTake = { [weak self] in self?.putBackTake($0) }
+        actions.approveChosen = { [weak self] in self?.approveChosen() }
+        actions.rejectChosen = { [weak self] in self?.rejectChosen() }
+        actions.chooseNeighbour = { [weak self] in self?.chooseNeighbour($0) }
+        actions.resizeWords = { [weak self] in self?.resizeWords($0) }
         actions.chooseSound = { [weak self] in self?.chooseSound($0) }
         actions.saveSound = { [weak self] in self?.saveSound($0) }
         actions.useForAllLines = { [weak self] in self?.useForAllLines() }

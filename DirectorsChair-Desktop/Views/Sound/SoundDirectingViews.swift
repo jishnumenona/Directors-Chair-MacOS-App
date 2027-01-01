@@ -375,7 +375,8 @@ struct SoundTakesList: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Take \(take.number)" + (take.id == book.current ? " · in use" : ""))
                             .font(.system(size: 12, weight: take.id == book.current ? .semibold : .regular))
-                        Text(take.note.isEmpty ? take.kind.capitalized : take.note)
+                        // DC-0202: a recording kept from the recording screen that has not been in the film.
+                        Text((take.note.isEmpty ? take.kind.capitalized : take.note) + (take.spare == true ? " · not used in the film yet" : ""))
                             .font(.system(size: 11)).foregroundColor(.secondary).lineLimit(2)
                     }
                     Spacer()

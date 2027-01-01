@@ -768,7 +768,7 @@ To throw a take away, choose **Discard the take** in the line menu. The line cou
 
 ## Record a line yourself
 
-Speak a line into a microphone or a sound card and make that recording the take the line plays. You see the sound as it is recorded, keep every attempt until you close, and choose one.
+Speak a line into a microphone or a sound card and make that recording the take the line plays. The line to say is in front of you in large type while you record. Every attempt is a take in a list: you listen to each, approve the one you want and reject the ones you do not.
 
 **Where:** either of these:
 
@@ -781,13 +781,13 @@ The screen covers the Sound section until you close it. Nothing in the film chan
 
 | Part | What it is |
 |---|---|
-| Top bar | **‹ Sound** and **Close** go back to Sound. The character and the line, "Record a take · project name", what is happening ("Recording take 3", "Take 2 of 3 · with effects"), and **Use This Take** |
+| Top bar | **‹ Sound** and **Close** go back to Sound. The character and the line, "Record a take · project name", what is happening ("Recording take 3", "Take 2 of 3 · with effects", "Take 2 approved · listening to take 3"), and **Use This Take** |
 | **MICROPHONE** | The microphone or sound card to record from, each with its kind, its number of inputs and its rate ("USB · 2 inputs · 48 kHz"). The choice is for Directors Chair only: the Mac's own sound setting stays as it is. A sound card with more than one input also shows **Input 1**, **Input 2** and so on: the input the microphone is plugged into |
 | **INPUT LEVEL** | How loud the microphone comes into the Mac. Shown only for a microphone whose level the Mac can set; a sound card usually has a knob of its own instead |
-| **CUE** | Three switches: **3·2·1** counts three, two, one before recording starts; the next plays the line before this one, then records (off when that line has no take); the last shows the take in use above the new take, as a guide |
+| **CUE** | Three switches: **3·2·1** counts three, two, one before recording starts; the next plays the line before this one, then records (off when that line has no take); the last shows the take the film plays above the new take, as a guide |
 | **THIS RECORDING** | The format: for example "48 kHz · one channel · kept as it was recorded, effects are added after" |
-| Left column | The scene's picture and name, the character, the line before, the line in large type, "How it is spoken:" with the line's emotion, the line after, and how long the line is in the film now |
-| Middle | A time ruler; **GUIDE · THE TAKE IN USE**, the take the line plays now, with who made it; the take being recorded, drawn as it comes in; a dashed line where the take in use ends; and one card for each take of this sitting |
+| Left column | The scene's picture and name with who speaks, then **TAKES OF THIS LINE**: the take the film plays now (**In the film now**, with the kind of take it is and who made it), any recording kept with the line on another day, and each recording of this sitting, with its length, its shape and its loudest moment. See **Approve and reject takes** below |
+| Middle | Before and while you record: **THE LINE TO SAY**, the line in large type, with the line before it above and the next line below, "How it is spoken:" with the line's emotion, two **A** buttons for the size of the words, and how long the line is in the film now. Under it: a time ruler; **GUIDE · THE TAKE IN THE FILM**; and the take being recorded, drawn as it comes in, with a dashed line where the take in the film ends. Once a take is recorded and chosen, the line moves to one row and the take's waveform takes the room |
 | Meter | The level now, the loudest moment lately, a dashed box to aim for, and a lamp at the top that turns red if the recording distorts. **PEAK** is the loudest lately, in dB |
 | Right column | **BEFORE YOU RECORD** and **WHILE RECORDING** (the keys). Once there is a take, the effects: see [Shape the sound of a take](#shape-the-sound-of-a-take) |
 | Bottom bar | Back to the start, the red record button, play, the clock, **TAKE** and **LOUDEST SO FAR**, and a line saying what a press will do |
@@ -812,8 +812,8 @@ The microphone is open only while this screen is open. macOS shows its orange do
    | "Too loud: the loudest moments would distort. Move back a little, or turn the level down." | Move back or lower the level |
 
 3. Press **R** or the red button. With **3·2·1** on, the screen counts down first; press **R** again to call it off.
-4. Speak. The waveform grows as you go; the dashed line shows where the take in use ends, so you can match its length or not.
-5. Press **R** or the red button to stop. The take appears as a card ("Take 1", its length) and is chosen.
+4. Read the line from the middle of the screen and speak. Make the words larger or smaller with the two **A** buttons, or **Command-plus** and **Command-minus**; a long line is made smaller by itself so that all of it shows. The waveform grows as you go; the dashed line shows where the take in the film ends, so you can match its length or not.
+5. Press **R** or the red button to stop. The take joins the list ("Take 1", its length, its loudest moment) and is the one you are listening to.
 
 | Key | What it does |
 |---|---|
@@ -821,17 +821,40 @@ The microphone is open only while this screen is open. macOS shows its orange do
 | **Shift-R** | Stop and record again at once |
 | **Option-R** | Play the line before this one, then record |
 | **Space** | Listen to the chosen take, or pause |
+| **Up arrow**, **Down arrow** | The take above or below becomes the one you are listening to. Rejected takes are passed over |
+| **A** | Approve the take you are listening to. Again takes the mark off |
+| **Delete** | Reject the take you are listening to |
+| **Command-plus**, **Command-minus** | Larger or smaller words for the line to say |
 
-Every recording of the sitting is kept as a card until you close. Click a card to hear that take. A red dot on a card means that take distorted somewhere.
+Every recording is a take in the list. Click a take to hear it. A take that distorted somewhere says "distorted" under its waveform.
+
+**Approve and reject takes**
+
+Each recording in the list has three buttons: listen, approve (the tick) and reject (the cross).
+
+- **Approve** marks the take you want. It turns teal, reads **APPROVED** and "goes into the film". One take is approved at a time: approving another moves the mark, and approving the approved take again takes the mark off. Approving a take does not reject the others.
+- **Reject** strikes a take out. It is passed over by the arrow keys and cannot be listened to. **Put back** undoes it, until the screen closes.
+- **In the film now** is the take the film plays. It is neither approved nor rejected, because it is in the film already; it can be listened to and given a sound.
+- **Use This Take** puts the approved take in the film. With no take approved, it uses the one you are listening to. The top bar says which: "Take 2 approved · listening to take 3".
+
+When the screen closes, with **Close** or after **Use This Take**:
+
+| Take | What becomes of it |
+|---|---|
+| The take you used | It is the line's take |
+| Rejected | Deleted |
+| Neither used nor rejected (an approved take you did not use counts) | Kept with the line, as a recording among its takes. It is in this list again the next time you record the line, as "Take 1" with "kept 30 Dec" under it |
+
+A message in Sound says what was kept: "2 takes you did not use are kept with this line, for another day." A take kept this way can be approved and used on another day, or rejected: then it is removed from the line's takes when the screen closes ("1 kept take you rejected was let go.").
 
 **Listen and choose**
 
 - **As recorded** / **With effects**: hear the take as it came from the microphone, or with the sound set on the right.
 - **This line alone** / **In the scene**: hear the take by itself, or with the line before it and the line after it, each as the film plays it now. In the scene is offered when one of those lines has a take. The scene's music and ambience are not played.
 - Click in the waveform to listen from there.
-- **Use This Take** puts the chosen take on the line: with its sound when With effects is what you are hearing, as it was recorded otherwise. A message in Sound confirms it: "The take you recorded is this line's take now, with “Warm narrator” on it. The recording as it was is kept too. The take it had is kept in the line's takes."
+- **Use This Take** puts the approved take on the line, or the one you are listening to when none is approved: with its sound when With effects is what you are hearing, as it was recorded otherwise. A message in Sound confirms it: "The take you recorded is this line's take now, with “Warm narrator” on it. The recording as it was is kept too. The take it had is kept in the line's takes."
 - **Open in the Editor** does the same and then opens the take in the waveform editor, to trim it or mend a word.
-- **Close** leaves the line as it was. Takes you did not use are let go.
+- **Close** leaves the film as it was. Rejected takes are let go; the others stay with the line, as above.
 
 What happens when a take is used:
 
@@ -852,11 +875,11 @@ What it says when something goes wrong:
 | "The microphone's settings changed. It stopped several times in a row, so it was left closed. Choose the microphone again to try once more." | It stopped every time it was opened |
 | "A take can be at most 10 minutes long, so this one ended there. What was recorded is kept." | A recording left running is stopped at ten minutes |
 
-**What it saves:** nothing until **Use This Take**. Then the line's take under `assets/audio/dialogues/`; the take it had, your recording and, with a sound, the take with the sound on it under `assets/audio/dialogues/takes/`, in the line's folder; and the record of who made it beside the sound. Takes you did not use are deleted when the screen closes. The microphone, the input and the three cue switches are remembered on this Mac for every project.
+**What it saves:** the film changes only with **Use This Take**. Then the line's take under `assets/audio/dialogues/`; the take it had, your recording and, with a sound, the take with the sound on it under `assets/audio/dialogues/takes/`, in the line's folder; and the record of who made it beside the sound. When the screen closes, the takes you neither used nor rejected are written into the same folder as recordings kept with the line, with the take the line plays beside them if it was never kept before; rejected takes are deleted. The microphone, the input, the three cue switches and the size of the words are remembered on this Mac for every project.
 
 **Cost and plan:** free on every plan. Nothing leaves this Mac.
 
-> **For agents:** no tool records: a microphone is for a person. An agent reads a recorded take like any other (`sound_takes_list`: `kind` `recorded`, `maker.service` `microphone`), can put a sound on it (`sound_line_effects`), and can bring in a recording made elsewhere with `sound_line_use_file`.
+> **For agents:** no tool records: a microphone is for a person. An agent reads a recorded take like any other (`sound_takes_list`: `kind` `recorded`, `maker.service` `microphone`), can put a sound on it (`sound_line_effects`), and can bring in a recording made elsewhere with `sound_line_use_file`. A recording kept with the line without having been in the film has `spare: true` in `sound_takes_list`; `sound_take_use` makes it the take in use, like any kept take.
 
 ## Shape the sound of a take
 

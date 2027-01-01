@@ -48,6 +48,10 @@ public struct SoundTake: Codable, Equatable, Identifiable, Sendable {
     /// Who made this take (DC-0197): the service, model and voice, the
     /// file it came from, or the voice changer. nil = not recorded.
     public var maker: TakeMaker? = nil
+    /// A recording kept with the line without having been in the film
+    /// (DC-0202): it is offered as a take again the next time the line is
+    /// recorded. nil for every other take, and once it has been used.
+    public var spare: Bool? = nil
 
     public var number: Int { Int(id.dropFirst(5)) ?? 0 }
 }
@@ -121,7 +125,8 @@ public enum SoundTakes {
     /// sound nobody can vouch for is kept with no maker.
     @discardableResult
     public static func keep(_ sound: URL, line uuid: String, kind: String, direction: String, note: String,
-                            inUse: Bool, projectFolder: URL, maker: TakeMaker? = nil, now: Date = Date()) throws -> SoundTake {
+                            inUse: Bool, projectFolder: URL, maker: TakeMaker? = nil, spare: Bool = false,
+                            now: Date = Date()) throws -> SoundTake {
         var book = book(line: uuid, projectFolder: projectFolder)
         let number = (book.takes.map(\.number).max() ?? 0) + 1
         let relative = "\(folder(line: uuid))/take-\(number).\(sound.pathExtension.isEmpty ? "wav" : sound.pathExtension.lowercased())"
@@ -130,6 +135,7 @@ public enum SoundTakes {
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.copyItem(at: sound, to: target)
         var take = SoundTake(id: "take-\(number)", file: relative, direction: direction, note: note, kind: kind, made: now)
+        if spare, !inUse { take.spare = true }
         if let seal = TakeMakers.fingerprint(of: target), var known = maker ?? TakeMakers.remembered(seal) {
             known.bytes = seal.bytes
             known.mark = seal.mark
@@ -144,7 +150,9 @@ public enum SoundTakes {
     /// Before the take in use is replaced: if it was never kept (it was made
     /// before takes were), keep it now so it is not lost.
     public static func keepFirst(of line: SoundDesk.Line, projectFolder: URL) throws {
-        guard line.hasTake, book(line: line.uuid, projectFolder: projectFolder).takes.isEmpty else { return }
+        // "Never kept" is a book with no take in use: it may hold spare
+        // recordings (DC-0202) and still not hold the take the line plays.
+        guard line.hasTake, book(line: line.uuid, projectFolder: projectFolder).inUse == nil else { return }
         let current = projectFolder.appendingPathComponent(line.take)
         guard FileManager.default.fileExists(atPath: current.path) else { return }
         try keep(current, line: line.uuid, kind: "voiced", direction: line.delivery, note: "As it was",
@@ -165,8 +173,10 @@ public enum SoundTakes {
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.copyItem(at: projectFolder.appendingPathComponent(take.file), to: target)
         book.current = take.id
-        if let index = book.takes.firstIndex(where: { $0.id == takeID }), book.takes[index].kind == "answer" {
-            book.takes[index].kind = "voiced"
+        if let index = book.takes.firstIndex(where: { $0.id == takeID }) {
+            if book.takes[index].kind == "answer" { book.takes[index].kind = "voiced" }
+            // It is in the film now: no longer a spare.
+            book.takes[index].spare = nil
         }
         try save(book, line: uuid, projectFolder: projectFolder)
         // The line's sound is this take now, and so is its maker (DC-0197).
@@ -174,6 +184,31 @@ public enum SoundTakes {
         // was: it describes another sound, so this one reads as not recorded.
         TakeMakers.record(take.maker, soundAt: path, line: uuid, projectFolder: projectFolder)
         return path
+    }
+
+    /// The recordings kept with a line that were never in the film
+    /// (DC-0202), oldest first. One whose file is gone is left out.
+    public static func spares(line uuid: String, projectFolder: URL) -> [SoundTake] {
+        let book = book(line: uuid, projectFolder: projectFolder)
+        return book.takes.filter {
+            $0.spare == true && $0.id != book.current
+                && FileManager.default.fileExists(atPath: projectFolder.appendingPathComponent($0.file).path)
+        }
+    }
+
+    /// Lets spare recordings go: their files are removed and they leave
+    /// the line's takes. Only a take marked spare is ever removed, and
+    /// never the take in use: every other id is passed over. Returns the
+    /// ids that went.
+    @discardableResult
+    public static func discardSpares(_ ids: [String], line uuid: String, projectFolder: URL) throws -> [String] {
+        var book = book(line: uuid, projectFolder: projectFolder)
+        let going = book.takes.filter { ids.contains($0.id) && $0.spare == true && $0.id != book.current }
+        guard !going.isEmpty else { return [] }
+        for take in going { try? FileManager.default.removeItem(at: projectFolder.appendingPathComponent(take.file)) }
+        book.takes.removeAll { take in going.contains { $0.id == take.id } }
+        try save(book, line: uuid, projectFolder: projectFolder)
+        return going.map(\.id)
     }
 
     /// Answers that were never chosen are let go; their files are removed.

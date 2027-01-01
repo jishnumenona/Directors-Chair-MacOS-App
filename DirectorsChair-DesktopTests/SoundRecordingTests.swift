@@ -142,7 +142,10 @@ final class SoundRecordingTests: XCTestCase {
         XCTAssertEqual(screen.state.before, .init(speaker: "Mara", text: "Where are you going?"))
         XCTAssertEqual(screen.state.after, .init(speaker: "Mara", text: "It was here when I left."))
         XCTAssertEqual(screen.state.delivery, "wary, almost a whisper")
-        XCTAssertEqual(screen.state.guide?.label, "The take in use · Gemini 3.8 Flash TTS")
+        XCTAssertEqual(screen.state.guide?.label, "The take in the film")
+        XCTAssertEqual(screen.state.takes.first?.title, "In the film now")
+        XCTAssertEqual(screen.state.takes.first?.badge, "VOICED")
+        XCTAssertEqual(screen.state.takes.first?.caption, "Gemini 3.8 Flash TTS · the take the film plays")
         XCTAssertEqual(screen.state.guide?.seconds ?? 0, 1.4, accuracy: 0.05)
         XCTAssertTrue(screen.state.canHearLineBefore, "the line before has a take to play")
         XCTAssertTrue(screen.state.canPlayInScene)
@@ -186,7 +189,7 @@ final class SoundRecordingTests: XCTestCase {
                        "the sitting's own recordings are let go")
     }
 
-    func testClosingWithoutUsingATakeChangesNothing() async throws {
+    func testClosingWithEveryTakeRejectedChangesNothing() async throws {
         try voice("d2")
         let before = try sound(of: "d2")
         desk.record(line: try line("d2"), in: projectVM.project)
@@ -195,6 +198,7 @@ final class SoundRecordingTests: XCTestCase {
         recorder.record([speech(0.8, rate: 48_000)])
         screen.record()
         await screen.settle()
+        screen.rejectTake("take-1")
         events = []
         screen.close()
         XCTAssertNil(desk.recording)
@@ -203,6 +207,95 @@ final class SoundRecordingTests: XCTestCase {
         XCTAssertEqual(events, [])
         XCTAssertNil(desk.notice)
         XCTAssertFalse(recorder.isListening)
+    }
+
+    // MARK: - Approving, rejecting, and the takes that stay with the line (DC-0202)
+
+    func testATakeNeitherUsedNorRejectedStaysWithTheLineAndIsATakeAgainNextTime() async throws {
+        try voice("d2")
+        let before = try sound(of: "d2")
+        desk.record(line: try line("d2"), in: projectVM.project)
+        var screen = try XCTUnwrap(desk.recording)
+        screen.record()
+        recorder.record([speech(0.8, rate: 48_000)])
+        screen.record()
+        await screen.settle()
+        events = []
+        screen.close()
+
+        // Closing: the film plays what it played, and the take is kept beside it.
+        XCTAssertNil(desk.recording)
+        XCTAssertEqual(try sound(of: "d2"), before)
+        XCTAssertEqual(events, [], "nothing in the film changed")
+        XCTAssertNil(desk.problem)
+        XCTAssertEqual(desk.notice, "1 take you did not use is kept with this line, for another day.")
+        var takes = book("d2").takes
+        XCTAssertEqual(takes.map(\.kind), ["voiced", "recorded"])
+        XCTAssertEqual(takes.map(\.spare), [nil, true])
+        XCTAssertEqual(book("d2").current, takes[0].id, "the take the film plays is the one in use")
+        XCTAssertEqual(takes[1].maker?.microphone, "MacBook Pro Microphone")
+        let kept = folder.appendingPathComponent(takes[1].file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+
+        // The next time the line is recorded it is a take of the list again.
+        desk.record(line: try line("d2"), in: projectVM.project)
+        screen = try XCTUnwrap(desk.recording)
+        await screen.settle()
+        XCTAssertEqual(screen.state.takes.map(\.title), ["In the film now", "Take 1"])
+        XCTAssertTrue(screen.state.takes[1].caption.hasPrefix("kept "), screen.state.takes[1].caption)
+
+        // Rejected now, it is let go when the screen closes.
+        screen.rejectTake(screen.state.takes[1].id)
+        screen.close()
+        XCTAssertEqual(desk.notice, "1 kept take you rejected was let go.")
+        takes = book("d2").takes
+        XCTAssertEqual(takes.map(\.kind), ["voiced"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertEqual(try sound(of: "d2"), before)
+    }
+
+    func testTheApprovedTakeGoesIntoTheFilmAndTheOtherStaysWithTheLine() async throws {
+        try voice("d2")
+        desk.record(line: try line("d2"), in: projectVM.project)
+        let screen = try XCTUnwrap(desk.recording)
+        for seconds in [0.8, 1.1] {
+            screen.record()
+            recorder.record([speech(seconds, rate: 48_000)])
+            screen.record()
+        }
+        await screen.settle()
+        XCTAssertEqual(screen.state.takeID, "take-2")
+        screen.approveTake("take-1")
+        XCTAssertEqual(screen.state.status, "Take 1 approved · listening to take 2")
+        screen.setSide(.asRecorded)
+        let first = try Data(contentsOf: folder.appendingPathComponent("sitting/take-1.wav"))
+        screen.useThisTake()
+        await screen.settle()
+
+        XCTAssertNil(desk.recording)
+        XCTAssertNil(desk.problem)
+        XCTAssertEqual(try sound(of: "d2"), first, "the approved take is in the film, not the one that was being listened to")
+        XCTAssertEqual(desk.notice, "The take you recorded is this line's take now. The take it had is kept in the line's takes. 1 take you did not use is kept with this line, for another day.")
+        let takes = book("d2").takes
+        XCTAssertEqual(takes.map(\.kind), ["voiced", "recorded", "recorded"])
+        XCTAssertEqual(takes.map(\.spare), [nil, nil, true])
+        XCTAssertEqual(book("d2").current, takes[1].id)
+
+        // The spare is used on another day: it becomes the line's take.
+        desk.record(line: try line("d2"), in: projectVM.project, shaping: true)
+        let again = try XCTUnwrap(desk.recording)
+        await again.settle()
+        XCTAssertEqual(again.state.takes.map(\.title), ["In the film now", "Take 1"])
+        XCTAssertEqual(again.state.takes[0].badge, "RECORDED")
+        let spare = try Data(contentsOf: folder.appendingPathComponent(takes[2].file))
+        again.approveTake(again.state.takes[1].id)
+        again.setSide(.asRecorded)
+        again.useThisTake()
+        await again.settle()
+        XCTAssertNil(desk.problem)
+        XCTAssertEqual(try sound(of: "d2"), spare)
+        XCTAssertEqual(book("d2").takes.map(\.spare), [nil, nil, nil], "it has been in the film: no spare any more")
+        XCTAssertEqual(book("d2").current, takes[2].id)
     }
 
     // MARK: - Shaping
@@ -217,7 +310,7 @@ final class SoundRecordingTests: XCTestCase {
         XCTAssertEqual(screen.state.face, .shaping)
         XCTAssertEqual(screen.state.subtitle, "Shape the sound · Fixture Film")
         XCTAssertEqual(recorder.timesOpened, 0, "shaping a take does not open the microphone")
-        XCTAssertEqual(screen.state.takes.map(\.title), ["In use"])
+        XCTAssertEqual(screen.state.takes.map(\.title), ["In the film now"])
 
         screen.chooseSound("Large hall")
         await screen.settle()

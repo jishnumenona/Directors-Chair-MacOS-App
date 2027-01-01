@@ -51,9 +51,10 @@ extension SoundDeskModel {
         }
         let shaped = LineSound.standing(of: line, projectFolder: folder)
         var maker = ""
-        if case .recorded(let made) = standing(of: line) { maker = TakeMakers.words(for: made).title }
+        let stands = standing(of: line)
+        if case .recorded(let made) = stands { maker = TakeMakers.words(for: made).title }
         let sceneName = scene?.name ?? line.sceneName
-        let opening = RecordTakeOpening(
+        var opening = RecordTakeOpening(
             line: line,
             projectTitle: project.name,
             scene: .init(title: [sceneIndex.map { "\($0 + 1)" } ?? "", sceneName].filter { !$0.isEmpty }.joined(separator: " · "),
@@ -70,6 +71,11 @@ extension SoundDeskModel {
             original: shaped.flatMap { existing($0.original) },
             soundInUse: shaped?.sound,
             startsShaping: shaping)
+        opening.guideBadge = TakeMakers.badge(for: stands)
+        // Recordings kept with the line on another day are takes again (DC-0202).
+        opening.spares = SoundTakes.spares(line: line.uuid, projectFolder: folder).map {
+            .init(id: $0.id, file: folder.appendingPathComponent($0.file), microphone: $0.maker?.microphone ?? "", made: $0.made)
+        }
 
         let made = RecordTakeDesk(opening: opening, parts: recordingParts())
         let uuid = line.uuid
@@ -80,13 +86,30 @@ extension SoundDeskModel {
                 return try await LineSoundRun.use(recording: file, microphone: microphone, sound: sound, line: uuid, bridge: bridge)
             case .sound(let sound):
                 return try await LineSoundRun.shape(line: uuid, sound: sound, bridge: bridge)
+            case .kept(let id, let sound):
+                return try await LineSoundRun.use(kept: id, sound: sound, line: uuid, bridge: bridge)
             }
         }
+        var saidOnUse: String?
         made.onUsed = { [weak self] used in
             guard let self else { return }
             self.soundChanged(used.path)
             self.problem = nil
-            self.notice = Self.said(used)
+            saidOnUse = Self.said(used)
+            self.notice = saidOnUse
+        }
+        // As the screen closes: the takes that were neither used nor
+        // rejected stay with the line, and kept ones that were rejected go.
+        made.onLeftovers = { [weak self] leftovers in
+            do {
+                let settled = try LineSoundRun.settle(leftovers, line: uuid, bridge: bridge)
+                if let words = LineSound.said(kept: settled.kept.count, removed: settled.removed.count) {
+                    self?.notice = [saidOnUse, words].compactMap { $0 }.joined(separator: " ")
+                }
+            } catch {
+                self?.problem = "The takes you did not use could not be kept with the line: "
+                    + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            }
         }
         made.onClose = { [weak self] in self?.recording = nil }
         made.onOpenInEditor = { [weak self] in self?.reopen(line: uuid) }

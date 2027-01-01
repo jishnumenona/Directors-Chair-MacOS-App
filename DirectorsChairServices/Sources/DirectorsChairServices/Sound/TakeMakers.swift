@@ -533,6 +533,19 @@ public enum TakeMakers {
         }
     }
 
+    /// What kind of take a line plays, in a word or two in capitals, for
+    /// the list of takes on the recording screen (DC-0202). "" when nobody
+    /// recorded who made it.
+    public static func badge(for standing: Standing) -> String {
+        guard case .recorded(let maker) = standing else { return "" }
+        switch maker.service {
+        case fileService: return "YOUR FILE"
+        case microphoneService: return "RECORDED"
+        case changerService: return "VOICE CHANGED"
+        default: return "VOICED"
+        }
+    }
+
     public static func words(for standing: Standing, timeZone: TimeZone = .current) -> Words {
         switch standing {
         case .noTake:

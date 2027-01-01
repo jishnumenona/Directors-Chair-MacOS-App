@@ -1,6 +1,9 @@
 // DC-0199: the arithmetic behind the "Record a take" screen: dials, the
 // ruler, waveform bars, the tone curve, the meter, and which groups each
 // face of the screen shows.
+//
+// DC-0202: how wide the column of takes is, what a take's row carries, how
+// large the line to say is written and what gives way when it has no room.
 
 import SwiftUI
 import XCTest
@@ -12,23 +15,139 @@ final class RecordTakeGeometryTests: XCTestCase {
 
     // MARK: The columns
 
-    func testTheScriptColumnGivesWayBeforeTheWaveformDoes() {
-        // What the screen needs with the script column as drawn: 995 points.
-        XCTAssertEqual(RecordTakeColumns.withoutScript, 717)
-        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 1440), 268)
-        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 995), 268)
-        // Less room: the column narrows, and the waveform keeps its 300.
-        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 960), 233)
-        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 927), 200)
-        // Too narrow to read: it steps aside.
-        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 926), 0)
-        XCTAssertEqual(RecordTakeColumns.scriptWidth(in: 700), 0)
-        // Whatever is shown, the columns add up to no more than the screen.
-        for width in stride(from: CGFloat(720), through: 1600, by: 7) {
-            let script = RecordTakeColumns.scriptWidth(in: width)
-            let used = RecordTakeColumns.withoutScript + (script > 0 ? script + RecordTakeColumns.gap : 0)
-            XCTAssertLessThanOrEqual(used, width, "at \(width)")
+    func testTheTakesColumnNarrowsButIsNeverHidden() {
+        // Beside the takes and the middle: margins, meter, right-hand column, gaps.
+        XCTAssertEqual(RecordTakeColumns.fixed, 427)
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 1440), 288, "as drawn")
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 1015), 288)
+        // Less room: the column narrows, and the middle keeps its 300.
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 1000), 273)
+        XCTAssertEqual(RecordTakeColumns.waveWidth(in: 1000), 300)
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 947), 220)
+        XCTAssertEqual(RecordTakeColumns.waveWidth(in: 947), 300)
+        // Less still: the takes stay (they are never hidden) and the middle gives way.
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 900), 220)
+        XCTAssertEqual(RecordTakeColumns.waveWidth(in: 900), 253)
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 827), 220)
+        XCTAssertEqual(RecordTakeColumns.waveWidth(in: 827), 180)
+        XCTAssertEqual(RecordTakeColumns.takesWidth(in: 600), 220)
+        XCTAssertEqual(RecordTakeColumns.waveWidth(in: 600), 180)
+        XCTAssertEqual(RecordTakeColumns.narrowest, 827)
+        // From the narrowest screen up, the columns add up to no more than the screen.
+        for width in stride(from: RecordTakeColumns.narrowest, through: 1600, by: 7) {
+            let takes = RecordTakeColumns.takesWidth(in: width)
+            XCTAssertGreaterThanOrEqual(takes, RecordTakeColumns.narrowestTakes, "at \(width)")
+            XCTAssertLessThanOrEqual(takes, RecordTakeColumns.takes, "at \(width)")
+            XCTAssertLessThanOrEqual(RecordTakeColumns.fixed + takes + RecordTakeColumns.waveWidth(in: width), width, "at \(width)")
         }
+    }
+
+    // MARK: A take's row
+
+    private func take(_ id: String, verdict: RecordTakeState.Take.Verdict = .undecided, isInFilm: Bool = false,
+                      badge: String = "", caption: String = "loudest −6.1 dB") -> RecordTakeState.Take {
+        .init(id: id, number: 2, seconds: 5.3, wave: wave([0.3, 0.5]), name: isInFilm ? "In the film now" : nil,
+              verdict: verdict, isInFilm: isInFilm, badge: badge, caption: caption)
+    }
+
+    func testARowOffersWhatCanBeDoneWithItsTake() {
+        // The take the film plays is listened to: it is neither approved nor rejected.
+        XCTAssertEqual(RecordTakeRows.actions(of: take("in-use", isInFilm: true)), [.listen])
+        XCTAssertEqual(RecordTakeRows.actions(of: take("take-2")), [.listen, .approve, .reject])
+        XCTAssertEqual(RecordTakeRows.actions(of: take("take-2", verdict: .approved)), [.listen, .approve, .reject],
+                       "an approved take can still be heard, un-approved or rejected")
+        XCTAssertEqual(RecordTakeRows.actions(of: take("take-1", verdict: .rejected)), [.putBack], "a rejected one is only put back")
+    }
+
+    func testARowSaysWhatWasDecidedAndWhatKindTheFilmsTakeIs() {
+        XCTAssertNil(RecordTakeRows.badge(of: take("take-2")), "nothing decided, nothing to say")
+        XCTAssertEqual(RecordTakeRows.badge(of: take("take-2", verdict: .approved)), .approved)
+        XCTAssertEqual(RecordTakeRows.badge(of: take("take-1", verdict: .rejected)), .rejected)
+        XCTAssertEqual(RecordTakeRows.badge(of: take("in-use", isInFilm: true, badge: "VOICE CHANGED")), .film("VOICE CHANGED"))
+        XCTAssertNil(RecordTakeRows.badge(of: take("in-use", isInFilm: true)), "no word for its kind: no plate")
+        XCTAssertEqual(RecordTakeRows.Badge.film("VOICE CHANGED").text, "VOICE CHANGED")
+        XCTAssertEqual(RecordTakeRows.Badge.approved.text, "APPROVED")
+        XCTAssertEqual(RecordTakeRows.Badge.rejected.text, "REJECTED")
+        XCTAssertEqual(RecordTakeRows.Badge.recording.text, "RECORDING")
+        XCTAssertEqual(RecordTakeRows.Badge.getReady.text, "GET READY")
+
+        XCTAssertEqual(RecordTakeRows.caption(of: take("take-2"), isPlaying: false), "loudest −6.1 dB")
+        XCTAssertEqual(RecordTakeRows.caption(of: take("take-2"), isPlaying: true), "playing")
+        XCTAssertEqual(RecordTakeRows.liveCaption(loudestDB: -5.9, clipped: false), "loudest so far −5.9 dB")
+        XCTAssertEqual(RecordTakeRows.liveCaption(loudestDB: -0.2, clipped: true), "loudest so far −0.2 dB · distorted")
+        XCTAssertEqual(RecordTakeRows.liveCaption(loudestDB: nil, clipped: false), "", "before any sound")
+
+        XCTAssertEqual(RecordTakeRows.spoken(take("take-2", verdict: .approved)), "Take 2, 0:05.3, approved")
+        XCTAssertEqual(RecordTakeRows.spoken(take("in-use", isInFilm: true)), "In the film now, 0:05.3")
+    }
+
+    func testTheScenesPictureSaysWhereItIsAndWhoSpeaks() {
+        let scene = RecordTakeState.SceneCard(title: "2 · The Tree Older Than Time", caption: "The Shadow Screen")
+        XCTAssertEqual(RecordTakeRows.stillCaption(scene: scene, person: .init(name: "Narrator", detail: "Man, 55")),
+                       "The Shadow Screen · Narrator, man, 55")
+        XCTAssertEqual(RecordTakeRows.stillCaption(scene: scene, person: .init(name: "Narrator")), "The Shadow Screen · Narrator")
+        XCTAssertEqual(RecordTakeRows.stillCaption(scene: .init(title: "2"), person: .init(name: "Dana Okafor", detail: "Woman, 34 · low, steady")),
+                       "Dana Okafor, woman, 34 · low, steady")
+        XCTAssertEqual(RecordTakeRows.stillCaption(scene: .init(), person: .init()), "")
+    }
+
+    // MARK: The line to say
+
+    func testTheLineToSayIsAsLargeAsItsStepAndTheWindowAllow() {
+        let drawn = RecordTakeWordsSize.drawnWidth
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 0, width: drawn), 46, "as drawn, in a screen 1440 wide")
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 1, width: drawn), 54)
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 4, width: drawn), 89)
+        XCTAssertEqual(RecordTakeWordsSize.points(step: -2, width: drawn), 33)
+        // Each step is larger than the one before, and the ends hold.
+        let steps = Array(RecordTakeState.wordsSizes)
+        let sizes = steps.map { RecordTakeWordsSize.points(step: $0, width: drawn) }
+        XCTAssertEqual(sizes, sizes.sorted())
+        XCTAssertEqual(Set(sizes).count, steps.count)
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 99, width: drawn), sizes.last)
+        XCTAssertEqual(RecordTakeWordsSize.points(step: -99, width: drawn), sizes.first)
+        // A narrow window writes it smaller, a wide one a little larger, within limits.
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 0, width: 580), 37)
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 0, width: 200), 28, "no smaller than six tenths")
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 0, width: 4000), 60, "no larger than thirteen tenths")
+        XCTAssertEqual(RecordTakeWordsSize.points(step: 0, width: 0), 46)
+        XCTAssertEqual(RecordTakeWordsSize.cuePoints(width: drawn), 17)
+        XCTAssertEqual(RecordTakeWordsSize.cuePoints(width: 4000), 17, "the lines around it do not grow")
+        XCTAssertEqual(RecordTakeWordsSize.cuePoints(width: 300), 12)
+
+        XCTAssertTrue(RecordTakeWordsSize.canGrow(0) && RecordTakeWordsSize.canShrink(0))
+        XCTAssertFalse(RecordTakeWordsSize.canGrow(RecordTakeState.wordsSizes.upperBound), "the larger A is off at the top step")
+        XCTAssertFalse(RecordTakeWordsSize.canShrink(RecordTakeState.wordsSizes.lowerBound))
+    }
+
+    func testWhenRoomIsShortTheNextLineGoesFirstThenTheLineBeforeThenTheLineShrinks() {
+        let tries = RecordTakePrompter.tries(points: 46, hasBefore: true, hasAfter: true)
+        XCTAssertEqual(tries[0], .init(points: 46, showsBefore: true, showsAfter: true), "everything, as drawn")
+        XCTAssertEqual(tries[1], .init(points: 46, showsBefore: true, showsAfter: false), "the next line goes first")
+        XCTAssertEqual(tries[2], .init(points: 46, showsBefore: false, showsAfter: false), "then the line before")
+        XCTAssertEqual(tries[3], .init(points: 41, showsBefore: false, showsAfter: false), "then the line is written smaller")
+        XCTAssertEqual(tries.last?.points, RecordTakePrompter.smallest)
+        let sizes = tries.dropFirst(2).map(\.points)
+        XCTAssertEqual(sizes, sizes.sorted(by: >), "smaller and smaller")
+        XCTAssertEqual(Set(tries).count, tries.count, "no way is tried twice")
+        XCTAssertFalse(tries.dropFirst(3).contains { $0.showsBefore || $0.showsAfter })
+
+        // A line with nothing around it starts by itself.
+        XCTAssertEqual(RecordTakePrompter.tries(points: 46, hasBefore: false, hasAfter: false).first,
+                       .init(points: 46, showsBefore: false, showsAfter: false))
+        // The first line of a scene: only the next line to let go.
+        let first = RecordTakePrompter.tries(points: 46, hasBefore: false, hasAfter: true)
+        XCTAssertEqual(first[0], .init(points: 46, showsBefore: false, showsAfter: true))
+        XCTAssertEqual(first[1], .init(points: 46, showsBefore: false, showsAfter: false))
+        // The last line of a scene: only the line before.
+        let last = RecordTakePrompter.tries(points: 46, hasBefore: true, hasAfter: false)
+        XCTAssertEqual(last[0], .init(points: 46, showsBefore: true, showsAfter: false))
+        XCTAssertEqual(last[1], .init(points: 46, showsBefore: false, showsAfter: false))
+        // Asked for smaller than the smallest: the smallest, once.
+        XCTAssertEqual(RecordTakePrompter.tries(points: 9, hasBefore: false, hasAfter: false),
+                       [.init(points: RecordTakePrompter.smallest, showsBefore: false, showsAfter: false)])
+        XCTAssertEqual(RTPrompter.cueLabel(speaker: "Narrator", what: "THE LINE BEFORE"), "NARRATOR · THE LINE BEFORE")
+        XCTAssertEqual(RTPrompter.cueLabel(speaker: "", what: "NEXT"), "NEXT")
     }
 
     // MARK: Dials
@@ -262,10 +381,18 @@ final class RecordTakeGeometryTests: XCTestCase {
         var state = recording()
         var groups = RecordTakeFaces.groups(for: state)
         XCTAssertTrue(groups.inputLevel && groups.cue && groups.format && groups.guide && groups.guideEnd)
-        XCTAssertTrue(groups.targetBox && groups.help && groups.takeFigures && groups.takesNote)
+        XCTAssertTrue(groups.targetBox && groups.help && groups.takeFigures && groups.prompter)
         XCTAssertFalse(groups.inputMenu, "one input: no second menu")
         XCTAssertFalse(groups.sounds || groups.allLines || groups.rack || groups.pickers || groups.asRecorded || groups.shaped
-                       || groups.openInEditor || groups.needsAccess)
+                       || groups.openInEditor || groups.needsAccess || groups.line || groups.liveTake)
+
+        // The take being recorded, or counted in, has a row of its own at the end of the takes.
+        state.countdown = 3
+        XCTAssertTrue(RecordTakeFaces.groups(for: state).liveTake)
+        state.countdown = nil
+        state.isRecording = true
+        XCTAssertTrue(RecordTakeFaces.groups(for: state).liveTake)
+        state.isRecording = false
 
         state.inputs = ["Input 1", "Input 2"]
         state.inputLevel = nil
@@ -287,9 +414,10 @@ final class RecordTakeGeometryTests: XCTestCase {
                        .init(id: "b", number: 2, seconds: 7.1, wave: wave([0.3]))]
         state.takeID = "b"
         var groups = RecordTakeFaces.groups(for: state)
-        XCTAssertTrue(groups.sounds && groups.allLines && groups.rack && groups.pickers && groups.asRecorded && groups.openInEditor)
+        XCTAssertTrue(groups.sounds && groups.allLines && groups.rack && groups.pickers && groups.asRecorded && groups.openInEditor
+                      && groups.line)
         XCTAssertFalse(groups.cue || groups.inputLevel || groups.format || groups.guide || groups.guideEnd || groups.targetBox
-                       || groups.help || groups.takeFigures || groups.takesNote)
+                       || groups.help || groups.takeFigures || groups.prompter || groups.liveTake)
         XCTAssertFalse(groups.shaped, "nothing made with the sound yet: the take is drawn as recorded")
         XCTAssertEqual(state.take?.number, 2)
 
@@ -302,13 +430,14 @@ final class RecordTakeGeometryTests: XCTestCase {
         state.canOpenInEditor = false
         groups = RecordTakeFaces.groups(for: state)
         XCTAssertFalse(groups.allLines || groups.openInEditor)
-        XCTAssertTrue(groups.takesNote, "the note takes the place of the button")
+        XCTAssertTrue(groups.line, "the line is there with or without the button at its right")
     }
 
     func testWithoutTheMicrophoneTheRecordingFaceAsksForIt() {
         var state = recording()
         state.access = .notAsked
         XCTAssertTrue(RecordTakeFaces.groups(for: state).needsAccess)
+        XCTAssertFalse(RecordTakeFaces.groups(for: state).prompter, "the explanation stands where the line to say would")
         state.access = .denied
         XCTAssertTrue(RecordTakeFaces.groups(for: state).needsAccess)
         state.face = .shaping
@@ -361,7 +490,13 @@ final class RecordTakeGeometryTests: XCTestCase {
         XCTAssertNil(showing.tailEnds, "no room and no echo: no tail to point at")
 
         XCTAssertEqual(RTSmallLane.guideLabel("The take in use · Gemini 3.8 Flash TTS"), "GUIDE · THE TAKE IN USE · Gemini 3.8 Flash TTS")
+        XCTAssertEqual(RTSmallLane.guideLabel("The take in the film"), "GUIDE · THE TAKE IN THE FILM")
         XCTAssertEqual(RTSmallLane.guideLabel(""), "GUIDE")
+
+        // The count before a take is as large as its lane lets it be.
+        XCTAssertEqual(RTBigLane.countPoints(height: RTBigLane.whileRecording), 73)
+        XCTAssertEqual(RTBigLane.countPoints(height: 400), 140)
+        XCTAssertEqual(RTBigLane.countPoints(height: 10), 28)
     }
 
     func testTheLevelCheckSaysWhatToDo() {

@@ -74,6 +74,68 @@ public enum LineSound {
         return try put(sound, on: recording, line: line, kept: kept, projectFolder: projectFolder, now: now)
     }
 
+    // MARK: Recordings kept without being used (DC-0202)
+
+    /// Keeps recordings with a line without putting any of them in the
+    /// film: they are there, as takes, the next time the line is recorded.
+    /// The take the line plays is kept first when it never was, so the
+    /// line's takes always hold it. A recording whose file is gone is
+    /// passed over.
+    @discardableResult
+    public static func keepSpares(_ recordings: [RecordTakeLeftovers.Recording], for line: SoundDesk.Line,
+                                  projectFolder: URL, now: Date = Date()) throws -> [SoundTake] {
+        let there = recordings.filter { FileManager.default.fileExists(atPath: $0.file.path) }
+        guard !there.isEmpty else { return [] }
+        _ = try keepInUse(of: line, note: "Before spare takes were kept", projectFolder: projectFolder, now: now)
+        return try there.map { recording in
+            try SoundTakes.keep(recording.file, line: line.uuid, kind: "recorded", direction: line.delivery,
+                                note: recording.microphone.isEmpty ? "Recorded in the app" : "Recorded with \(recording.microphone)",
+                                inUse: false, projectFolder: projectFolder,
+                                maker: TakeMakers.recorded(with: recording.microphone, now: now), spare: true, now: now)
+        }
+    }
+
+    /// Makes a recording kept with the line the take it plays, as it was
+    /// recorded or with a sound on it. The take the line had is kept.
+    public static func use(kept id: String, sound: VoiceSound, for line: SoundDesk.Line, projectFolder: URL,
+                           now: Date = Date()) throws -> Used {
+        guard var take = SoundTakes.book(line: line.uuid, projectFolder: projectFolder).takes.first(where: { $0.id == id }),
+              FileManager.default.fileExists(atPath: projectFolder.appendingPathComponent(take.file).path) else {
+            throw SoundDesk.Problem("That take is no longer among this line's takes.")
+        }
+        let kept = try keepInUse(of: line, note: "Before a kept take was used", projectFolder: projectFolder, now: now)
+        // From now on it has been in the film: it is no spare any more,
+        // whether it is used as it was recorded or with a sound on a copy.
+        var book = SoundTakes.book(line: line.uuid, projectFolder: projectFolder)
+        if let index = book.takes.firstIndex(where: { $0.id == id }), book.takes[index].spare != nil {
+            book.takes[index].spare = nil
+            try SoundTakes.save(book, line: line.uuid, projectFolder: projectFolder)
+        }
+        take.spare = nil
+        if sound.untouched || sound == VoiceSound.asRecorded {
+            let path = try SoundTakes.use(id, line: line.uuid, projectFolder: projectFolder)
+            let measured = try? SoundMeasure.measure(file: projectFolder.appendingPathComponent(path))
+            return Used(path: path, take: take, original: nil, kept: kept?.id == id ? nil : kept, seconds: measured?.seconds ?? 0,
+                        tailSeconds: 0, loudness: measured?.loudness ?? nil, sound: nil)
+        }
+        return try put(sound, on: take, line: line, kept: kept?.id == id ? nil : kept, projectFolder: projectFolder, now: now)
+    }
+
+    /// What is said once a sitting's other takes were dealt with: how many
+    /// stay with the line, and how many kept ones were let go. nil when
+    /// there is nothing to say.
+    public static func said(kept: Int, removed: Int) -> String? {
+        var parts: [String] = []
+        if kept > 0 {
+            parts.append(kept == 1 ? "1 take you did not use is kept with this line, for another day."
+                                   : "\(kept) takes you did not use are kept with this line, for another day.")
+        }
+        if removed > 0 {
+            parts.append(removed == 1 ? "1 kept take you rejected was let go." : "\(removed) kept takes you rejected were let go.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
     // MARK: A sound on the take in use
 
     /// What a line's take was before a sound was put on it, and the sound it has.
@@ -214,6 +276,32 @@ public enum LineSoundRun {
         }.value
         try tell(bridge, used, line: line)
         return used
+    }
+
+    /// A recording kept with the line on another day becomes its take.
+    public static func use(kept id: String, sound: VoiceSound, line uuid: String,
+                           bridge: SoundProjectBridge) async throws -> LineSound.Used {
+        let (line, folder) = try line(uuid, bridge: bridge)
+        let used = try await Task.detached(priority: .userInitiated) {
+            try LineSound.use(kept: id, sound: sound, for: line, projectFolder: folder)
+        }.value
+        try tell(bridge, used, line: line)
+        return used
+    }
+
+    /// What a sitting leaves behind when its screen closes (DC-0202): the
+    /// recordings that were neither used nor rejected are kept with the
+    /// line, and the kept ones that were rejected are let go. The line's
+    /// take is not changed. Done at once, on the caller's thread: the
+    /// sitting's own files are removed right after, and these are a few
+    /// short recordings.
+    @discardableResult
+    public static func settle(_ leftovers: RecordTakeLeftovers, line uuid: String,
+                              bridge: SoundProjectBridge) throws -> (kept: [SoundTake], removed: [String]) {
+        let (line, folder) = try line(uuid, bridge: bridge)
+        let removed = try SoundTakes.discardSpares(leftovers.remove, line: uuid, projectFolder: folder)
+        let kept = try LineSound.keepSpares(leftovers.keep, for: line, projectFolder: folder)
+        return (kept, removed)
     }
 
     public static func shape(line uuid: String, sound: VoiceSound, bridge: SoundProjectBridge) async throws -> LineSound.Used {
