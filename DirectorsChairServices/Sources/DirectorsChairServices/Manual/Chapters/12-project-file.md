@@ -154,6 +154,8 @@ Every path stored in `project.json` is relative to the project folder and uses f
 | `assets/locations/<Name>/angles/<angle id>/preview_<time>.png` | A kept picture of a named angle | `locations[].angles[].image` |
 | `assets/locations/<Name>/floor_plan_<time>.png` | A kept floor plan | `locations[].floor_plan_image` |
 | `assets/props/<Name>/concept_<number>.png` | A prop's concept picture | `props[].thumbnail` |
+| `assets/stage/stage.json` | The list of the project's 3D models in the Stage view: name, kind, file, size | none: found by folder |
+| `assets/stage/<id>/<file>`, `thumb.jpg` | A 3D model as it was brought in, and its small picture | none: listed in `assets/stage/stage.json` |
 | `assets/scenes/<Scene name>/overview_latest.png` | The scene preview picture | `scene_overview_image` |
 | `assets/shots/shot_<N>/latest.png` | The **shot preview** | `shots[].preview_image` |
 | `assets/shots/shot_<N>/preview_<time>.png`, `prompt.txt`, `prompt_<time>.txt` | Earlier previews and the words that made them | none: found by folder |

@@ -332,7 +332,7 @@ These run at once, without a card, although they change what is on your screen.
 
 | Tool | What it does | Give it | Changes the project | Spends money | Plan |
 |---|---|---|---|---|---|
-| `navigate` | Opens a screen and, if asked, selects something on it | **`view`**: one of `overview`, `script`, `bubble`, `scenes`, `assets`, `visionBoard`, `shotList`, `production`, `storyDesign`, `sound`, `editor`, `curation`, `playback`, `settings`, `projects`. Also `scene`, `character`, `sequence`, `location` (names), `shot` (number), `production_tab` (`Schedule`, `Gantt`, `Cast & Crew`, `Accounting` or `Equipment`) | No; the screen only | No | Free |
+| `navigate` | Opens a screen and, if asked, selects something on it | **`view`**: one of `overview`, `script`, `bubble`, `scenes`, `assets`, `visionBoard`, `shotList`, `production`, `storyDesign`, `stage`, `sound`, `editor`, `curation`, `playback`, `settings`, `projects`. Also `scene`, `character`, `sequence`, `location` (names), `shot` (number), `production_tab` (`Schedule`, `Gantt`, `Cast & Crew`, `Accounting` or `Equipment`) | No; the screen only | No | Free |
 | `start_storyteller` | Opens Playback in Storyteller mode: the screenplay performed as spoken narration over the scenes' pictures. It spends nothing itself; the app asks you to confirm the narration's cost before anything is generated | Nothing | No; the screen only | No | Creator |
 
 ### Tools for story and script

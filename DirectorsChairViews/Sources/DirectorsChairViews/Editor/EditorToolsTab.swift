@@ -29,7 +29,7 @@ struct EditorToolsTab: View {
 
     static let categoryOrder = ["Cut", "Trim", "Assemble", "Time", "Framing", "Camera moves", "Keyframes", "Compositing", "Effects",
                                 "Colour", "Looks", "Presets", "Blur", "Stylize", "Keying", "Transitions", "Titles", "Sound", "Project sound",
-                                "Timeline", "Inspect", "Look", "Sources", "Deliver", "Session", "Project", "Manual"]
+                                "Timeline", "Inspect", "Look", "Sources", "Deliver", "Session", "Project", "Stage", "Manual"]
 
     private var builtIn: [EditToolSpec] { workspace.host.specs() + EditCatalog.effects + EditCatalog.transitions }
 

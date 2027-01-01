@@ -302,6 +302,6 @@ final class SoundEffectsToolsTests: XCTestCase {
         }
         XCTAssertLessThan(EditorGuide.instructions.count, 4096)
         XCTAssertEqual(SoundTools.specs.count, 47)
-        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 139)
+        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 145)
     }
 }

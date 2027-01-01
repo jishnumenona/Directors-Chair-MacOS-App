@@ -707,6 +707,8 @@ enum AppView: String, CaseIterable, Identifiable {
     case visionBoard = "Vision Board"
     case production = "Production"
     case storyDesign = "Story Design"
+    /// DC-0180: the film's places, objects and people in 3D.
+    case stage = "Stage"
     /// DC-0148: voice, music and sound in one place.
     case sound = "Sound"
     case editor = "Editor"
@@ -729,6 +731,7 @@ enum AppView: String, CaseIterable, Identifiable {
         case .shotList: return "camera"
         case .production: return "theatermasks"
         case .storyDesign: return "book"
+        case .stage: return "cube"
         case .sound: return "waveform"
         case .editor: return "scissors"
         case .curation: return "film.stack"
@@ -756,9 +759,10 @@ enum AppView: String, CaseIterable, Identifiable {
     /// still appears in the navigator (lock badge) and routes to
     /// LockedFeatureView, never hidden. Until billing every session
     /// resolves to `.studio`, so no gate engages today.
+    /// DC-0180: Stage, the 3D view, is Creator (Product-Versions v1.72).
     var requiredTier: ProductTier {
         switch self {
-        case .production, .curation:
+        case .production, .curation, .stage:
             return .creator
         default:
             return .free

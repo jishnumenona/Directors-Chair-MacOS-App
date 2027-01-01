@@ -24,6 +24,7 @@ One window holds everything. A row of icon buttons across the top switches betwe
 | **Vision Board** | Mood boards and visual references | `04-story-design.md` |
 | **Production** | Schedule, plan, cast and crew, money and equipment (Creator plan) | `08-production.md` |
 | **Story Design** | Characters, locations, costumes and props, with their pictures | `04-story-design.md` |
+| **Stage** | 3D models of sets, props and figures, at real size (Creator plan) | `14-stage.md` |
 | **Sound** | Voices, dialogue takes, music and sound notes | `06-sound.md` |
 | **Editor** | A cut of the film, built with an agent and exported as a movie | `07-editor.md` |
 | **Curation** | The footage desk: watch, rate and compare the takes you filmed (Creator plan) | `05-shots-and-storyboard.md` |
@@ -111,7 +112,7 @@ You move between sections with the toolbar, the **View** menu or the command pal
 | **Story Design** | Story Design | ⌘8 |
 | **Project Settings** | Settings | ⌘9 |
 
-Script, Sound, Editor, Curation, Playback and Projects have no menu item and no shortcut. Reach them from the toolbar or the command palette.
+Script, Stage, Sound, Editor, Curation, Playback and Projects have no menu item and no shortcut. Reach them from the toolbar or the command palette.
 
 Things to know:
 
@@ -136,7 +137,7 @@ The right side of the toolbar, from left to right:
 
 **What it saves:** nothing in the project. For each project the app remembers, on this Mac, the last character, location, prop, shot and scene you had open, the Story Design mode and tab, and the Editor tab.
 
-> **For agents:** `navigate` (Assistant) opens a section. `view` is one of `overview`, `script`, `bubble`, `scenes`, `assets`, `visionBoard`, `shotList`, `production`, `storyDesign`, `sound`, `editor`, `curation`, `playback`, `settings`, `projects`; optional `scene`, `character`, `sequence`, `location` (names), `shot` (number) and `production_tab` select something there. It runs without approval and changes nothing in the project. An outside agent runs it with `assistant_run` (MCP): `tool: "navigate"` and the same values in `arguments`. `playhead_set` (MCP) moves only the Editor's playhead.
+> **For agents:** `navigate` (Assistant) opens a section. `view` is one of `overview`, `script`, `bubble`, `scenes`, `assets`, `visionBoard`, `shotList`, `production`, `storyDesign`, `stage`, `sound`, `editor`, `curation`, `playback`, `settings`, `projects`; optional `scene`, `character`, `sequence`, `location` (names), `shot` (number) and `production_tab` select something there. It runs without approval and changes nothing in the project. An outside agent runs it with `assistant_run` (MCP): `tool: "navigate"` and the same values in `arguments`. `playhead_set` (MCP) moves only the Editor's playhead.
 
 ## Show and hide the panels
 

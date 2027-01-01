@@ -864,8 +864,8 @@ final class TakeMakersTests: XCTestCase {
         XCTAssertFalse(spec.readOnly)
         XCTAssertEqual(spec.params.map(\.name), ["line", "path"])
         XCTAssertEqual(SoundTools.specs.filter(\.readOnly).count, 13, "reading who made a take needed no new tool; sound_effects is the thirteenth")
-        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 139)
-        XCTAssertEqual(EditorToolHost.hostSpecs.filter(\.readOnly).count + EditCatalog.operations.filter(\.readOnly).count, 34)
+        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 145)
+        XCTAssertEqual(EditorToolHost.hostSpecs.filter(\.readOnly).count + EditCatalog.operations.filter(\.readOnly).count, 38)
         XCTAssertLessThan(EditorGuide.instructions.count, 4096)
         XCTAssertTrue(EditorGuide.full.contains("sound_line_use_file"))
     }

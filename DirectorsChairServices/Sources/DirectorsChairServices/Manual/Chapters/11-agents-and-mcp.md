@@ -33,7 +33,7 @@ An **outside agent** is any program that speaks MCP and connects to the app's se
 | | Outside agent (this chapter) | In-app Assistant (`10-assistant.md`) |
 |---|---|---|
 | What it is | An MCP client on this Mac | The chat panel inside the app |
-| Tools | The 139 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
+| Tools | The 145 MCP tools in this chapter. Two of them, `assistant_tools` and `assistant_run`, reach the Assistant's tools | Its own Assistant tools. It cannot call an MCP tool |
 | What it can change | Everything the project holds as data (script, shots, characters, locations, props, costumes, vision cards, production items), the project's sound, the edit and its sources, and the app-wide choice of dialogue voice service | Story, script, characters, shots, schedule, plan, budget, people, equipment, pictures, voices, video |
 | What it can generate | Dialogue voices, reference pictures (`project_reference_pictures`), shot previews (`project_shot_pictures`), and loose pictures in the edit's sources. Through `assistant_run`: character, location, scene and vision-board pictures, and video | Character, location, scene and vision-board pictures, voices, video |
 | Approval before a change | None. A call takes effect at once, an Assistant tool run through `assistant_run` included | Every change and every spend is shown on a card and applied only when the person agrees |
@@ -144,7 +144,7 @@ To read the script as data, call `project_list` with `kind: "dialogue"`, `"actio
 | Protocol versions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05. An unknown version is answered with the newest |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. `resources/list` and `prompts/list` answer with empty lists: the manual is reached through tools, not as resources. Anything else is "Method not found" |
 | Instructions | `initialize` returns a short text in three parts: the project tools (`project_overview` first; `project_list`, `project_get`, `project_put`, `project_check`, `project_timing`, `project_save`; changes take effect at once, so ask before deleting or replacing the person's work), the manual (`manual_index`, `manual_read`, `manual_search`: read the chapter for a part of the app before you work in it), and a working method for the Editor. `editing_guide` returns the same text with the craft guide added |
-| Tool list | `tools/list` returns all 139 tools with a JSON Schema each. 34 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
+| Tool list | `tools/list` returns all 145 tools with a JSON Schema each. 38 are marked read-only. Ten are marked to be loaded up front by Claude Code: `timeline_get_state`, `sources_list`, `timeline_apply_edits`, `clip_insert`, `render_frame`, `render_contact_sheet`, `timeline_check`, `undo`, `editing_guide`, `tools_list`. Claude Code finds the others, the eleven `project_*` tools and the two `assistant_*` tools among them, by search |
 | A result | One text block holding the result as JSON. Tools that look at something add one JPEG image |
 | A refusal | One text block holding a sentence that says what to change, with `isError: true`. A refused call changes nothing |
 | Units | All times are seconds. Timeline times snap to frames. Positions and sizes are fractions of the frame: x 0, y 0 is the centre and scale 1 is fitted. Colours are hex strings such as `#FFAA00` |
@@ -317,6 +317,7 @@ Each row was checked against the full tool list. A job that one of the in-app As
 | Shots | Make a video of a shot from its picture, with keyframes or reference pictures | No tool exists. `assistant_run` with `generate_shot_video` makes a clip from words only | A person, in the app |
 | Shots | Renumber shots 1 to N in story order and move their picture folders | No tool exists. `project_put` gives a new shot the next free number, and `project_move` renumbers nothing | A person, with **Move Up** and **Move Down** in the Outline |
 | Timing | Add a Timeline flag, or a lighting, SFX or support cue | No tool exists. Flags are not in the project file, and the cue lists are not a kind | A person, for flags and for lighting and SFX cues |
+| 3D models | Build a model from shapes, place models together, pose a figure, place a camera, or remove a model | No tool exists. The six `stage_*` tools bring in, read, adjust, look at, measure and check models that come from files | A person removes a model in **Stage**. Nobody builds one in the app |
 | Sound | Compose or generate music or sound effects | No tool exists. Music and sound files must already be on this Mac | Nobody in the app |
 | Sound | Choose the text or picture service, pick a model, set the app-wide picture look, or download the text or picture model | No tool exists for the app-wide choices. Only the dialogue voice service, Google's voice model for dialogue, the voice models on this Mac and the project's own picture look (`picture_look`) can be set. The look also decides who draws the open project's pictures: `sketch` and `comic` the built-in picture model, `realistic` the person's ComfyUI, whatever Settings says | A person, in **Settings** |
 | Sound | Hear a take, or a voice to choose from | No tool plays sound to an agent. `sound_file_info` measures a file | A person |
@@ -333,7 +334,7 @@ An agent that needs a scene, a line, a shot, a character, a location or a prop t
 
 ## Tool reference
 
-The server has 139 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 47 `sound_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 22 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
+The server has 145 tools: 61 timeline tools, 15 that need the machine (looking, rendering, importing, exporting, undo), 47 `sound_*` tools, 6 `stage_*` tools, 11 `project_*` tools, 2 `assistant_*` tools and 3 `manual_*` tools. They are described in the 23 sections that follow this one, each named "Tools: …". This section says how to read an entry and where each tool is.
 
 | Section | Address for `manual_read` | Tools |
 |---|---|---|
@@ -358,13 +359,14 @@ The server has 139 tools: 61 timeline tools, 15 that need the machine (looking, 
 | Tools: sound notes | `agents#tools-sound-notes` | `sound_notes_list`, `sound_note_add`, `sound_note_update`, `sound_note_remove` |
 | Tools: sound files | `agents#tools-sound-files` | `sound_file_info`, `sound_file_edit`, `sound_file_restore`, `sound_effects`, `sound_effects_file` |
 | Tools: reports | `agents#tools-reports` | `sound_report`, `sound_takes_export` |
+| Tools: the Stage | `agents#tools-the-stage` | `stage_read`, `stage_import`, `stage_adjust`, `stage_look`, `stage_measure`, `stage_check` |
 | Tools: guides | `agents#tools-guides` | `manual_index`, `manual_read`, `manual_search`, `editing_guide`, `tools_list` |
 
 Each entry gives the tool's name, what it does, three flags and its parameters.
 
 | Flag | Meaning |
 |---|---|
-| Read-only | `yes` for the 34 tools the server marks read-only. They change nothing |
+| Read-only | `yes` for the 38 tools the server marks read-only. They change nothing |
 | Changes the project | `no`; `yes (the edit)`: changes the timeline, saved in `editor/edit.json`; `yes (the project)`: changes the open project's own data; `yes (files)`: writes a file without changing the edit or the project's data; `no (app-wide)`: changes a setting or files of the app on this Mac, for every project |
 | Spends money | `no`, or when and how much. See "Tools that spend money" in "Ground rules for agents" |
 
@@ -2558,6 +2560,88 @@ The answer has `folder`, `list` (the path of `lines.csv`), `files` (sound files 
 
 It is refused when the project has never been saved, when `scene` names no scene, and when the folder cannot be written.
 
+## Tools: the Stage
+
+The six `stage_*` tools work on the 3D models of the project that is open in the app: the models a person sees in the **Stage** view (`14-stage.md`). With no saved project open all six are refused. A model is kept in the project's folder under `assets/stage/`; the project file is not changed, so no tool here marks the project as unsaved and `project_save` is not needed. A change shows in the Stage view at once. No call spends money, and none can be undone with `undo`.
+
+Sizes and places are in metres. Y is up, the floor is height 0, a model's front is +Z and its right is +X. A size is given as `wide` (along X), `deep` (along Z) and `tall` (along Y). `model` takes a model's name, whatever its capitals, or its `id`; when two models share a name the tool refuses and lists their ids.
+
+### `stage_read`
+
+Without `model`: every model of the project, as `models` (each with `id`, `name`, `kind`, `file`, `size`, `size_in_words`, `triangles`, `parts` as a count, `from`, and `scale` and `raised` when the model was adjusted), `count`, `units`, `opens` (the file endings Stage opens) and `blender_on_this_mac`. With `model`: that model's `size`, `lowest`, `highest`, `centre`, `triangles`, `draw_calls`, `materials`, `check` (one sentence) and `parts`, each part with its `name`, `triangles`, `size`, `centre`, `lowest`, `highest` and `materials`. At most 200 parts are listed; `parts_not_listed` counts the rest.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `model` | string | no | A model's name or id | The model to read. Leave out to list every model |
+| `detail` | choice | no | `outline`, `parts`; default `parts` | `outline` gives the model's own facts and `parts` as a count; `parts` adds every named part |
+
+### `stage_import`
+
+Brings a model file into the project as a set, a prop or a figure and shows it in the Stage view. It opens `glb`, `gltf`, `usdz`, `usd`, `usda`, `usdc`, `obj`, `stl`, `ply` and `abc` files directly, and a `blend` or `fbx` file through the Blender installed on this Mac (refused, with the reason, when Blender is not there). The file is copied into the project with the files it names beside it; the original is not touched. The model is stood upright, measured in metres and kept as made. The answer has `model`, `check` (a list of lines, each with `good`, `about`, `text` and, for a problem the app can put right, `fix`: the `stage_adjust` call to make) and `note`.
+
+Read-only: no · Changes the project: yes (files) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | A full path on this Mac; `~` is understood | The model file |
+| `kind` | choice | no | `set`, `prop`, `figure`; default `prop` | What the model is for. It decides the model's tab in the Stage view and the size the check expects |
+| `name` | string | no | Default: the file's name, tidied ("office_desk.glb" becomes "Office desk") | What to call the model. A name already in use gets a number |
+
+### `stage_adjust`
+
+Changes how a model stands in the project without touching its file. Give at least one of `name`, `kind`, `scale`, `on_floor` and `update_from_file`; they can be combined, and are done in this order: read again from the file, then name, kind and scale, then the floor. `scale` multiplies the model's present size, so 0.01 twice is 0.0001. The answer has `model`, `check` and `note`, which says what was done and the new size.
+
+Read-only: no · Changes the project: yes (files) · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `model` | string | yes | A model's name or id | The model to change |
+| `name` | string | no | — | A new name |
+| `kind` | choice | no | `set`, `prop`, `figure` | A different kind |
+| `scale` | number | no | Above 0, up to 1,000,000 | Multiply the model's present size by this: 0.01 for a model made in centimetres, 0.001 for millimetres, 0.0254 for inches |
+| `on_floor` | boolean | no | — | `true` moves the model up or down so that its lowest point is at height 0 |
+| `update_from_file` | boolean | no | — | `true` reads the model again from the file it was brought in from. Its name, kind, scale and move stay |
+| `file` | string | no | A full path on this Mac | With `update_from_file`: another file to read the model from. Refused without it |
+
+### `stage_look`
+
+Returns one JPEG picture of a model, drawn for a purpose, with its parts named on it, and a `legend` in words: the units, the direction the picture is taken from, what the scale bar measures and the named parts with their sizes. The picture is 4:3. `sheet` puts the three-quarter, plan, front and side views in one picture. With `part` the camera comes close on that part and the rest of the model stays in the picture. Names are drawn for at most twelve parts, the largest first; the legend lists them. The answer also has `model`, `purpose`, `look`, `width` and `height`.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `model` | string | yes | A model's name or id | The model to look at |
+| `purpose` | choice | no | `three_quarter`, `plan`, `front`, `side`, `sheet`; default `three_quarter` | `three_quarter`: the whole model from a raised front corner, in perspective. `plan`: from straight above, flat. `front` and `side`: flat on. `sheet`: those four in one picture |
+| `look` | choice | no | `clay`, `colour`, `outline`, `depth`; default `clay` | `clay` shows the shape alone, `colour` the model's own colours, `outline` its edges as white lines, `depth` near as white and far as black |
+| `part` | string | no | A part's name from `stage_read` | One part to come close on |
+| `width` | integer | no | 256 to 2048; default 1024 | The picture's width in pixels |
+| `labels` | boolean | no | Default `true` | `false` leaves the names off the picture |
+
+### `stage_measure`
+
+Sizes and distances in metres, measured on the boxes that hold the parts (each box has its sides along X, Y and Z). With only `model`: its `size`, `centre`, `lowest` and `highest`. With `from`: that part's `size`, `centre`, `lowest`, `highest` and `above_model_lowest`. With `from` and `to`: `between_middles` (the distance between the two boxes' middles), `clearance` (the nearest the two boxes come), `gap` along `x`, `y` and `z` (negative where the boxes overlap along that direction), `boxes_overlap`, and `from_is`: `above`, `below` or `level with`. A part that is not a box, such as a round table top or a leaning ladder, is smaller than its box, so two such parts can be further apart than `clearance` says. Every answer has a `note` that says the result as a sentence.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `model` | string | yes | A model's name or id | The model to measure |
+| `from` | string | no | A part's name | The part to measure, or the first of two |
+| `to` | string | no | A part's name | The second part. Needs `from` |
+
+### `stage_check`
+
+The app's report on one model or on all of them: whether each is a believable size for its kind, stands on the floor, and is light enough to draw. It is the report the person reads under **Check** in the Stage view. The answer has `models`, each with its `name`, `kind`, `summary` (one sentence) and `lines` (the same lines as `check` in the answer of `stage_import`), and a `note` that counts what there is to look at.
+
+Read-only: yes · Changes the project: no · Spends money: no
+
+| Parameter | Type | Required | Allowed values or default | Meaning |
+|---|---|---|---|---|
+| `model` | string | no | A model's name or id | The model to check. Leave out to check every model |
+
 ## Tools: guides
 
 The three `manual_*` tools read this user manual: the same chapters a person reads in the app. They read nothing from the project, but like every tool they can be reached only while the server runs, which is while a saved project is open. `editing_guide` and `tools_list` are about the Editor only.
@@ -2602,7 +2686,7 @@ No parameters.
 
 ### `tools_list`
 
-Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 138 tools: `tools/list` in the protocol does that.
+Lists the effect, transition and preset types that `effect_add` and `transition_add` accept, with each one's parameters, ranges and defaults. It includes installed plug-ins. It does not list the 145 tools: `tools/list` in the protocol does that.
 
 Read-only: yes · Changes the project: no · Spends money: no
 

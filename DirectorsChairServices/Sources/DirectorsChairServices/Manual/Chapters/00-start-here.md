@@ -45,7 +45,7 @@ A link to a web address opens in your web browser, not in this window.
 
 ## How the manual is organised
 
-Chapters 01 to 12 are reference: each covers one part of the app, task by task. Chapter 13 is the method: the order to do the tasks in. The word in code type after each title is the chapter's id, which agents use to ask for it.
+Chapters 01 to 12 and 14 are reference: each covers one part of the app, task by task. Chapter 13 is the method: the order to do the tasks in. The word in code type after each title is the chapter's id, which agents use to ask for it.
 
 | Chapter | What it covers | When you need it |
 |---|---|---|
@@ -53,6 +53,7 @@ Chapters 01 to 12 are reference: each covers one part of the app, task by task. 
 | [Writing](02-writing.md) `writing` | The Script page, the Bubble view, sequences and scenes, linking lines to shots | When you write or import the script, and each time it changes |
 | [Timing](03-timing.md) `timing` | How long every line, action, scene and shot lasts; the Timeline; Playback | When the pacing looks or sounds wrong, and after you voice the dialogue |
 | [Story Design](04-story-design.md) `story-design` | Characters, locations, costumes, props and their reference pictures; the Vision Board; Assets | After the script has scenes and speakers, and before any shot picture |
+| [Stage](14-stage.md) `stage` | 3D models of sets, props and figures: bringing them in from Blender and other tools, looking at them at real size, the check | When you have a 3D model of a place or an object, or an agent is to read and measure one |
 | [Shots and storyboard](05-shots-and-storyboard.md) `shots` | The Shot List, shot previews, the Studio, video, takes and Curation | When you break scenes into shots and make their pictures |
 | [Sound](06-sound.md) `sound` | Voices, each line's emotion, takes, music, sound notes, lists for the sound team | When the dialogue is settled and you want to hear the film |
 | [The Editor](07-editor.md) `editor` | Cutting the project's pictures, takes and sound into a movie with an agent | When shots have pictures and lines have takes |

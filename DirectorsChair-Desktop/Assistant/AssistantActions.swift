@@ -120,7 +120,7 @@ final class NavigateAction: ProjectAssistantAction, AssistantAction {
     let summary = """
     Open an app view and optionally select an entity. Views: overview, script, \
     bubble, scenes, assets, visionBoard, shotList, production, storyDesign, \
-    sound, editor, curation, playback, settings, projects. Optional: scene, character, \
+    stage, sound, editor, curation, playback, settings, projects. Optional: scene, character, \
     sequence, location (names), shot (number), production_tab \
     (Schedule|Gantt|Cast & Crew|Accounting|Equipment).
     """
@@ -151,7 +151,7 @@ final class NavigateAction: ProjectAssistantAction, AssistantAction {
         "overview": .overview, "script": .script, "bubble": .bubble,
         "scenes": .scenes, "assets": .assets, "visionBoard": .visionBoard,
         "shotList": .shotList, "production": .production,
-        "storyDesign": .storyDesign, "sound": .sound, "editor": .editor, "curation": .curation,
+        "storyDesign": .storyDesign, "stage": .stage, "sound": .sound, "editor": .editor, "curation": .curation,
         "playback": .playback, "settings": .settings, "projects": .projects,
     ]
 

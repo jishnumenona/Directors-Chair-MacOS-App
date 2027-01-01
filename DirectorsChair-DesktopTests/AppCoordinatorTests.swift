@@ -172,7 +172,13 @@ final class AppCoordinatorTests: XCTestCase {
 
     func testAppViewAllCases() {
         let allViews = AppView.allCases
-        XCTAssertEqual(allViews.count, 15)   // DC-0137 added the Editor, DC-0148 Sound
+        XCTAssertEqual(allViews.count, 16)   // DC-0137 added the Editor, DC-0148 Sound, DC-0180 Stage
+        // DC-0180: Stage sits between Story Design and Sound, needs a project, and is in the Creator plan.
+        let stage = allViews.firstIndex(of: .stage) ?? -1
+        XCTAssertEqual(allViews.firstIndex(of: .storyDesign), stage - 1)
+        XCTAssertEqual(allViews.firstIndex(of: .sound), stage + 1)
+        XCTAssertTrue(AppView.stage.requiresProject)
+        XCTAssertEqual(AppView.stage.icon, "cube")
         XCTAssertTrue(AppView.sound.requiresProject)
         XCTAssertEqual(AppView.sound.requiredTier, .free)
         XCTAssertTrue(allViews.contains(.editor))
@@ -185,8 +191,9 @@ final class AppCoordinatorTests: XCTestCase {
         // toolkit are Creator; every other app-nav destination is Free.
         XCTAssertEqual(AppView.production.requiredTier, .creator)
         XCTAssertEqual(AppView.curation.requiredTier, .creator)
+        XCTAssertEqual(AppView.stage.requiredTier, .creator, "Stage is proposed for the Creator plan (Product-Versions v1.72)")
 
-        for view in AppView.allCases where view != .production && view != .curation {
+        for view in AppView.allCases where view != .production && view != .curation && view != .stage {
             XCTAssertEqual(view.requiredTier, .free,
                            "\(view.rawValue) is part of the free creative core")
         }

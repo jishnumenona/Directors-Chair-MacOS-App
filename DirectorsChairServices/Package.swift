@@ -36,7 +36,10 @@ let package = Package(
         ),
         .testTarget(
             name: "DirectorsChairServicesTests",
-            dependencies: ["DirectorsChairServices"]
+            dependencies: ["DirectorsChairServices"],
+            // DC-0180: the 3D models Blender wrote for the Stage readers' tests.
+            exclude: ["Stage/Fixtures/make_fixtures.py"],
+            resources: [.copy("Stage/Fixtures")]
         ),
     ]
 )

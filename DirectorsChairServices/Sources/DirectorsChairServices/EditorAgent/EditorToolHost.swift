@@ -60,7 +60,7 @@ public final class EditorToolHost {
     // MARK: Catalogue
 
     /// Tools that need the machine or the project, after the pure edits.
-    public static let hostSpecs: [EditToolSpec] = machineSpecs + SoundTools.specs + ProjectTools.specs + ManualTools.specs
+    public static let hostSpecs: [EditToolSpec] = machineSpecs + SoundTools.specs + ProjectTools.specs + StageTools.specs + ManualTools.specs
 
     static let machineSpecs: [EditToolSpec] = [
         EditToolSpec(id: "timeline_apply_edits", category: "Session", title: "Apply several edits",
@@ -189,6 +189,7 @@ public final class EditorToolHost {
         if SoundTools.ids.contains(name) { return try await runSound(name, args) }
         if ManualTools.ids.contains(name) { return try ManualTools.run(name, args) }
         if ProjectTools.ids.contains(name) { return try await runProject(name, args) }
+        if StageTools.ids.contains(name) { return try await runStage(name, args, images: &images) }
         switch name {
         case "timeline_apply_edits":
             guard let list = args.value("edits")?.arrayValue, !list.isEmpty else {
@@ -586,7 +587,7 @@ public final class EditorToolHost {
 public enum EditorGuide {
     /// Sent to every MCP client at connection (kept short: clients truncate long instructions).
     public static let instructions = """
-    You are connected to Directors Chair, a film pre-production app: the open project itself (project_… tools), its Sound section (sound_…), its Editor (a video editor built for agents) and its user manual. The person is watching the app update live as you work.
+    You are connected to Directors Chair, a film pre-production app: the open project itself (project_… tools), its Sound section (sound_…), its Stage view of 3D models (stage_…), its Editor (a video editor built for agents) and its user manual. The person is watching the app update live as you work.
 
     The project: project_overview first; it names the folder of the open project, so check it is the one you mean before changing anything. project_list and project_get read anything in it; project_put creates or changes anything, with the keys of the project file (manual chapter project-file); project_check says what is missing or would spoil pictures, sound or timing; project_timing shows how long everything lasts; project_save writes the file. Changes take effect at once and are not confirmed with the person: ask before deleting or replacing their work.
 
@@ -625,6 +626,7 @@ public enum EditorGuide {
     - Who made a take is on record, not guessed: sound_lines_list and sound_takes_list give madeBy (a sentence) and maker (service, model, voice, online, made) for every take, and "Not recorded" for one made before the app kept this; sound_overview gives voiceEngine (which model each line of the film would be voiced by now) and takesMadeBy. sound_line_use_file makes a sound file of the person's own (WAV, AIFF, CAF, MP3, M4A, at most 10 minutes) the take a line plays; the take it had is kept, and sound_take_use puts it back.
     - The voice changer (Seed-VC, on this Mac, free) changes takes that are already voiced into a character's reference voice, keeping the words and the timing, in any language: sound_voice_changer shows whether it is set up and where each character's takes stand (sound_voice_changer_download downloads it: 2.8 GB, minutes; sound_voice_changer_set names a Seed-VC folder already on this Mac), sound_voice_sample gives a character a recording (its words are not needed for the changer), sound_voice_change changes a character's takes (at most 12 a call, about 6 seconds a take plus 4 times its length; call again until remaining is 0), sound_voice_change_undo puts the takes from before back, and sound_voice_change_file changes any sound file with no project open. Change three takes first and have them heard.
     - Sound effects for a voice, made with macOS's own audio units on this Mac, free: sound_effects lists As recorded and seven one-click sounds (Clean voice, Warm narrator, Small room, Large hall, Telephone, Radio, Echo) with what each does and its settings; sound_effects_file puts one on any sound file and writes a new WAV at -16 LUFS with no sample above -1 dBFS, and takes the settings that differ by name ({\"room\": {\"on\": true, \"kind\": \"cathedral\"}}). It reads the source and changes no project. sound_line_effects puts a sound on the take a line plays (what Shape the Sound… does in the app): the sound always goes on the take as it was, the result is kept as a new take, and As recorded takes it off again. Recording a voice from a microphone is for a person, in the app (Record a Take… on a line); there is no tool for it. The settings come from measurement, so have a person listen before a sound is used across a film.
+    - 3D models (the Stage view, not the edit): stage_read lists the project's sets, props and figures with their real sizes in metres; stage_import brings in a model file (GLB, glTF, USDZ, USD, OBJ, STL, PLY, and a Blender or FBX file through the Blender on this Mac) as made, upright, with its parts named; stage_look returns a picture with the parts named on it and a legend in words (ask for the one view that answers the question; sheet is four in one); stage_measure gives sizes and gaps between named parts; stage_check is the app's report, and each problem names the stage_adjust call that puts it right (scale 0.01 for a model made in centimetres, on_floor true for one that floats). Y is up, the floor is height 0, a model's front is +Z. There is no tool yet to build a model from shapes, to place models together or to remove one.
 
     Craft (what makes an edit feel professional)
     - Cut for emotion and story before continuity (Murch: emotion 51%, story 23%, rhythm 10%, eye-trace 7%, two-dimensional plane 5%, three-dimensional space 4%).

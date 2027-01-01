@@ -255,8 +255,8 @@ final class SoundLineEffectsToolTests: XCTestCase {
         XCTAssertEqual(spec.params.map(\.name), ["line", "sound", "settings"])
         XCTAssertEqual(spec.params.filter(\.required).map(\.name), ["line"])
         XCTAssertEqual(SoundTools.specs.count, 47)
-        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 139)
-        XCTAssertEqual(EditorToolHost.hostSpecs.filter(\.readOnly).count + EditCatalog.operations.filter(\.readOnly).count, 34,
+        XCTAssertEqual(EditCatalog.operations.count + EditorToolHost.hostSpecs.count, 145)
+        XCTAssertEqual(EditorToolHost.hostSpecs.filter(\.readOnly).count + EditCatalog.operations.filter(\.readOnly).count, 38,
                        "it changes a line, so it is not a read-only tool")
         XCTAssertTrue(EditorGuide.full.contains("sound_line_effects"))
         XCTAssertTrue(EditorGuide.full.contains("Record a Take…"))

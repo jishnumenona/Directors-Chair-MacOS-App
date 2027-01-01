@@ -334,6 +334,9 @@ struct CentralViewStack: View {
                 )
             }
             .onAppear { debugLog("📱 StoryDesignView appeared") }
+        case .stage:
+            StageView()
+                .onAppear { debugLog("📱 StageView appeared") }
         case .sound:
             SoundView()
                 .onAppear { debugLog("📱 SoundView appeared") }
