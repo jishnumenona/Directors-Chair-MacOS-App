@@ -14,7 +14,7 @@ extension TimelineView {
     // MARK: - Helpers
 
     /// Extracted to reduce body expression complexity for the Swift type-checker
-    func makeHeaderCanvas(geometry: GeometryProxy) -> TimelineHeaderCanvas {
+    func makeHeaderCanvas(geometry: GeometryProxy, split: TimelinePanelSplit) -> TimelineHeaderCanvas {
         var header = TimelineHeaderCanvas(
             segments: viewModel.visibleSegments,
             sceneBoundaries: viewModel.sceneBoundaries,
@@ -28,7 +28,10 @@ extension TimelineView {
             shotLaneSubLaneCount: viewModel.shotLaneSubLaneCount,
             shotDialogueConnections: viewModel.shotDialogueConnections,
             showShotConnections: viewModel.showShotConnections,
-            playheadTime: viewModel.playheadTime,
+            // The playhead is drawn over this canvas (PlayheadOverRuler):
+            // were it drawn in it, every frame of a film that plays would
+            // draw the whole ruler and every shot's picture again (N-055).
+            playheadTime: nil,
             playheadActive: viewModel.playheadActive,
             userMarkers: viewModel.showUserMarkers ? viewModel.userMarkers : [],
             projectBasePath: projectBasePath,
@@ -208,32 +211,41 @@ extension TimelineView {
                 viewModel.addUserMarker(at: time, label: label, icon: icon, color: color)
             }
         )
-        header.shotLaneHeight = shotLaneHeight
+        // The height drawn is the one the panel has room for; a drag stops
+        // where the tracks would go under their 100 points.
+        header.shotLaneHeight = split.shotLaneHeight
         header.selectedShotLabelId = viewModel.selectedShotLabelId
+        let tallest = TimelinePanelSplit.tallestShotLane(
+            available: geometry.size.height,
+            shotRows: viewModel.shotLaneSubLaneCount,
+            otherLanes: otherHeaderLanesHeight
+        )
         header.onShotLaneHeightChanged = { newHeight in
-            shotsTrackHeight = Double(TimelineLayoutConstants.clampedShotLaneHeight(newHeight))
+            shotsTrackHeight = Double(TimelineLayoutConstants.clampedShotLaneHeight(min(newHeight, tallest)))
         }
         header.onShotLabelTrimmed = { shotId, sceneName, newTime, newDuration in
             viewModel.trimShotLabel(shotId: shotId, sceneName: sceneName, newTime: newTime, newDuration: newDuration)
             onShotLabelResized?(shotId, sceneName, newDuration)
         }
+        if let add = viewModel.onAddSoundEffect { header.onAddSoundEffect = { add(Double($0)) } }
+        if let add = viewModel.onAddScore { header.onAddScore = { add(Double($0)) } }
+        header.playheadClock = viewModel.playhead
         return header
     }
 
     /// Extracted to reduce body expression complexity for the Swift type-checker
-    func makeTimelineCanvas(geometry: GeometryProxy) -> some View {
-        let minTrackHeight: CGFloat = 100
-        let naturalHeaderHeight = headerHeight
-        let computedTrackHeight: CGFloat = geometry.size.height >= naturalHeaderHeight + minTrackHeight
-            ? geometry.size.height - naturalHeaderHeight
-            : min(minTrackHeight, geometry.size.height)
+    func makeTimelineCanvas(geometry: GeometryProxy, tracksHeight: CGFloat) -> some View {
+        // Zero would make the canvas fall back to its full content height
+        let computedTrackHeight = max(1, tracksHeight)
+        let rowHeights = trackHeights
 
         var canvas = TimelineCanvas(
             segments: viewModel.visibleSegments,
             markers: viewModel.visibleMarkers,
             sceneBoundaries: viewModel.sceneBoundaries,
             sequenceBoundaries: viewModel.sequenceBoundaries,
-            playheadTime: viewModel.playheadTime,
+            // Drawn over this canvas (PlayheadOverTracks), not in it (N-055).
+            playheadTime: nil,
             pxPerSec: viewModel.pxPerSec,
             showThumbs: viewModel.showThumbs,
             mode: viewModel.mode,
@@ -273,6 +285,12 @@ extension TimelineView {
             }
         )
         canvas.effectiveDuration = viewModel.totalDuration
+        canvas.trackHeights = rowHeights
+        canvas.onTrackHeightChanged = { track, newHeight in
+            trackHeightsText = TimelineTrackHeights.encode(
+                TimelineTrackHeights.setting(newHeight, for: track, in: rowHeights)
+            )
+        }
         canvas.generatingAudioSourceIds = viewModel.generatingAudioSourceIds
         canvas.playingAudioSourceId = viewModel.playingAudioSourceId
         canvas.onEmptySpaceClicked = { x in
@@ -361,6 +379,24 @@ extension TimelineView {
                 resetItem.representedObject = resetHandler
                 menu.addItem(resetItem)
 
+                // DC-0171: a line whose length was set by hand can go back
+                // to lasting as long as its voice take.
+                if let take = viewModel.takeLength(for: segment) {
+                    let followItem = NSMenuItem(title: "Follow the voice take (\(TimelineTrim.label(for: take)))",
+                                                action: nil, keyEquivalent: "")
+                    followItem.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
+                    followItem.toolTip = "Removes the length set by hand, so the line lasts as long as its recorded take"
+                    let followHandler = TrackMenuHandler {
+                        if let placement = viewModel.followTake(id: segment.id) {
+                            self.onSegmentTrimmed?(segment, placement.start, placement.duration)
+                        }
+                    }
+                    followItem.target = followHandler
+                    followItem.action = #selector(TrackMenuHandler.execute)
+                    followItem.representedObject = followHandler
+                    menu.addItem(followItem)
+                }
+
                 menu.addItem(NSMenuItem.separator())
             }
 
@@ -416,6 +452,33 @@ extension TimelineView {
             muteItem.representedObject = handler
             menu.addItem(muteItem)
 
+            let screenPoint = nsView.window?.convertPoint(toScreen: nsView.convert(
+                CGPoint(x: point.x, y: nsView.bounds.height - point.y), to: nil
+            )) ?? NSEvent.mouseLocation
+            menu.popUp(positioning: nil, at: screenPoint, in: nil)
+        }
+        canvas.onEmptyRightClicked = { time, point, nsView in
+            // DC-0190: add a sound at the second under the pointer
+            guard viewModel.onAddSoundEffect != nil || viewModel.onAddScore != nil else { return }
+            let menu = NSMenu()
+            if let add = viewModel.onAddSoundEffect {
+                let item = NSMenuItem(title: "Add Sound Effect Here…", action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+                let handler = TrackMenuHandler { add(Double(time)) }
+                item.target = handler
+                item.action = #selector(TrackMenuHandler.execute)
+                item.representedObject = handler
+                menu.addItem(item)
+            }
+            if let add = viewModel.onAddScore {
+                let item = NSMenuItem(title: "Add Background Score Here…", action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+                let handler = TrackMenuHandler { add(Double(time)) }
+                item.target = handler
+                item.action = #selector(TrackMenuHandler.execute)
+                item.representedObject = handler
+                menu.addItem(item)
+            }
             let screenPoint = nsView.window?.convertPoint(toScreen: nsView.convert(
                 CGPoint(x: point.x, y: nsView.bounds.height - point.y), to: nil
             )) ?? NSEvent.mouseLocation

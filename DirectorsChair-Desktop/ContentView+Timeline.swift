@@ -273,14 +273,23 @@ struct TimelineContainer: View {
 
                 Task {
                     do {
-                        let dialogue = timelineViewModel.findDialogue(sourceItemId: sourceId)
-                        let character = timelineViewModel.findCharacter(name: segment.character)
+                        // A line with no direction gets its emotion from the scene first (DC-0153).
+                        await DialogueVoicer.directIfNeeded([sourceId], in: projectViewModel)
+                        let dialogue = DialogueVoicingBatch.locate(uuid: sourceId, in: projectViewModel.project)
+                            .map { projectViewModel.project.sequences[$0.sequence].scenes[$0.scene].dialogues[$0.dialogue] }
+                            ?? timelineViewModel.findDialogue(sourceItemId: sourceId)
+                        // A character with no voice is cast first (DC-0147).
+                        DialogueVoicer.castVoices(in: projectViewModel)
+                        let character = DialogueVoicer.character(named: segment.character, in: projectViewModel.project)
+                            ?? timelineViewModel.findCharacter(name: segment.character)
                         // Casting, emotion and text through the one voicer
                         // (DC-0081) — the assistant and Playback share it.
                         let request = DialogueVoicer.request(
                             text: DialogueVoicer.plainText(dialogue?.text ?? segment.text),
                             characterName: segment.character,
                             tags: dialogue?.tags ?? [],
+                            delivery: dialogue?.delivery,
+                            marked: dialogue?.markedText,
                             character: character,
                             provider: AIProviderSelection.shared.provider(for: .speech))
 
@@ -297,6 +306,8 @@ struct TimelineContainer: View {
                             try response.audioData.write(to: filePath)
 
                             let relativePath = DialogueVoicer.relativePath(for: sourceId)
+                            // DC-0197: who made it is written beside the sound.
+                            TakeMakers.record(soundAt: relativePath, line: sourceId, projectFolder: projectDir)
                             timelineViewModel.updateDialogueAudioPath(sourceItemId: sourceId, audioFilePath: relativePath)
 
                             // Sync project back
@@ -392,6 +403,21 @@ struct TimelineContainer: View {
             // Wire soundtrack import callback
             timelineViewModel.onImportSoundtrack = {
                 showSoundtrackImporter = true
+            }
+
+            // DC-0190: a right-click on the Timeline adds a sound effect or a
+            // background score at that second of the film.
+            timelineViewModel.onAddSoundEffect = { second in addSoundEffect(at: second) }
+            timelineViewModel.onAddScore = { second in addScore(at: second) }
+
+            // DC-0171: the reading speed is saved with the project, so every
+            // screen and every launch times the film the same way.
+            timelineViewModel.onReadingSpeedChanged = { speed in
+                let stored = speed == FilmClock.defaultWPM ? nil : speed
+                guard projectViewModel.project.readingSpeedWPM != stored else { return }
+                projectViewModel.project.readingSpeedWPM = stored
+                coordinator.notifyProjectChanged()
+                Task { await projectViewModel.saveSilently() }
             }
 
             // Wire soundtrack changed callback to persist
@@ -508,52 +534,84 @@ struct TimelineContainer: View {
         }
     }
 
+    // MARK: - Sound from the Timeline (DC-0190)
+
+    /// Asks for one sound file. nil when the project has no folder yet (the
+    /// person is told why) or the panel was cancelled.
+    private func chooseSoundFile(title: String, message: String) -> URL? {
+        guard projectViewModel.projectPath != nil else {
+            let alert = NSAlert()
+            alert.messageText = "Save the project first"
+            alert.informativeText = "A sound file is copied into the project's folder, and this project has no folder yet."
+            alert.runModal()
+            return nil
+        }
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.message = message
+        panel.prompt = "Add"
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func soundProblem(_ what: String, _ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = what
+        alert.informativeText = (error as? SoundDesk.Problem)?.message ?? error.localizedDescription
+        alert.runModal()
+    }
+
+    /// A sound effect at a second of the film: an effect note with the file
+    /// attached, held against the line or action under that second.
+    private func addSoundEffect(at second: Double) {
+        guard let file = chooseSoundFile(
+            title: "Add a sound effect",
+            message: "Choose the sound. It is placed at \(FilmSound.clock(second)) and heard there in Playback."),
+              let folder = projectViewModel.projectPath?.deletingLastPathComponent() else { return }
+        var changed = projectViewModel.project
+        do {
+            try SoundDesk.addEffect(file: file, at: second, in: &changed, projectFolder: folder)
+        } catch {
+            soundProblem("The sound effect could not be added", error)
+            return
+        }
+        projectViewModel.commit(changed, undoName: "Add Sound Effect")
+        projectViewModel.isDirty = true
+        timelineViewModel.showSoundNote = true
+        timelineViewModel.hiddenTracks.remove("Sound")
+        coordinator.notifyProjectChanged()
+        Task { await projectViewModel.saveSilently() }
+    }
+
+    /// A background score from a second of the film: a music track that
+    /// starts there.
+    private func addScore(at second: Double) {
+        guard let file = chooseSoundFile(
+            title: "Add a background score",
+            message: "Choose the music. It starts at \(FilmSound.clock(second)) and plays under the film in Playback."),
+              let projectPath = projectViewModel.projectPath else { return }
+        do {
+            var track = try SoundtrackImporter.makeTrack(
+                from: file, projectFile: projectPath, existing: timelineViewModel.soundtrackTracks.count)
+            track.startTimeOffset = max(0, second)
+            timelineViewModel.showSoundtracks = true
+            timelineViewModel.addSoundtrack(track)
+        } catch {
+            soundProblem("The music could not be added", error)
+        }
+    }
+
     // MARK: - Soundtrack Import
 
     private func importSoundtrackFile(url: URL) {
         guard let projectPath = projectViewModel.projectPath else { return }
-        let projectDir = projectPath.deletingLastPathComponent()
-
-        // Start security-scoped access
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-
         Task {
             do {
-                // Extract waveform data
-                let waveformData = try WaveformExtractor.extract(from: url)
-
-                // Create soundtrack directory
-                let soundtrackDir = projectDir.appendingPathComponent("assets/audio/soundtracks")
-                try FileManager.default.createDirectory(at: soundtrackDir, withIntermediateDirectories: true)
-
-                // Copy audio file
-                let trackId = UUID().uuidString
-                let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
-                let destFileName = "\(trackId).\(ext)"
-                let destURL = soundtrackDir.appendingPathComponent(destFileName)
-                try FileManager.default.copyItem(at: url, to: destURL)
-
-                let relativePath = "assets/audio/soundtracks/\(destFileName)"
-
-                // Assign a color based on existing track count
-                let colors = ["#00BCD4", "#E91E63", "#4CAF50", "#FF9800", "#9C27B0", "#03A9F4"]
-                let colorIndex = timelineViewModel.soundtrackTracks.count % colors.count
-
-                // Create track model
-                let track = SoundtrackTrack(
-                    id: trackId,
-                    name: url.deletingPathExtension().lastPathComponent,
-                    audioFilePath: relativePath,
-                    startTimeOffset: 0,
-                    duration: waveformData.duration,
-                    volume: 1.0,
-                    color: colors[colorIndex],
-                    isMuted: false,
-                    waveformSamples: waveformData.samples,
-                    sortOrder: timelineViewModel.soundtrackTracks.count
-                )
-
+                // The one importer (DC-0148) — the Audio section uses it too.
+                let track = try SoundtrackImporter.makeTrack(
+                    from: url, projectFile: projectPath, existing: timelineViewModel.soundtrackTracks.count)
                 await MainActor.run {
                     timelineViewModel.addSoundtrack(track)
                 }

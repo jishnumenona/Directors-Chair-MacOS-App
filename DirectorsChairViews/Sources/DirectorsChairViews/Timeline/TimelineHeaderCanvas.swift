@@ -50,6 +50,10 @@ public struct TimelineHeaderCanvas: View {
 
     /// Playhead time in seconds (nil = no playhead)
     public let playheadTime: CGFloat?
+    /// The timeline's playhead, read when the pointer looks for its handle.
+    /// The timeline draws the playhead over this canvas and passes nil for
+    /// `playheadTime`, so the canvas is not drawn again as a film plays (N-055).
+    public var playheadClock: PlayheadClock?
 
     /// Whether the playhead is active (following cursor)
     public let playheadActive: Bool
@@ -185,6 +189,11 @@ public struct TimelineHeaderCanvas: View {
 
     /// Callback while the user drags the Shots track's bottom edge (new lane height)
     public var onShotLaneHeightChanged: ((CGFloat) -> Void)?
+
+    /// Callbacks for the ruler menu's "Add Sound Effect Here…" and
+    /// "Add Background Score Here…" (the second of the film that was clicked)
+    public var onAddSoundEffect: ((CGFloat) -> Void)?
+    public var onAddScore: ((CGFloat) -> Void)?
 
     /// Currently selected shot label (its trim handles get accessibility elements)
     public var selectedShotLabelId: UUID?
@@ -1062,6 +1071,29 @@ public struct TimelineHeaderCanvas: View {
 
                     menu.addItem(addItem)
 
+                    // Add Sound Effect Here… / Add Background Score Here… (DC-0190)
+                    if onAddSoundEffect != nil || onAddScore != nil {
+                        menu.addItem(NSMenuItem.separator())
+                    }
+                    if let onAddSoundEffect {
+                        let item = NSMenuItem(title: "Add Sound Effect Here…", action: nil, keyEquivalent: "")
+                        item.image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+                        let handler = MarkerMenuHandler { onAddSoundEffect(time) }
+                        item.target = handler
+                        item.action = #selector(MarkerMenuHandler.execute)
+                        objc_setAssociatedObject(item, "handler", handler, .OBJC_ASSOCIATION_RETAIN)
+                        menu.addItem(item)
+                    }
+                    if let onAddScore {
+                        let item = NSMenuItem(title: "Add Background Score Here…", action: nil, keyEquivalent: "")
+                        item.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+                        let handler = MarkerMenuHandler { onAddScore(time) }
+                        item.target = handler
+                        item.action = #selector(MarkerMenuHandler.execute)
+                        objc_setAssociatedObject(item, "handler", handler, .OBJC_ASSOCIATION_RETAIN)
+                        menu.addItem(item)
+                    }
+
                     // Add Lighting Cue Here
                     menu.addItem(NSMenuItem.separator())
                     let addLightingItem = NSMenuItem(title: "Add Lighting Cue Here", action: nil, keyEquivalent: "")
@@ -1466,6 +1498,12 @@ struct ShotLaneResizeHandle: View {
                     .fill(Color.white.opacity(isHovering || dragStartHeight != nil ? 0.6 : 0.22))
                     .frame(width: 36, height: 3)
                     .padding(.leading, (TimelineLayoutConstants.rowLabelWidth - 36) / 2)
+            }
+            .overlay {
+                // A hairline across the track's edge while it is being aimed at or dragged
+                if isHovering || dragStartHeight != nil {
+                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
+                }
             }
             .contentShape(Rectangle())
             .onHover { hovering in

@@ -24,6 +24,7 @@ public struct DialogueEditorPanel: View {
     @State private var editedCharacter: String
     @State private var editedText: String
     @State private var editedTags: [String]
+    @State private var editedDelivery: String
     @State private var editedCostumes: [String]
     @State private var editedEffects: [String]
     @State private var editedManualDuration: Double?
@@ -45,6 +46,7 @@ public struct DialogueEditorPanel: View {
         self._editedCharacter = State(initialValue: dialogue.character)
         self._editedText = State(initialValue: dialogue.text)
         self._editedTags = State(initialValue: dialogue.tags)
+        self._editedDelivery = State(initialValue: dialogue.delivery ?? "")
         self._editedCostumes = State(initialValue: dialogue.costumes)
         self._editedEffects = State(initialValue: dialogue.effects)
         self._editedManualDuration = State(initialValue: dialogue.manualDuration)
@@ -72,6 +74,7 @@ public struct DialogueEditorPanel: View {
 
                     // Tags section
                     tagsSection
+                    deliverySection
 
                     Divider()
 
@@ -198,6 +201,25 @@ public struct DialogueEditorPanel: View {
                 }
                 .disabled(newTag.isEmpty)
             }
+        }
+    }
+
+    // MARK: - Delivery Section (DC-0146)
+
+    private var deliverySection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Delivery")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+            TextField("How the line is spoken — for example: low and shaken, slows on the last words",
+                      text: $editedDelivery, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...3)
+                .accessibilityIdentifier("dialogue-delivery-field")
+            Text("Used when the line is voiced, in place of the tags. Voicing can write it from the scene; what you type here is kept.")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -338,6 +360,8 @@ public struct DialogueEditorPanel: View {
         updated.character = editedCharacter
         updated.text = editedText
         updated.tags = editedTags
+        let delivery = editedDelivery.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.delivery = delivery.isEmpty ? nil : delivery
         updated.costumes = editedCostumes
         updated.effects = editedEffects
         updated.manualDuration = editedManualDuration

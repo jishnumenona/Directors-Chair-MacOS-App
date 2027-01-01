@@ -1,0 +1,32 @@
+A correction to Seed-VC (https://github.com/Plachtaa/seed-vc, commit
+51383efd921027683c89e5348211d93ff12ac2a8) for Apple silicon Macs.
+On the Mac's graphics processor the two pitch curves arrive as 64-bit
+numbers, which it cannot hold; they are made 32-bit before they are sent.
+
+Seed-VC is free software under the GNU General Public License, version 3.
+This correction is a change to it and is distributed under the same licence:
+you may redistribute and change it under the terms of the GNU General Public
+License as published by the Free Software Foundation, version 3. It is
+distributed WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+<https://www.gnu.org/licenses/gpl-3.0.html>.
+
+Directors Chair applies it to its own downloaded copy of Seed-VC, which it
+runs as a separate program. It can also be applied by hand, from the Seed-VC
+folder:  patch -p1 < this-file
+
+diff --git a/inference.py b/inference.py
+index 84d673b..b06e8ae 100644
+--- a/inference.py
++++ b/inference.py
+@@ -326,8 +326,8 @@ def main(args):
+         F0_ori = f0_fn(ori_waves_16k[0], thred=0.03)
+         F0_alt = f0_fn(converted_waves_16k[0], thred=0.03)
+ 
+-        F0_ori = torch.from_numpy(F0_ori).to(device)[None]
+-        F0_alt = torch.from_numpy(F0_alt).to(device)[None]
++        F0_ori = torch.from_numpy(F0_ori).float().to(device)[None]
++        F0_alt = torch.from_numpy(F0_alt).float().to(device)[None]
+ 
+         voiced_F0_ori = F0_ori[F0_ori > 1]
+         voiced_F0_alt = F0_alt[F0_alt > 1]

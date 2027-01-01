@@ -292,6 +292,31 @@ struct ProjectCard: View {
 
                 Spacer()
 
+                // Made while signed out
+                if project.isSignedOutProject {
+                    Text("NO ACCOUNT")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(0.5)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.gray.opacity(0.85))
+                        .clipShape(Capsule())
+                        .help("Made on this Mac without signing in")
+                }
+
+                // On this Mac and in the cloud
+                if project.cloudProjectID != nil {
+                    Image(systemName: "checkmark.icloud.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Capsule())
+                        .help("On this Mac and in the cloud")
+                }
+
                 // Example badge
                 if project.isExample {
                     HStack(spacing: 3) {
@@ -393,6 +418,106 @@ struct ProjectCard: View {
                     .foregroundColor(.secondary)
             }
         }
+    }
+}
+
+// MARK: - Cloud Project Card (DC-0144)
+
+/// A project that is only in the cloud, drawn like the cards beside it.
+struct CloudProjectCard: View {
+    let entry: CloudShelfEntry
+    let isHovered: Bool
+    let isBusy: Bool
+    let onOpen: () -> Void
+
+    private var canOpen: Bool { entry.blockedReason == nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottom) {
+                LinearGradient(colors: [Color.teal.opacity(0.55), Color.teal.opacity(0.15),
+                                        Color(nsColor: .controlBackgroundColor)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                VStack(spacing: 8) {
+                    if isBusy {
+                        ProgressView().controlSize(.large)
+                        Text("Downloading…")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.8))
+                    } else {
+                        Image(systemName: "icloud.and.arrow.down")
+                            .font(.system(size: 36, weight: .light))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                HStack(spacing: 6) {
+                    badge(entry.orgTitle, color: nil)
+                    if entry.isArchived { badge("Archived", color: .orange) }
+                    Spacer()
+                    badge("IN THE CLOUD", color: .teal)
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
+            }
+            .frame(height: 170)
+            .clipped()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(entry.project.name)
+                    .font(.system(size: 14, weight: .bold))
+                    .lineLimit(1)
+                Text(entry.blockedReason ?? "Not on this Mac yet")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .italic()
+                    .lineLimit(1)
+                Text(entry.detail.isEmpty ? " " : entry.detail)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(.top, 2)
+                if isHovered && canOpen && !isBusy {
+                    Button(action: onOpen) {
+                        HStack {
+                            Spacer()
+                            Text("Download and Open")
+                                .font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                        }
+                        .padding(.vertical, 7)
+                        .background(Color.teal)
+                        .foregroundColor(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+            .padding(14)
+        }
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isHovered && canOpen ? Color.teal.opacity(0.8) : Color(nsColor: .separatorColor).opacity(0.3),
+                        lineWidth: isHovered && canOpen ? 2 : 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .opacity(canOpen ? 1 : 0.6)
+        .contentShape(Rectangle())
+        .onTapGesture { if canOpen && !isBusy { onOpen() } }
+    }
+
+    private func badge(_ text: String, color: Color?) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .semibold))
+            .lineLimit(1)
+            .foregroundColor(color == nil ? .primary : .white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background {
+                if let color { color.opacity(0.85) } else { Rectangle().fill(.ultraThinMaterial) }
+            }
+            .clipShape(Capsule())
     }
 }
 

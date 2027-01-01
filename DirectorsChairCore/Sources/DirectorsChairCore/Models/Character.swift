@@ -40,6 +40,19 @@ public struct Character: Codable, Identifiable, Hashable, Sendable {
     public var voiceTone: String?        // "Warm", "Cold", "Authoritative", "Gentle", etc.
     public var voiceAge: String?         // "Young", "Middle-aged", "Elderly"
     public var voicePersonality: String? // "Confident", "Nervous", "Sarcastic", "Cheerful"
+    // DC-0165: the character's chosen voice. A take the owner picked from
+    // a few made from the description; every later line voiced on this
+    // Mac copies it, so the character is one person on every line.
+    /// The chosen take, a sound file in the project ("assets/audio/voices/<id>/voice.wav").
+    public var voiceReference: String?
+    /// The words spoken in that take.
+    public var voiceReferenceText: String?
+    /// The description the take was made from, to tell when it has changed since.
+    public var voiceReferenceDescription: String?
+    /// DC-0191: the name of the sound file the voice was taken from, when it
+    /// is a recording the owner brought in (an actor speaking) and not a
+    /// take made from the description. nil for a made take.
+    public var voiceReferenceRecording: String?
 
     // MARK: - Physical Appearance (12 fields)
     public var heightCm: Double?  // Height in centimeters
@@ -188,6 +201,10 @@ public struct Character: Codable, Identifiable, Hashable, Sendable {
         voiceTone: String? = nil,
         voiceAge: String? = nil,
         voicePersonality: String? = nil,
+        voiceReference: String? = nil,
+        voiceReferenceText: String? = nil,
+        voiceReferenceDescription: String? = nil,
+        voiceReferenceRecording: String? = nil,
         heightCm: Double? = nil,
         weightKg: Double? = nil,
         build: String = "Average",
@@ -282,6 +299,10 @@ public struct Character: Codable, Identifiable, Hashable, Sendable {
         self.voiceTone = voiceTone
         self.voiceAge = voiceAge
         self.voicePersonality = voicePersonality
+        self.voiceReference = voiceReference
+        self.voiceReferenceText = voiceReferenceText
+        self.voiceReferenceDescription = voiceReferenceDescription
+        self.voiceReferenceRecording = voiceReferenceRecording
         self.heightCm = heightCm
         self.weightKg = weightKg
         self.build = build
@@ -385,6 +406,10 @@ public struct Character: Codable, Identifiable, Hashable, Sendable {
         case voiceTone = "voice_tone"
         case voiceAge = "voice_age"
         case voicePersonality = "voice_personality"
+        case voiceReference = "voice_reference"
+        case voiceReferenceText = "voice_reference_text"
+        case voiceReferenceDescription = "voice_reference_description"
+        case voiceReferenceRecording = "voice_reference_recording"
         case heightCm = "height_cm"
         case weightKg = "weight_kg"
         case build, age
@@ -489,6 +514,10 @@ public struct Character: Codable, Identifiable, Hashable, Sendable {
         self.voiceTone = try container.decodeIfPresent(String.self, forKey: .voiceTone)
         self.voiceAge = try container.decodeIfPresent(String.self, forKey: .voiceAge)
         self.voicePersonality = try container.decodeIfPresent(String.self, forKey: .voicePersonality)
+        self.voiceReference = try container.decodeIfPresent(String.self, forKey: .voiceReference)
+        self.voiceReferenceText = try container.decodeIfPresent(String.self, forKey: .voiceReferenceText)
+        self.voiceReferenceDescription = try container.decodeIfPresent(String.self, forKey: .voiceReferenceDescription)
+        self.voiceReferenceRecording = try container.decodeIfPresent(String.self, forKey: .voiceReferenceRecording)
 
         // Physical appearance
         self.heightCm = try container.decodeIfPresent(Double.self, forKey: .heightCm)

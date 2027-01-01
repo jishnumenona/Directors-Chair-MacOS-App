@@ -41,6 +41,7 @@ public struct VoiceTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 autoDetectHeader
+                speakerCard
                 voiceSelectionCard
                 toneEmotionCard
                 paceDeliveryCard
@@ -149,6 +150,130 @@ public struct VoiceTab: View {
         }
     }
 
+    // MARK: - Speaker Card (DC-0162)
+
+    /// How the character will be voiced with the app's settings as they are.
+    private var voicePlan: CharacterVoicePlan {
+        let engine = LocalVoiceEngine.shared
+        return CharacterVoicePlan.of(
+            character, service: AIProviderSelection.shared.wireId(for: .speech), preferred: LocalVoiceCatalog.selected(),
+            downloaded: engine.downloadedModels.filter { LocalVoiceCatalog.option(id: $0).map(LocalVoiceEngine.canRun) ?? false },
+            projectFolder: projectFolder, copies: engine.copiesVoices)
+    }
+
+    /// Where the project's files are.
+    private var projectFolder: URL? {
+        project.basePath.isEmpty ? VoiceChoice.openProjectFolder() : URL(fileURLWithPath: project.basePath, isDirectory: true)
+    }
+
+    private var voicedOnThisMac: Bool { AIProviderSelection.shared.provider(for: .speech) == .onDevice }
+
+    /// Who is heard: gender and age, then the model that will speak and
+    /// what it is told. Everything a voice is made from is set on this page.
+    private var speakerCard: some View {
+        let plan = voicePlan
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.wave.2")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text("SPEAKER")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+            }
+
+            HStack(alignment: .top, spacing: 28) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Gender")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                    HStack(spacing: 6) {
+                        ForEach([("Male", "male", "figure.stand"), ("Female", "female", "figure.stand.dress"),
+                                 ("Neutral", "neutral", "figure.wave"), ("Other", "other", "person.fill.questionmark")], id: \.1) { label, value, icon in
+                            AttributeChip(label: label, icon: icon, isSelected: character.gender.lowercased() == value) {
+                                character.gender = value
+                            }
+                            .frame(width: 96)
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Age in years")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                    HStack(spacing: 6) {
+                        TextField("Age", value: Binding(get: { character.age }, set: { character.age = min(150, max(0, $0)) }),
+                                  format: .number)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12))
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 44)
+                            .padding(.horizontal, 8).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .quaternarySystemFill)))
+                            .accessibilityIdentifier("voice-age-years")
+                        Stepper("", value: Binding(get: { character.age }, set: { character.age = $0 }), in: 0...150)
+                            .labelsHidden()
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            if voicedOnThisMac, let projectFolder {
+                Divider().opacity(0.4)
+                ChosenVoiceBlock(character: $character, project: project, projectFolder: projectFolder)
+                    .id(character.characterId)
+            }
+
+            Divider().opacity(0.4)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Voiced by")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                HStack(spacing: 8) {
+                    Image(systemName: voicedOnThisMac ? "desktopcomputer" : "cloud")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    Text(plan.model).font(.system(size: 12, weight: .semibold))
+                    Text(plan.detail).font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("voice-plan-model")
+                if let told = plan.told {
+                    Text(told)
+                        .font(.system(size: 12).italic())
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .quaternarySystemFill)))
+                        .accessibilityIdentifier("voice-plan-told")
+                }
+                if let warning = plan.warning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Everything a voice is made from is set on this page: gender and age here, then the voice, tone, personality, pace, voice age, accent and style below. Sound › Cast shows the same settings. How one line is spoken is that line's emotion, set on its bubble or in Sound. The service is chosen in Settings › AI.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color(nsColor: .separatorColor).opacity(0.3), lineWidth: 1)
+        )
+    }
+
     // MARK: - Voice Selection Card
 
     private var voiceSelectionCard: some View {
@@ -162,6 +287,13 @@ public struct VoiceTab: View {
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+            }
+
+            if voicedOnThisMac {
+                Text("These are the online voices. On this Mac the voice is built from the description above; the voice chosen here adds only its character word (for example “firm”), and is used again if you switch to an online service.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Gender-matching voices first
@@ -238,9 +370,10 @@ public struct VoiceTab: View {
                     AttributeChip(
                         label: tone,
                         icon: toneIcon(tone),
-                        isSelected: character.voiceTone == tone
+                        isSelected: VoiceAttributes.has(tone, in: character.voiceTone)
                     ) {
-                        character.voiceTone = character.voiceTone == tone ? nil : tone
+                        let tones = VoiceAttributes.toggled(tone, in: character.voiceTone)
+                        character.voiceTone = tones.isEmpty ? nil : tones
                     }
                 }
             }
@@ -525,18 +658,9 @@ public struct VoiceTab: View {
         previewError = nil
 
         do {
-            let request = SpeechGenerationRequest(
-                text: previewText,
-                provider: AIProviderSelection.shared.provider(for: .speech),
-                voiceName: character.voice,
-                emotion: character.voiceStyle,
-                characterName: character.name,
-                voiceTone: character.voiceTone,
-                voicePersonality: character.voicePersonality,
-                voicePace: character.voicePace,
-                voiceAccent: character.voiceAccent,
-                voiceAge: character.voiceAge
-            )
+            let request = SpeechGenerationRequest.line(
+                text: previewText, characterName: character.name, character: character,
+                provider: AIProviderSelection.shared.provider(for: .speech))
 
             let response = try await AIServiceClient.shared.generateSpeech(request)
 
@@ -805,6 +929,9 @@ public struct VoiceTab: View {
         case "Playful": return "face.smiling"
         case "Serious": return "exclamationmark.triangle"
         case "Mysterious": return "eye"
+        case "Defiant": return "hand.raised"
+        case "Weary": return "moon.zzz"
+        case "Bright": return "sparkles"
         default: return "circle"
         }
     }
@@ -847,13 +974,8 @@ public struct VoiceTab: View {
 
 // MARK: - Voice Option Constants
 
-private enum VoiceOption {
-    static let tones = ["Warm", "Cold", "Authoritative", "Gentle", "Intense", "Playful", "Serious", "Mysterious"]
-    static let personalities = ["Confident", "Nervous", "Sarcastic", "Cheerful", "Melancholic", "Aggressive", "Calm", "Dramatic"]
-    static let paces = ["Very Slow", "Slow", "Normal", "Moderate", "Fast", "Rapid"]
-    static let ages = ["Young", "Middle-aged", "Elderly"]
-    static let accents = ["British", "American Southern", "New York", "Irish", "Australian", "None"]
-}
+/// The lists every voice surface offers (this page, Sound › Cast, the MCP).
+private typealias VoiceOption = VoiceAttributes
 
 // MARK: - Gemini Voice Model (30 voices)
 

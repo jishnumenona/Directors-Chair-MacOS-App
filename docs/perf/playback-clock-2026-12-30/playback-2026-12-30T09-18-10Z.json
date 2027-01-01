@@ -1,0 +1,85 @@
+{
+  "appVersion" : "3.13.0",
+  "counters" : {
+    "body.CentralViewStack" : {
+      "count" : 382,
+      "maxNs" : 0,
+      "totalNs" : 0
+    },
+    "clock.playback.counted" : {
+      "count" : 1,
+      "maxNs" : 1533333333,
+      "totalNs" : 1533333333
+    },
+    "clock.playback.real" : {
+      "count" : 1,
+      "maxNs" : 20025553203,
+      "totalNs" : 20025553203
+    },
+    "clock.script.counted" : {
+      "count" : 1,
+      "maxNs" : 1966666666,
+      "totalNs" : 1966666666
+    },
+    "clock.script.real" : {
+      "count" : 1,
+      "maxNs" : 12038387856,
+      "totalNs" : 12038387856
+    },
+    "clock.shotlist.counted" : {
+      "count" : 1,
+      "maxNs" : 1983333333,
+      "totalNs" : 1983333333
+    },
+    "clock.shotlist.real" : {
+      "count" : 1,
+      "maxNs" : 12039545566,
+      "totalNs" : 12039545566
+    },
+    "editor.incrementalSync" : {
+      "count" : 2,
+      "maxNs" : 6645541,
+      "totalNs" : 6872999
+    },
+    "editor.rebuildAttributedString" : {
+      "count" : 3,
+      "maxNs" : 7764125,
+      "totalNs" : 14595292
+    },
+    "event.TimelineContainer.refresh" : {
+      "count" : 1,
+      "maxNs" : 0,
+      "totalNs" : 0
+    },
+    "playback.frame" : {
+      "count" : 348,
+      "maxNs" : 4926685250,
+      "totalNs" : 47649187740
+    },
+    "playback.sound.apart" : {
+      "count" : 182,
+      "maxNs" : 108030416,
+      "totalNs" : 10969090873
+    },
+    "project.load" : {
+      "count" : 1,
+      "maxNs" : 144489666,
+      "totalNs" : 144489666
+    },
+    "timeline.rebuild" : {
+      "count" : 2,
+      "maxNs" : 29285959,
+      "totalNs" : 40889250
+    }
+  },
+  "date" : "2026-12-30T09:18:10Z",
+  "scenario" : "playback",
+  "scenarioDurationMs" : 51034.34625,
+  "watchdog" : {
+    "hangs100ms" : 355,
+    "hitches16ms" : 801,
+    "samples" : 941,
+    "totalStallMs" : 178789.99712200003,
+    "worstMs" : 4879.761375
+  }
+}

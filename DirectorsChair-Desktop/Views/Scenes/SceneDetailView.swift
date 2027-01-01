@@ -55,7 +55,8 @@ struct SceneDetailView: View {
     }
 
     var duration: Double {
-        SceneCardHelpers.estimateSceneDuration(scene: scene)
+        SceneCardHelpers.estimateSceneDuration(scene: scene, wpm: FilmClock.wpm(of: projectViewModel.project),
+                                               folder: projectBasePath)
     }
 
     // Inline about/description/notes editing (used by SceneDetailView+Cards)

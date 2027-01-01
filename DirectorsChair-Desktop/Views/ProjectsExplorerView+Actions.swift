@@ -34,8 +34,10 @@ extension ProjectsExplorerView {
 
         // Run discovery on background thread
         DispatchQueue.global(qos: .userInitiated).async {
-            let projectDirs = ProjectDirectoryManager.listProjects()
-            NSLog("[ProjectsExplorer] found %d project dirs", projectDirs.count)
+            // DC-0145: projects made while signed out stay visible after signing in.
+            let signedOutDirs = Set(ProjectDirectoryManager.listSignedOutProjects())
+            let projectDirs = ProjectDirectoryManager.listProjects() + signedOutDirs
+            NSLog("[ProjectsExplorer] found %d project dirs (%d made signed out)", projectDirs.count, signedOutDirs.count)
 
             let discoveredProjects: [ProjectInfo] = projectDirs.compactMap { dir in
                 let projectFile = ProjectDirectoryManager.projectFileURL(in: dir)
@@ -142,7 +144,9 @@ extension ProjectsExplorerView {
                     projectType: projectType,
                     posterPath: posterPath,
                     shotCount: shotCount,
-                    isExample: isExample
+                    isExample: isExample,
+                    cloudProjectID: SyncCheckpoint.load(projectDir: dir)?.projectID,
+                    isSignedOutProject: signedOutDirs.contains(dir)
                 )
             }
 
@@ -188,6 +192,73 @@ extension ProjectsExplorerView {
             } catch {
                 debugLog("Failed to open project: \(error)")
             }
+        }
+    }
+
+    // MARK: - Cloud projects (DC-0144)
+
+    /// Loads what the signed-in user has in the cloud. Signed out or
+    /// offline, the page still shows the projects on this Mac.
+    @MainActor
+    func loadCloudProjects() async {
+        guard authManager.isAuthenticated else {
+            cloudListings = []
+            cloudState = .signedOut
+            return
+        }
+        if cloudListings.isEmpty { cloudState = .loading }
+        // At launch the account is restored a moment before the cloud
+        // connection is given its session; "not signed in" from the cloud
+        // while the account is signed in is that moment, so ask again.
+        for attempt in 1...4 {
+            do {
+                cloudListings = try await syncEngine.cloudDirectory()
+                cloudState = .ready
+                return
+            } catch {
+                let notSignedIn = (error as? SyncAPIError) == .notAuthenticated
+                if notSignedIn, attempt < 4, authManager.isAuthenticated {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    continue
+                }
+                cloudState = notSignedIn
+                    ? .signedOut
+                    : .failed("Couldn't reach DirectorsChair Cloud — check your connection.")
+                return
+            }
+        }
+    }
+
+    func refreshProjects() {
+        discoverProjects()
+        Task { await loadCloudProjects() }
+    }
+
+    /// Downloads a cloud project into ~/Directors Chair/ and opens it.
+    @MainActor
+    func openCloudProject(_ entry: CloudShelfEntry) async {
+        guard busyCloudProjectID == nil, entry.blockedReason == nil else { return }
+        busyCloudProjectID = entry.id
+        defer { busyCloudProjectID = nil }
+        guard let root = try? ProjectDirectoryManager.ensureRootExists(),
+              let dir = await syncEngine.clone(projectID: entry.project.id, name: entry.project.name,
+                                               orgName: entry.orgTitle, myRole: entry.project.myRole,
+                                               into: root) else {
+            if case .error(let message) = syncEngine.state {
+                exampleErrorMessage = message
+            } else {
+                exampleErrorMessage = "Download failed — try again."
+            }
+            showingExampleError = true
+            return
+        }
+        discoverProjects()
+        do {
+            try await projectViewModel.load(from: ProjectDirectoryManager.projectFileURL(in: dir))
+            coordinator.navigateTo(.overview)
+        } catch {
+            exampleErrorMessage = "Downloaded, but the project failed to open: " + error.localizedDescription
+            showingExampleError = true
         }
     }
 

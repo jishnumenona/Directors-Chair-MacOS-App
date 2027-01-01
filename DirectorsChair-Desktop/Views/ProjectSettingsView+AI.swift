@@ -17,15 +17,32 @@ extension ProjectSettingsView {
     /// The user's ACTUAL per-function choice — same resolution point the
     /// generation calls use, so this panel can never contradict behavior.
     func chosenServiceName(for function: AIFunction) -> String {
-        let wireId = AIProviderSelection.shared.wireId(for: function)
+        let wireId = chosenWireId(for: function)
         return AIProviderCatalog.options(for: function)
             .first { $0.wireId == wireId }?.displayName ?? wireId
     }
 
+    /// The service that will really be used. For pictures the project's own
+    /// look comes first (Sketch and Comic are drawn by the model in the
+    /// app, Realistic by the user's ComfyUI); this panel used to name the
+    /// app's choice even when the look overrode it.
+    func chosenWireId(for function: AIFunction) -> String {
+        if function == .image {
+            switch AIProviderSelection.shared.projectImageProvider {
+            case .onDevice?: return "device"
+            case .comfyUI?: return "comfyui"
+            default: break
+            }
+        }
+        return AIProviderSelection.shared.wireId(for: function)
+    }
+
     func chosenServiceDetail(for function: AIFunction) -> String {
-        AIProviderSelection.shared.wireId(for: function) == "device"
-            ? "runs on this Mac — free, offline"
-            : "server default model"
+        switch chosenWireId(for: function) {
+        case "device": return "runs on this Mac — free, offline"
+        case "comfyui": return "your own ComfyUI on this Mac — free"
+        default: return "server default model"
+        }
     }
 
     // MARK: - AI Server Section

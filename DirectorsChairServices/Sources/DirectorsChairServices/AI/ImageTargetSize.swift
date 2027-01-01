@@ -82,6 +82,14 @@ public final class ProjectImageDefaults: @unchecked Sendable {
         get { lock.lock(); defer { lock.unlock() }; return _previewSize }
         set { lock.lock(); _previewSize = newValue; lock.unlock() }
     }
+
+    /// DC-0173: the open project's own look for pictures drawn on this
+    /// Mac ("sketch", "comic"), or nil when it follows the app's setting.
+    private var _look: String?
+    public var look: String? {
+        get { lock.lock(); defer { lock.unlock() }; return _look }
+        set { lock.lock(); _look = newValue; lock.unlock() }
+    }
 }
 
 /// Exact-size delivery of generated pictures (PNG out, sRGB).

@@ -266,7 +266,10 @@ public enum AnnotationEditComposer {
         let cloud = provider != .onDevice
         // Cloud: the marked copy and the wording that reads its circles.
         // On-device: the clean picture — the repaint inpaints inside the regions.
-        let payload = cloud ? cloudPayload(for: edit) : (prompt: prompt(for: edit, located: false), source: edit.source)
+        // ComfyUI (DC-0138): the clean picture too, with each spot's place
+        // in words — open editing models tend to keep drawn circles.
+        let marked = cloud && provider != .comfyUI
+        let payload = marked ? cloudPayload(for: edit) : (prompt: prompt(for: edit, located: false), source: edit.source)
         let prompt = payload.prompt
         let instructions = instructions(pins: edit.pins, context: edit.context)
         let brief = VisualBrief(purpose: .edit, subject: StoryboardSubjects.editInstruction(from: instructions))
@@ -303,7 +306,7 @@ public struct AnnotationEditRecord: Codable, Equatable, Sendable {
     public init(edit: AnnotationEdit, provider: AIProvider, date: Date = Date()) {
         context = edit.context
         self.provider = provider.rawValue
-        prompt = provider == .onDevice
+        prompt = provider.runsLocally
             ? AnnotationEditComposer.prompt(for: edit, located: false)
             : AnnotationEditComposer.prompt(for: edit)
         pins = edit.pins.map { Pin(x: $0.x, y: $0.y, text: $0.text, number: $0.number, radius: $0.radius) }

@@ -3,11 +3,13 @@
 //  DirectorsChair-Desktop
 //
 //  In-app performance scenarios for the UI-responsiveness workstream.
-//  Launch with:  DirectorsChair-Desktop --perf-scenario <open|tabsweep|publish|idle>
+//  Launch with:  DirectorsChair-Desktop --perf-scenario <open|tabsweep|publish|idle|playback>
 //
 //  Each run: regenerates the deterministic stress project, opens it, runs the
 //  scenario with the main-thread hang watchdog active, then writes a JSON
 //  report to ~/Directors Chair/perf-results/ and terminates the app.
+//  `--perf-project <folder>` runs the scenario on that project instead of
+//  the stress project (a copy: the run may change it).
 //
 //  Metrics per report: wall duration, hitches (>16ms) and hangs (>100ms) on
 //  the main thread, worst stall, and all PerfCounters (hot-path durations +
@@ -36,6 +38,30 @@ enum PerfScenarioRunner {
         return args[i + 1]
     }
 
+    /// A project folder to run the scenario on, in place of the stress project.
+    nonisolated static var requestedProject: URL? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "--perf-project"), i + 1 < args.count else { return nil }
+        return URL(fileURLWithPath: args[i + 1])
+    }
+
+    /// Plays the film for `seconds` with `view` on screen and records how
+    /// the film's clock kept up with real time: `clock.<view>.real` is the
+    /// real time, and `clock.<view>.counted` the time a clock that counts
+    /// a sixtieth of a second each time its timer fires would show (the
+    /// clock before N-055).
+    private static func playAndMeasure(_ view: AppView, seconds: Double, coordinator: AppCoordinator) async {
+        coordinator.navigateTo(view)
+        try? await Task.sleep(nanoseconds: 1_500_000_000)   // the view mounts; not part of the measure
+        let before = PerfCounters.shared.snapshot()["playback.frame"]
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        let after = PerfCounters.shared.snapshot()["playback.frame"]
+        let frames = (after?.count ?? 0) - (before?.count ?? 0)
+        let name = view.rawValue.lowercased().replacingOccurrences(of: " ", with: "")
+        PerfCounters.shared.record(name: "clock.\(name).real", nanoseconds: (after?.totalNs ?? 0) - (before?.totalNs ?? 0))
+        PerfCounters.shared.record(name: "clock.\(name).counted", nanoseconds: UInt64(Double(frames) / 60 * 1_000_000_000))
+    }
+
     static func run(scenario: String,
                     projectViewModel: ProjectViewModel,
                     coordinator: AppCoordinator) async {
@@ -44,7 +70,8 @@ enum PerfScenarioRunner {
 
         // Deterministic fixture — regenerating guarantees an identical
         // workload regardless of what earlier runs did to the project.
-        guard let projectDir = try? await StressProjectGenerator.generateOnDisk() else {
+        let generated = requestedProject == nil ? try? await StressProjectGenerator.generateOnDisk() : nil
+        guard let projectDir = requestedProject ?? generated else {
             fputs("perf: failed to generate stress project\n", stderr)
             NSApp.terminate(nil)
             return
@@ -116,6 +143,15 @@ enum PerfScenarioRunner {
                 }
                 try? await Task.sleep(nanoseconds: 80_000_000)  // fast-clicking user
             }
+
+        case "playback":
+            // The film's clock against real time (N-055): the film plays
+            // with Playback on screen, then goes on playing behind the
+            // Shot List and the Script (N-047), the timeline under each.
+            coordinator.shouldAutoPlay = true
+            await playAndMeasure(.playback, seconds: 20, coordinator: coordinator)
+            await playAndMeasure(.shotList, seconds: 12, coordinator: coordinator)
+            await playAndMeasure(.script, seconds: 12, coordinator: coordinator)
 
         case "idle":
             // Background churn with a project open (audit D2).

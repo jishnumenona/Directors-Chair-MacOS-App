@@ -207,9 +207,10 @@ public final class LocalImageEngine: StoryboardEngine, @unchecked Sendable {
             throw StoryboardEngineError.generationFailed(
                 "The storyboard engine core isn't part of this build yet — the model is downloaded and ready for it.")
         }
-        // The look: the spec's explicit choice, else the owner's Settings
-        // choice at this moment (DC-0066) — never a hardcoded style.
-        let style = spec.style ?? AIProviderSelection.shared.visualStyle
+        // The look: the spec's explicit choice, else the open project's
+        // own (DC-0173), else the owner's Settings choice at this moment
+        // (DC-0066) — never a hardcoded style.
+        let style = spec.style ?? AIProviderSelection.shared.lookForDrawing
         // Story purposes are drawn from what the camera SEES, not from the
         // action line (prose becomes lettering; see VisualBriefWriter).
         var drawn = spec

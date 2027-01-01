@@ -58,6 +58,7 @@ extension TimelineCanvas {
         for (index, character) in charactersInOrder.enumerated() {
             let laneHeight = laneHeights[index]
             let laneY = yCursor
+            let rowHeight = rowHeight(for: character)
 
             guard let characterSegments = segmentsByCharacter[character] else {
                 yCursor += laneHeight + TimelineLayoutConstants.rowGap
@@ -69,13 +70,13 @@ extension TimelineCanvas {
                 let bubbleWidth = DurationEstimator.bubbleWidth(for: segment, pxPerSec: pxPerSec, showThumbs: showThumbs)
 
                 let subLane = subLaneAssignments[segment.id] ?? 0
-                let subLaneY = laneY + CGFloat(subLane) * TimelineLayoutConstants.subLaneHeight
+                let subLaneY = laneY + CGFloat(subLane) * rowHeight
 
                 let bubbleRect = CGRect(
                     x: rx + TimelineLayoutConstants.tailWidth,
                     y: subLaneY + 6,
                     width: bubbleWidth - TimelineLayoutConstants.tailWidth,
-                    height: TimelineLayoutConstants.subLaneHeight - 12
+                    height: rowHeight - 12
                 )
 
                 if bubbleRect.contains(point) {
@@ -107,12 +108,13 @@ extension TimelineCanvas {
         let rx = originX + segment.start * pxPerSec
         let bubbleWidth = DurationEstimator.bubbleWidth(for: segment, pxPerSec: pxPerSec, showThumbs: showThumbs)
         let subLane = subLaneAssignments[segment.id] ?? 0
-        let subLaneY = laneY + CGFloat(subLane) * TimelineLayoutConstants.subLaneHeight
+        let rowHeight = rowHeight(for: segment.character)
+        let subLaneY = laneY + CGFloat(subLane) * rowHeight
         return CGRect(
             x: rx + TimelineLayoutConstants.tailWidth,
             y: subLaneY + 6,
             width: bubbleWidth - TimelineLayoutConstants.tailWidth,
-            height: TimelineLayoutConstants.subLaneHeight - 12
+            height: rowHeight - 12
         )
     }
 
@@ -168,7 +170,9 @@ extension TimelineCanvas {
         DispatchQueue.global(qos: .userInitiated).async { [wanted] in
             var newCache: [String: NSImage] = [:]
             for (key, url) in wanted where newCache[key] == nil {
-                if let image = NSImage(contentsOf: url) {
+                // Small and already decoded: it is drawn in every line's
+                // block at every redraw (N-055).
+                if let image = CanvasImageCache.decoded(url, longestSide: CanvasImageCache.avatarSide) {
                     newCache[key] = image
                 }
             }

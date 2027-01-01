@@ -51,7 +51,13 @@ for p in $PACKAGES; do
   # Build errors = ANY compiler "error:" line that is not an XCTest failure
   # marker ("error: -["). The old keyword allowlist missed messages like
   # "error: type 'X' has no member 'y'" and reported a false green.
-  builderr=$(echo "$out" | grep -E " error: |^error: |Compilation failed" | grep -cv "error: -\[")
+  # Not build errors: what a system framework logs while the tests run.
+  # On macOS 27 the media frameworks ask the Contacts service for something
+  # a test runner may not have, and Core Data logs each refusal as
+  # "CoreData: error: ..." (14 lines a time, hundreds in a run). The tests
+  # run and pass; counting those lines reported "build errors: 154 -- suite
+  # did not run" for a suite that ran 848 tests with no failure.
+  builderr=$(echo "$out" | grep -E " error: |^error: |Compilation failed" | grep -v "^CoreData: " | grep -cv "error: -\[")
   testfail=$(echo "$out" | grep -c "error: -\[")
   tests=$(echo "$out" | grep -oE "Executed [0-9]+ tests" | grep -oE "[0-9]+" | sort -rn | head -1)
   # Completeness: serial XCTest always closes with "Test Suite 'All tests'".
@@ -74,7 +80,23 @@ for p in $PACKAGES; do
 done
 
 echo "==> Building & testing the app target (shared scheme)..."
+# DC_DERIVED_DATA=<folder> builds the app somewhere of its own. Use it while
+# the app is open and in use: without it this build rewrites the very bundle
+# the running app was launched from (scripts/run.sh launches from the
+# default DerivedData).
+# DC_SOURCE_PACKAGES=<folder> names the package checkouts to use with it
+# (the default DerivedData's SourcePackages), so nothing is fetched again.
+DERIVED=()
+if [ -n "${DC_DERIVED_DATA:-}" ]; then
+  mkdir -p "$DC_DERIVED_DATA"
+  DERIVED=(-derivedDataPath "$DC_DERIVED_DATA")
+  if [ -n "${DC_SOURCE_PACKAGES:-}" ]; then
+    DERIVED+=(-clonedSourcePackagesDirPath "$DC_SOURCE_PACKAGES")
+  fi
+  echo "    (building into $DC_DERIVED_DATA)"
+fi
 appout=$(xcodebuild test -scheme DirectorsChair-Desktop -destination 'platform=macOS' \
+  ${DERIVED[@]+"${DERIVED[@]}"} \
   -only-testing:DirectorsChair-DesktopTests CODE_SIGNING_ALLOWED=NO 2>&1)
 if echo "$appout" | grep -q "TEST SUCCEEDED"; then
   tests=$(echo "$appout" | grep -oE "Executed [0-9]+ tests" | grep -oE "[0-9]+" | sort -rn | head -1)

@@ -61,6 +61,33 @@ final class ProjectScopingAndDeletionTests: XCTestCase {
         XCTAssertEqual(key, "lastProjectPath_dave")
     }
 
+    // MARK: - DC-0145: projects made signed out stay visible after signing in
+
+    func testSignedOutProjectsAreListedForASignedInUserOnly() {
+        ProjectDirectoryManager.setCurrentUser(nil)
+        XCTAssertTrue(ProjectDirectoryManager.listSignedOutProjects().isEmpty,
+                      "signed out, they are already the main list")
+
+        ProjectDirectoryManager.setCurrentUser("dc0145-nobody")
+        let signedOutRoot = ProjectDirectoryManager.baseRoot
+            .appendingPathComponent(ProjectDirectoryManager.signedOutUsername)
+        XCTAssertEqual(Set(ProjectDirectoryManager.listSignedOutProjects()),
+                       Set(ProjectDirectoryManager.listProjects(in: signedOutRoot)))
+        for folder in ProjectDirectoryManager.listSignedOutProjects() {
+            XCTAssertEqual(folder.deletingLastPathComponent().lastPathComponent, "local")
+        }
+    }
+
+    func testListingARootReturnsItsFoldersOnly() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("dc0145-\(UUID().uuidString)")
+        try fm.createDirectory(at: root.appendingPathComponent("Film A"), withIntermediateDirectories: true)
+        try Data().write(to: root.appendingPathComponent("stray.txt"))
+        defer { try? fm.removeItem(at: root) }
+        XCTAssertEqual(ProjectDirectoryManager.listProjects(in: root).map(\.lastPathComponent), ["Film A"])
+        XCTAssertTrue(ProjectDirectoryManager.listProjects(in: root.appendingPathComponent("missing")).isEmpty)
+    }
+
     // MARK: - E2E-PROJ-003: delete moves the project to Trash
 
     func testTrashItemRemovesProjectFromItsLocation() throws {

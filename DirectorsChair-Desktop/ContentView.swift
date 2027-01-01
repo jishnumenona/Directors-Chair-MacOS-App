@@ -170,6 +170,8 @@ struct ContentView: View {
                             // Central View Stack - isolated to only re-render on selectedView change
                             CentralViewRouter()
                                 .environmentObject(timelineViewModel)
+                                // N-047: every view shows what this timeline's playhead is over.
+                                .onAppear { coordinator.playheadFollower.attach(to: timelineViewModel) }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -409,9 +411,19 @@ struct ContentView: View {
         // open; stopping when none is.
         .onAppear {
             dailiesController.configure(projectViewModel: projectViewModel)
+            // DC-0148: sound work, on screen or by an agent, changes this project.
+            AppSoundBridge.shared.configure(projectViewModel: projectViewModel, timelineViewModel: timelineViewModel,
+                                            coordinator: coordinator)
+            EditorWorkspaceHolder.shared.projectChanged(to: projectViewModel.projectPath?.deletingLastPathComponent(),
+                                                        name: projectViewModel.project.name,
+                                                        project: { [weak projectViewModel] in projectViewModel?.project })
         }
         .onChange(of: projectViewModel.projectPath) { _, _ in
             dailiesController.configure(projectViewModel: projectViewModel)
+            // DC-0137: the Editor's agent connection follows the open project.
+            EditorWorkspaceHolder.shared.projectChanged(to: projectViewModel.projectPath?.deletingLastPathComponent(),
+                                                        name: projectViewModel.project.name,
+                                                        project: { [weak projectViewModel] in projectViewModel?.project })
         }
         .focusedValue(\.projectViewModel, projectViewModel)
         .focusedValue(\.appCoordinator, coordinator)
@@ -589,6 +601,27 @@ struct ContentView: View {
             // Already on playback view — let PlaybackView's own monitor handle it
             if coordinator.selectedView == .playback {
                 return event
+            }
+
+            // N-047: the film is on in Playback, behind this view: the space
+            // bar is its transport (Playback's own monitor answers it). In
+            // Sound that holds only while the film is actually playing;
+            // otherwise Sound plays its own sound, as before.
+            if coordinator.filmTransportEngaged,
+               coordinator.selectedView != .sound || coordinator.filmIsPlaying {
+                return event
+            }
+
+            // Sound's Score is playing behind this view: the space bar pauses it.
+            if coordinator.selectedView != .sound, coordinator.transportViews.contains(.sound) {
+                NotificationCenter.default.post(name: .toggleSoundPlayback, object: nil)
+                return nil
+            }
+
+            // The Sound section plays its own sound: the Score, a table read, or a sound open in the editor.
+            if coordinator.selectedView == .sound {
+                NotificationCenter.default.post(name: .toggleSoundPlayback, object: nil)
+                return nil
             }
 
             // Toggle any video player visible in the current view

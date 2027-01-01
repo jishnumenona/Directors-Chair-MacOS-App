@@ -104,16 +104,16 @@ public enum PaletteRank {
                             limit: Int = 12) -> [PaletteEntry] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return Array(entries.prefix(limit)) }
-        return entries
-            .compactMap { entry in
-                score(query: trimmed, entry: entry).map { (entry, $0) }
-            }
-            .sorted { left, right in
-                left.1 != right.1 ? left.1 > right.1
-                                  : left.0.title < right.0.title
-            }
-            .prefix(limit)
-            .map(\.0)
+        // In steps, each with its type said: as one chain, the Swift 6.4
+        // compiler gives up type-checking it.
+        let scored: [(entry: PaletteEntry, score: Double)] = entries.compactMap { entry in
+            score(query: trimmed, entry: entry).map { (entry: entry, score: $0) }
+        }
+        let ordered = scored.sorted { left, right in
+            left.score != right.score ? left.score > right.score
+                                      : left.entry.title < right.entry.title
+        }
+        return ordered.prefix(limit).map(\.entry)
     }
 }
 

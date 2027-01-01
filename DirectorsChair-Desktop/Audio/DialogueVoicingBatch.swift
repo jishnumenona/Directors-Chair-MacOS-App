@@ -69,10 +69,16 @@ final class DialogueVoicingBatch: ObservableObject {
         var skipped = 0
         var cancelled = false
         var firstError: String?
+        /// Lines given a delivery direction from their scene before voicing (DC-0146).
+        var directed = 0
+        /// Why directing failed, if it did. Voicing went on from the tags.
+        var directionProblem: String?
     }
 
     enum State: Equatable {
         case idle
+        /// Reading a scene to decide how its lines are spoken (DC-0146).
+        case directing(scene: String)
         case running(done: Int, total: Int, character: String)
         case finished(Summary)
     }
@@ -86,8 +92,10 @@ final class DialogueVoicingBatch: ObservableObject {
     private var cancelRequested = false
 
     var isRunning: Bool {
-        if case .running = state { return true }
-        return false
+        switch state {
+        case .running, .directing: return true
+        case .idle, .finished: return false
+        }
     }
 
     /// Stops after the line in flight; what landed stays.
@@ -97,7 +105,9 @@ final class DialogueVoicingBatch: ObservableObject {
 
     @discardableResult
     func run(plan: DialogueVoicingPlan, projectViewModel pvm: ProjectViewModel,
-             provider: AIProvider, generate: @escaping DialogueVoicer.Generate) async -> Summary {
+             provider: AIProvider,
+             direction: (provider: AIProvider, write: DialogueDeliveryRunner.Write)? = nil,
+             generate: @escaping DialogueVoicer.Generate) async -> Summary {
         var summary = Summary()
         guard let projectFile = pvm.projectPath else {
             summary.firstError = "The project has not been saved yet."
@@ -115,6 +125,18 @@ final class DialogueVoicingBatch: ObservableObject {
             return summary
         }
         cancelRequested = false
+        DialogueVoicer.castVoices(in: pvm)
+        // DC-0146: decide how each line is spoken from its scene first. A
+        // failure here never stops the voicing — those lines use their tags.
+        if let direction {
+            let outcome = await DialogueDeliveryRunner.direct(
+                lines: Set(plan.lines.map(\.uuid)), in: pvm, provider: direction.provider,
+                write: direction.write,
+                progress: { [weak self] scene in self?.state = .directing(scene: scene) },
+                shouldStop: { [weak self] in self?.cancelRequested ?? true })
+            summary.directed = outcome.written
+            summary.directionProblem = outcome.firstError
+        }
         var consecutiveFailures = 0
         for (index, line) in plan.lines.enumerated() {
             if cancelRequested || Task.isCancelled {
@@ -130,12 +152,15 @@ final class DialogueVoicingBatch: ObservableObject {
             let dialogue = pvm.project.sequences[at.sequence].scenes[at.scene].dialogues[at.dialogue]
             let request = DialogueVoicer.request(
                 text: DialogueVoicer.plainText(dialogue.text), characterName: dialogue.character,
-                tags: dialogue.tags,
+                tags: dialogue.tags, delivery: dialogue.delivery, marked: dialogue.markedText,
                 character: DialogueVoicer.character(named: dialogue.character, in: pvm.project),
                 provider: provider)
             do {
                 let audio = try await generate(request)
                 try audio.write(to: directory.appendingPathComponent("\(line.uuid).wav"))
+                // DC-0197: who made it is written beside the sound.
+                TakeMakers.record(soundAt: DialogueVoicer.relativePath(for: line.uuid), line: line.uuid,
+                                  projectFolder: projectFile.deletingLastPathComponent())
                 // Re-locate: the line may have moved while the take rendered.
                 if let now = Self.locate(uuid: line.uuid, in: pvm.project) {
                     pvm.project.sequences[now.sequence].scenes[now.scene].dialogues[now.dialogue].audioFilePath =

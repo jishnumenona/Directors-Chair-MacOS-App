@@ -29,6 +29,11 @@ struct ProjectInfo: Identifiable {
     let posterPath: URL?
     let shotCount: Int
     let isExample: Bool
+    /// The cloud project this folder is synced with, from its sync
+    /// checkpoint; nil = only on this Mac.
+    var cloudProjectID: String? = nil
+    /// Made on this Mac while signed out, shown to the signed-in user too.
+    var isSignedOutProject = false
 
     /// Display-friendly last modified string
     var lastModifiedString: String {
@@ -82,11 +87,18 @@ struct ProjectsExplorerView: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @EnvironmentObject var authManager: AuthManager
     @EnvironmentObject var cloudSyncManager: CloudSyncManager
+    @EnvironmentObject var syncEngine: SyncEngine
 
     @State var projects: [ProjectInfo] = []
     @State var isLoading = true
     @State var showingNewProjectSheet = false
     @State var showingCloudPicker = false
+    // DC-0144: cloud projects shown in the same grid.
+    @State var cloudListings: [SyncEngine.CloudOrgListing] = []
+    @State var cloudState: CloudShelfState = .signedOut
+    @State var shelfFilter: ProjectShelfFilter = .all
+    @State var busyCloudProjectID: String?
+    @State var hoveredCloudProjectID: String?
     @State var newProjectName = ""
     @State var hoveredProjectId: UUID?
     @State var showingImportPicker = false
@@ -110,6 +122,11 @@ struct ProjectsExplorerView: View {
     let columns = [
         GridItem(.adaptive(minimum: 260, maximum: 320), spacing: 20)
     ]
+
+    /// Cloud projects that are not on this Mac yet.
+    var cloudOnlyProjects: [CloudShelfEntry] {
+        ProjectShelf.cloudOnly(cloudListings, onThisMac: Set(projects.compactMap(\.cloudProjectID)))
+    }
 
     /// Examples that haven't been downloaded yet
     var uninstalledExamples: [ExampleProjectDefinition] {
@@ -147,7 +164,7 @@ struct ProjectsExplorerView: View {
                     Spacer()
                     ProgressView("Discovering projects...")
                     Spacer()
-                } else if projects.isEmpty {
+                } else if projects.isEmpty && cloudOnlyProjects.isEmpty {
                     emptyStateView
                 } else {
                     projectsGridView
@@ -168,6 +185,7 @@ struct ProjectsExplorerView: View {
             NSLog("[ProjectsExplorer] .onChange fired -> %@", newVal ?? "nil")
             syncUsernameAndDiscover()
         }
+        .task(id: authManager.isAuthenticated) { await loadCloudProjects() }
         .sheet(isPresented: $showingNewProjectSheet) {
             newProjectSheet
         }

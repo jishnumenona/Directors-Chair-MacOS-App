@@ -12,6 +12,16 @@ public struct Dialogue: Codable, Identifiable, Hashable, Sendable {
     public var character: String  // Name of character speaking
     public var text: String  // Dialogue text content
     public var tags: [String]  // Tone, emotion, or note tags
+    /// How the line is spoken, as a direction to the voice (DC-0146):
+    /// "low and shaken, holding back tears, slows on the last words".
+    /// Written from the scene or by hand; nil = voiced from the tags.
+    public var delivery: String?
+    /// The line's own words with momentary sounds marked in them, for a
+    /// voice model that reads inline tags (DC-0195): "I'll come. <sigh>
+    /// Tomorrow." The tags are English and in angle brackets; the words
+    /// are the words of `text`, unchanged. nil = spoken as written. It is
+    /// ignored once `text` has been edited and no longer matches.
+    public var markedText: String?
     public var costumes: [String]  // Costume pieces for this dialogue
     public var effects: [String]  // Special effects cues
     public var chronologyNumber: Int  // Order in scene
@@ -25,6 +35,8 @@ public struct Dialogue: Codable, Identifiable, Hashable, Sendable {
         character: String,
         text: String,
         tags: [String] = [],
+        delivery: String? = nil,
+        markedText: String? = nil,
         costumes: [String] = [],
         effects: [String] = [],
         chronologyNumber: Int = 0,
@@ -37,6 +49,8 @@ public struct Dialogue: Codable, Identifiable, Hashable, Sendable {
         self.character = character
         self.text = text
         self.tags = tags
+        self.delivery = delivery
+        self.markedText = markedText
         self.costumes = costumes
         self.effects = effects
         self.chronologyNumber = chronologyNumber
@@ -51,6 +65,8 @@ public struct Dialogue: Codable, Identifiable, Hashable, Sendable {
         case character
         case text
         case tags
+        case delivery
+        case markedText = "marked_text"
         case costumes
         case effects
         case chronologyNumber = "chronology_number"
@@ -81,6 +97,8 @@ public struct Dialogue: Codable, Identifiable, Hashable, Sendable {
         effects = try container.decodeIfPresent([String].self, forKey: .effects) ?? []
 
         // Optional fields
+        delivery = try container.decodeIfPresent(String.self, forKey: .delivery)
+        markedText = try container.decodeIfPresent(String.self, forKey: .markedText)
         audioFilePath = try container.decodeIfPresent(String.self, forKey: .audioFilePath)
         manualDuration = try container.decodeIfPresent(Double.self, forKey: .manualDuration)
         manualStartTime = try container.decodeIfPresent(Double.self, forKey: .manualStartTime)

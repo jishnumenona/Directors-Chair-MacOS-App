@@ -169,6 +169,28 @@ final class DialogueVoicingTests: XCTestCase {
         XCTAssertTrue(requests.all.isEmpty)
     }
 
+    // MARK: - Characters without a voice (DC-0147)
+
+    func testVoicingCastsCharactersWithoutAVoiceAndKeepsIt() async {
+        XCTAssertNil(projectVM.project.characters.first { $0.name == "Mara" }?.voice)
+        let plan = DialogueVoicingPlan.timeline(in: projectVM.project, onlyUnvoiced: true)
+        let seen = Voices()
+        await DialogueVoicingBatch().run(plan: plan, projectViewModel: projectVM, provider: .google) { request in
+            await seen.add(request.characterName ?? "", request.voiceName ?? "")
+            return Data([1])
+        }
+        let mara = projectVM.project.characters.first { $0.name == "Mara" }
+        XCTAssertNotNil(mara?.voice, "the chosen voice is kept on the character")
+        let used = await seen.all
+        XCTAssertEqual(used["Mara"], mara?.voice)
+        XCTAssertEqual(used["Ilya"], "Puck", "a cast voice is untouched")
+    }
+
+    private actor Voices {
+        var all: [String: String] = [:]
+        func add(_ name: String, _ voice: String) { all[name] = voice }
+    }
+
     // MARK: - The shared voicer
 
     func testVoicerCastsLikeTheTimelineSeam() {

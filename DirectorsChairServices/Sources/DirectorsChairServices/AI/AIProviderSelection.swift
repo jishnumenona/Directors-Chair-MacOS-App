@@ -90,12 +90,17 @@ public struct AIServiceOption: Equatable, Identifiable, Sendable {
     /// gated on that engine being able to actually draw (weights on disk
     /// AND the diffusion core present), the same never-assume-fine rule.
     public let requiresStoryboardModel: Bool
+    /// DC-0138: true when the option runs on the user's own ComfyUI —
+    /// available once a usable workflow is set up in Settings.
+    public let requiresComfyUI: Bool
 
     public var id: String { wireId }
 
     public init(wireId: String, displayName: String, healthKey: String?,
                 requiresLocalModel: Bool = false,
-                requiresStoryboardModel: Bool = false) {
+                requiresStoryboardModel: Bool = false,
+                requiresComfyUI: Bool = false) {
+        self.requiresComfyUI = requiresComfyUI
         self.wireId = wireId
         self.displayName = displayName
         self.healthKey = healthKey
@@ -143,6 +148,11 @@ public enum AIProviderCatalog {
                 // deliberately sketch-only (Product-Versions v1.8 §3.7).
                 AIServiceOption(wireId: "device", displayName: "On-device",
                                 healthKey: nil, requiresStoryboardModel: true),
+                // DC-0138: the user's own ComfyUI and the models they
+                // installed for it — free, on this Mac, set up in the
+                // ComfyUI card of Settings.
+                AIServiceOption(wireId: "comfyui", displayName: "ComfyUI",
+                                healthKey: nil, requiresComfyUI: true),
             ]
         case .video:
             // Veo is the only provider the wire can address (server spec
@@ -154,6 +164,9 @@ public enum AIProviderCatalog {
             return [
                 AIServiceOption(wireId: "google", displayName: "Google Gemini", healthKey: "google"),
                 AIServiceOption(wireId: "elevenlabs", displayName: "ElevenLabs", healthKey: "elevenlabs"),
+                // DC-0158: a downloaded voice model (Qwen3-TTS or
+                // svara-TTS) speaking the line on this Mac.
+                AIServiceOption(wireId: "device", displayName: "On this Mac", healthKey: nil),
             ]
         case .voiceReplies:
             return [
@@ -202,7 +215,8 @@ public final class AIProviderSelection: @unchecked Sendable {
     /// (voiceReplies' "device"/"gemini" ids are engine names, not wire
     /// providers — callers there use `wireId(for:)` directly.)
     public func provider(for function: AIFunction) -> AIProvider {
-        AIProvider(rawValue: wireId(for: function))
+        if function == .image, let chosen = projectImageProvider { return chosen }
+        return AIProvider(rawValue: wireId(for: function))
             ?? AIProvider(rawValue: AIProviderCatalog.defaultOption(for: function).wireId)
             ?? .google
     }
@@ -235,6 +249,15 @@ public enum AIModelCatalog {
     /// it. The local "device" service has its own catalog below.
     public static func options(for function: AIFunction,
                                wireId: String) -> [AIModelOption] {
+        // DC-0195: dialogue spoken by Google can ask for a Gemini 3.8 voice
+        // model by name. "Server default" is the model the server speaks
+        // with when a request names none.
+        if function == .speech {
+            guard wireId == "google" else { return [] }
+            return [.serverDefault] + OnlineVoiceModel.named.map {
+                AIModelOption(id: $0, displayName: OnlineVoiceModel.displayName($0))
+            }
+        }
         guard function == .text || function == .chat || function == .image else {
             return []
         }
@@ -348,11 +371,21 @@ extension AIProviderSelection {
 /// map (spec §8.2: an adapter registers only when its key is configured).
 public struct AIProviderHealth: Equatable, Sendable {
     public let providers: [String: Bool]
+    /// DC-0195: the voice models each speech provider can be asked for by
+    /// name, the server's own first. Empty from a server that speaks with
+    /// one fixed model.
+    public let speechModels: [String: [String]]
     public let checkedAt: Date
 
-    public init(providers: [String: Bool], checkedAt: Date) {
+    public init(providers: [String: Bool], speechModels: [String: [String]] = [:], checkedAt: Date) {
         self.providers = providers
+        self.speechModels = speechModels
         self.checkedAt = checkedAt
+    }
+
+    /// Whether the server can be asked for this voice model by name.
+    public func speaks(_ model: String, provider: String = "google") -> Bool {
+        speechModels[provider]?.contains(model) ?? false
     }
 
     /// nil healthKey = on-device = always available.
@@ -384,7 +417,9 @@ public struct AIProviderHealthClient: Sendable {
               let providers = object["providers"] as? [String: Bool] else {
             return nil
         }
-        return AIProviderHealth(providers: providers, checkedAt: Date())
+        let speechModels = object["speech_models"] as? [String: [String]] ?? [:]
+        if baseURL == ServiceEnvironment.aiProxyURL { OnlineVoiceModel.learn(speechModels) }
+        return AIProviderHealth(providers: providers, speechModels: speechModels, checkedAt: Date())
     }
 }
 
@@ -407,5 +442,81 @@ extension AIProviderSelection {
         set {
             defaults.set(newValue.rawValue, forKey: Self.visualStyleKey)
         }
+    }
+
+    /// N-046 (owner, 28 Dec 2026: "The local image generation model on
+    /// comfy UI … is capable of realistic images. Include that also in the
+    /// image generation settings"). A project's look for its pictures:
+    /// the two drawn looks, or photographs.
+    public static let realisticLook = "realistic"
+
+    /// Whether the user's own ComfyUI has been pointed at.
+    public var comfyUIIsSetUp: Bool {
+        !(defaults.string(forKey: ComfySettings.Key.workflowsFolder) ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Who draws the open project's pictures when the project has a look of
+    /// its own, because the look decides it: the model inside the app draws
+    /// only Sketch and Comic, and photographs come from the user's ComfyUI.
+    /// nil = the project follows Settings › AI Services (it has no look of
+    /// its own, or asks for photographs on a Mac with no ComfyUI set up).
+    public var projectImageProvider: AIProvider? {
+        switch ProjectImageDefaults.shared.look ?? "" {
+        case Self.realisticLook: return comfyUIIsSetUp ? .comfyUI : nil
+        case VisualStyle.sketch.rawValue, VisualStyle.comic.rawValue: return .onDevice
+        default: return nil
+        }
+    }
+
+    /// The look a drawing made now is given: the open project's own
+    /// (DC-0173), else the app's setting.
+    public var lookForDrawing: VisualStyle {
+        VisualStyle(rawValue: ProjectImageDefaults.shared.look ?? "") ?? visualStyle
+    }
+}
+
+// MARK: - A project's picture look (DC-0173, N-046)
+
+/// One choice in Project Settings › the look of this project's pictures.
+public struct PictureLookChoice: Equatable, Sendable {
+    /// What is stored on the project: "" (follow the app), "sketch",
+    /// "comic" or "realistic".
+    public let value: String
+    public let name: String
+    public let detail: String
+    /// False when the choice cannot be drawn on this Mac as it is set up.
+    public let available: Bool
+}
+
+public enum PictureLooks {
+    /// The choices, in the order shown. `appService` is the name of the
+    /// picture service chosen in Settings › AI Services and `appLook` the
+    /// look chosen there for the model inside the app; `comfyModel` is the
+    /// model of the ComfyUI workflow that would draw a new picture, nil
+    /// when ComfyUI is not set up or has no workflow that can.
+    public static func choices(appService: String, appServiceIsInApp: Bool, appLook: VisualStyle,
+                               comfyModel: String?) -> [PictureLookChoice] {
+        let followed = appServiceIsInApp ? "\(appService), \(appLook.displayName)" : appService
+        var all = [PictureLookChoice(value: "", name: "Same as the app",
+                                     detail: "Settings › AI Services: \(followed)", available: true)]
+        all += VisualStyle.allCases.map {
+            PictureLookChoice(value: $0.rawValue, name: $0.displayName, detail: $0.detail, available: true)
+        }
+        all.append(PictureLookChoice(
+            value: AIProviderSelection.realisticLook, name: "Realistic",
+            detail: comfyModel.map { "Photographs, drawn by \(modelLabel($0)) in your ComfyUI. Minutes a picture." }
+                ?? "Photographs. Needs your own ComfyUI: set it up in Settings › AI Services.",
+            available: comfyModel != nil))
+        return all
+    }
+
+    /// "flux3-image-klein-bf16" → "FLUX 3 (flux3-image-klein-bf16)", so the
+    /// family is said in the words people use for it; other models are
+    /// named by their file.
+    public static func modelLabel(_ file: String) -> String {
+        let plain = file.lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "").replacingOccurrences(of: ".", with: "")
+        if plain.contains("flux3") { return "FLUX 3 (\(file))" }
+        if plain.contains("flux2") { return "FLUX 2 (\(file))" }
+        return file
     }
 }

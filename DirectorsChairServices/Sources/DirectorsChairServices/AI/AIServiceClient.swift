@@ -23,6 +23,12 @@ public enum AIProvider: String, Sendable, CaseIterable {
     /// the wire — generateText routes it to the on-device engine before
     /// any network code runs.
     case onDevice = "device"
+    /// DC-0138: the user's own ComfyUI on this Mac. Never sent to the
+    /// gateway — generateImage routes it to the ComfyUI engine.
+    case comfyUI = "comfyui"
+
+    /// True for services that run on this Mac and need no gateway.
+    public var runsLocally: Bool { self == .onDevice || self == .comfyUI }
 
     /// Default provider for text generation
     public static var defaultTextProvider: AIProvider { .deepseek }
@@ -279,6 +285,16 @@ extension AIServiceClient {
     /// reference), then the labelled set ordered by what a composition
     /// needs most — location, characters, props, costumes — capped at
     /// klein's practical four.
+    /// The order kinds of picture are given to the engine in, lowest
+    /// first; anything else comes last, a location's named angle among
+    /// them. DC-0173 tried the angle first, as the place, with a sentence
+    /// of its own: on the real model, across three rounds, that cost the
+    /// people their likeness (a cap lost in 8 of 9 pictures, a person
+    /// drawn twice) while the pictures made the old way kept it in 7 of
+    /// 7, so the old way stands. A variable so a side-by-side check can
+    /// try another order.
+    nonisolated(unsafe) static var onDeviceReferenceOrder: [String: Int] = ["location": 0, "character": 1, "prop": 2, "costume": 3]
+
     static func onDeviceReferences(for request: ImageGenerationRequest) -> (pictures: [Data], labels: [String]) {
         var pictures: [Data] = []
         var labels: [String] = []
@@ -286,7 +302,7 @@ extension AIServiceClient {
             pictures.append(data); labels.append("")
         }
         let kindOf: (String) -> String = { $0.split(separator: ":").first.map(String.init)?.lowercased() ?? "" }
-        let rank: (String) -> Int = { ["location": 0, "character": 1, "prop": 2, "costume": 3][kindOf($0)] ?? 4 }
+        let rank: (String) -> Int = { Self.onDeviceReferenceOrder[kindOf($0)] ?? 4 }
         // Composing a shot or scene: full-body costume sheets make the model
         // reproduce a sheet of panels (owner-reported collage); wardrobe
         // reaches it through the face picture and the subject text instead.
@@ -302,9 +318,18 @@ extension AIServiceClient {
         // kind moved a scene's location plate ahead of the preview being
         // edited (annotation review, 2026-08-28) — edits keep their order.
         let editing = request.brief?.purpose == .edit || request.isEditOfExistingImage
-        let ordered = (request.referenceImages ?? []).enumerated()
+        let kept = (request.referenceImages ?? []).enumerated()
             .filter { !(composing && kindOf($0.element.label) == "costume") }
             .filter { !(shotScoped && kindOf($0.element.label) == "character" && !named.contains($0.element.label)) }
+        // DC-0173: a prop's picture as the fourth picture makes the model
+        // draw a person twice (real-model check, 28 Dec 2026: place + two
+        // people + a lantern drew a third man in 3 of 3 pictures; without
+        // the lantern's picture, 3 of 3 had the two people and one lantern,
+        // drawn from its words). So prop pictures go only while three or
+        // fewer pictures are going in all.
+        let others = kept.filter { kindOf($0.element.label) != "prop" }.count
+        let ordered = kept
+            .filter { !(composing && !editing && kindOf($0.element.label) == "prop" && others >= 3) }
             .sorted { editing ? $0.offset < $1.offset
                               : (rank($0.element.label), $0.offset) < (rank($1.element.label), $1.offset) }
         for (_, reference) in ordered {
@@ -459,6 +484,32 @@ public struct SpeechGenerationRequest: Sendable {
     public var voicePace: String?
     public var voiceAccent: String?
     public var voiceAge: String?
+    // DC-0158: what a voice model on this Mac is told besides the fields
+    // above. A model that builds the voice from a description needs the
+    // speaker stated outright; the server's voices do not, so none of
+    // these is sent over the wire.
+    /// "male", "female", or nil when not known.
+    public var voiceGender: String?
+    /// The character's age in years, or nil.
+    public var characterAge: Int?
+    /// How the character always sounds ("calm and authoritative").
+    public var voiceStyle: String?
+    /// How THIS line is spoken, without the character's standing style.
+    public var lineEmotion: String?
+    /// DC-0165: the character's chosen voice, copied on this Mac when the
+    /// voice-copying model is downloaded. nil: the voice is made from the
+    /// description.
+    public var voiceReference: LocalVoiceReference?
+    /// Where the model starts from when it makes a voice. nil: the same
+    /// place for the same character every time. Set to hear other voices
+    /// from one description.
+    public var voiceSeed: UInt64?
+    /// The model on this Mac that must speak it (a `LocalVoiceModel` id),
+    /// whatever the chosen model is. nil: the usual choice.
+    public var localVoiceModel: String?
+    /// DC-0195: the online model asked for by name, one of the server's
+    /// `speech_models`. nil: the server's own.
+    public var model: String?
 
     public init(
         text: String,
@@ -484,16 +535,170 @@ public struct SpeechGenerationRequest: Sendable {
         self.voiceAge = voiceAge
     }
 
-    /// Compose all structured voice fields into a single natural language style instruction
-    public var composedStyleInstruction: String? {
+    /// The one voice instruction sent with the line: who the character
+    /// sounds like, then how this line is spoken. The server wraps it as
+    /// "Say in a <instruction> voice: <line>".
+    public var styleInstruction: String? {
         var parts: [String] = []
-        if let tone = voiceTone, !tone.isEmpty { parts.append("in a \(tone) tone") }
-        if let personality = voicePersonality, !personality.isEmpty { parts.append("\(personality)") }
-        if let pace = voicePace, !pace.isEmpty { parts.append("at a \(pace) pace") }
-        if let accent = voiceAccent, !accent.isEmpty { parts.append("with a \(accent) accent") }
-        if let age = voiceAge, !age.isEmpty { parts.append("like a \(age) person") }
-        if let extra = emotion, !extra.isEmpty { parts.append(extra) }
-        return parts.isEmpty ? nil : "Speak " + parts.joined(separator: ", ")
+        func add(_ value: String?, _ shape: (String) -> String = { $0 }) {
+            let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty, !["none", "normal", "neutral", "default", "n/a"].contains(text.lowercased()) {
+                parts.append(shape(text))
+            }
+        }
+        // DC-0164: who speaks, stated outright. An online voice is a fixed
+        // person, so this cannot change who is heard; it tells the
+        // performance how old and who the character is.
+        let person = ["male": "man's", "female": "woman's"][voiceGender?.lowercased() ?? ""]
+        if let years = characterAge, years > 0 {
+            parts.append(person.map { "\(years)-year-old \($0)" } ?? "\(years)-year-old's")
+        } else if let person {
+            parts.append(person)
+        }
+        add(voiceAge) { $0.lowercased() }
+        add(voiceTone) { "\($0.lowercased()) tone" }
+        add(voicePersonality) { $0.lowercased() }
+        add(voicePace) { "\($0.lowercased()) pace" }
+        add(voiceAccent) { "\($0) accent" }
+        add(emotion) { text in
+            for lead in ["Say ", "Speak "] where text.hasPrefix(lead) { return String(text.dropFirst(lead.count)) }
+            return text
+        }
+        parts.removeAll(where: \.isEmpty)
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// DC-0195: how the line is spoken, for a model that takes the
+    /// direction beside the words and not inside one sentence: this line's
+    /// own direction first, then who is speaking. The same attributes as
+    /// `styleInstruction`, in an order a direction reads in.
+    public var styleDirection: String? {
+        func clean(_ value: String?) -> String? {
+            let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return text.isEmpty || ["none", "normal", "neutral", "default", "n/a"].contains(text.lowercased()) ? nil : text
+        }
+        guard lineEmotion != nil || voiceStyle != nil || voiceGender != nil || characterAge != nil else {
+            // Not built from a character: the one instruction is all there is.
+            return styleInstruction
+        }
+        var how: [String] = []
+        if let line = clean(lineEmotion) { how.append(line) }
+        if let standing = clean(voiceStyle) { how.append(standing) }
+        var who: [String] = []
+        let person = ["male": "man", "female": "woman"][voiceGender?.lowercased() ?? ""]
+        if let years = characterAge, years > 0 {
+            who.append("a \(years)-year-old\(person.map { " " + $0 } ?? "")")
+        } else if let person {
+            who.append("a \(person)")
+        }
+        if let age = clean(voiceAge) { who.append("\(age.lowercased()) voice") }
+        if let tone = clean(voiceTone) { who.append("\(tone.lowercased()) tone") }
+        if let personality = clean(voicePersonality) { who.append(personality.lowercased()) }
+        if let pace = clean(voicePace) { who.append("\(pace.lowercased()) pace") }
+        if let accent = clean(voiceAccent) { who.append("\(accent) accent") }
+        var parts: [String] = []
+        if !how.isEmpty { parts.append(how.joined(separator: ", ")) }
+        if !who.isEmpty { parts.append("Speaker: " + who.joined(separator: ", ")) }
+        return parts.isEmpty ? nil : parts.joined(separator: ". ")
+    }
+
+    /// DC-0164: THE request for one line of dialogue. Every place that
+    /// voices a line builds it here, so every attribute on the
+    /// character's Voice page, and the line's own emotion, is in every
+    /// prompt: gender, age in years, the voice, tone, personality, pace,
+    /// voice age, accent and style, then how this line is spoken.
+    /// `suggestedVoice` is the voice the project's casting rule gives a
+    /// character who has none.
+    /// `projectFolder` is where the project's files are: with it, a
+    /// character's chosen voice (DC-0165) travels with the line.
+    /// `marked` is the line's words with momentary sounds marked in them
+    /// (DC-0195); it is what is read only by a model that reads such
+    /// marks, and only while it still holds the line's words. `model` is
+    /// the online model asked for by name; nil takes the one chosen in
+    /// Settings for the provider.
+    public static func line(text: String, characterName: String, character: Character?, tags: [String] = [],
+                            delivery: String? = nil, marked: String? = nil, provider: AIProvider,
+                            model: String? = nil, suggestedVoice: String? = nil,
+                            projectFolder: URL? = VoiceChoice.openProjectFolder()) -> SpeechGenerationRequest {
+        let model = provider == .google ? (model ?? OnlineVoiceModel.chosen(for: provider)) : nil
+        let text = InlineSounds.transcript(of: text, marked: marked, model: model)
+        let cast = character.flatMap { VoiceCasting.isCast($0) ? $0.voice : nil }
+        let voice = cast ?? suggestedVoice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
+        var said: [String] = []
+        if let style = character?.voiceStyle?.trimmingCharacters(in: .whitespacesAndNewlines), !style.isEmpty { said.append(style) }
+        if let emotion = LocalVoicePrompt.lineEmotion(delivery: delivery, tags: tags) { said.append(emotion) }
+        return SpeechGenerationRequest(text: text, provider: provider, voiceName: voice,
+                                       emotion: said.isEmpty ? nil : "Say \(said.joined(separator: ", "))",
+                                       characterName: characterName, voiceTone: character?.voiceTone,
+                                       voicePersonality: character?.voicePersonality, voicePace: character?.voicePace,
+                                       voiceAccent: character?.voiceAccent, voiceAge: character?.voiceAge)
+            .describing(character, delivery: delivery, tags: tags)
+            .copying(VoiceChoice.reference(for: character, projectFolder: projectFolder))
+            .spoken(by: model)
+    }
+
+    /// The same request, spoken by an online model asked for by name.
+    public func spoken(by model: String?) -> SpeechGenerationRequest {
+        var request = self
+        request.model = (model ?? "").isEmpty ? nil : model
+        return request
+    }
+
+    /// The same request, voiced by copying a chosen voice when there is one.
+    public func copying(_ reference: LocalVoiceReference?) -> SpeechGenerationRequest {
+        var request = self
+        request.voiceReference = reference
+        return request
+    }
+
+    /// What is sent to the server. The character's voice fields travel
+    /// inside the one instruction and NOT as separate fields: the server
+    /// drops the instruction — and with it the line's own direction —
+    /// whenever a separate voice field is present (DC-0147).
+    /// The same request with the speaker and the line's own emotion
+    /// stated for a voice model on this Mac: the character's gender, age
+    /// and standing style, and how this line is spoken (its delivery, else
+    /// its tags that describe a sound).
+    public func describing(_ character: Character?, delivery: String?, tags: [String]) -> SpeechGenerationRequest {
+        var request = self
+        if let character {
+            let gender = character.gender.lowercased()
+            request.voiceGender = ["male", "female"].contains(gender) ? gender : nil
+            request.characterAge = character.age > 0 ? character.age : nil
+            request.voiceStyle = character.voiceStyle
+        }
+        request.lineEmotion = LocalVoicePrompt.lineEmotion(delivery: delivery, tags: tags)
+        return request
+    }
+
+    public var wireFields: [String: String] {
+        var body = ["text": text, "provider": provider.rawValue]
+        if let voiceName { body["voice_name"] = voiceName }
+        if let styleInstruction { body["emotion"] = styleInstruction }
+        if let characterName { body["character_name"] = characterName }
+        // DC-0195: a model asked for by name, and for one that takes the
+        // direction beside the words, that direction. `emotion` still
+        // travels: a server without the model speaks with its own.
+        if let model, !model.isEmpty, provider == .google {
+            body["model"] = model
+            if OnlineVoiceModel.readsInlineSounds(model), let direction = styleDirection { body["style"] = direction }
+        }
+        return body
+    }
+}
+
+/// What the server said it can speak with, asked once and kept for ten
+/// minutes. An answer that lists no model is kept for half a minute only,
+/// so a server that has just been updated is noticed without a relaunch.
+actor SpeechModelsMemo {
+    static let shared = SpeechModelsMemo()
+    private var kept: [URL: (models: [String: [String]], at: Date)] = [:]
+
+    func models(baseURL: URL, session: URLSession) async -> [String: [String]]? {
+        if let memo = kept[baseURL], Date().timeIntervalSince(memo.at) < (memo.models.isEmpty ? 30 : 600) { return memo.models }
+        guard let health = await AIProviderHealthClient(baseURL: baseURL, session: session).fetch() else { return nil }
+        kept[baseURL] = (health.speechModels, Date())
+        return health.speechModels
     }
 }
 
@@ -592,9 +797,16 @@ public actor AIServiceClient {
     nonisolated(unsafe) public static var onDeviceImageEngine: any StoryboardEngine
         = LocalImageEngine.shared
 
-    /// The frame sizes the on-device sketch engine draws per requested
-    /// aspect ratio (multiples of 16 for the latent grid; 512–768-class,
-    /// where the 8-step model is fastest).
+    /// DC-0158: the engine behind `.onDevice` SPEECH requests: a
+    /// downloaded voice model on this Mac (tests substitute a scripted one).
+    nonisolated(unsafe) public static var onDeviceSpeechEngine: any OnDeviceSpeechGenerating
+        = LocalVoiceEngine.shared
+
+    /// DC-0138: the engine behind `.comfyUI` image requests (tests
+    /// substitute a scripted one).
+    nonisolated(unsafe) public static var comfyImageEngine: any ComfyImageGenerating
+        = ComfyImageEngine.shared
+
     /// DC-0090: the picture at the request's target size. A local repaint
     /// of a marked-up source keeps the source's untouched pixels exactly
     /// (DC-0069) by merging the repaint into the source inside the marks;
@@ -877,7 +1089,7 @@ public actor AIServiceClient {
     /// engine needs no server at all (DC-0066 — a sketch must work on a
     /// train), every other provider needs the gateway reachable.
     public func imageServiceReachable() async -> Bool {
-        if AIProviderSelection.shared.provider(for: .image) == .onDevice { return true }
+        if AIProviderSelection.shared.provider(for: .image).runsLocally { return true }
         return await testConnection()
     }
 
@@ -893,7 +1105,7 @@ public actor AIServiceClient {
             throw AIClientError.invalidConfiguration("There is no picture to edit — generate one first, then mark it up.")
         }
         let chosen = provider ?? AIProviderSelection.shared.provider(for: .image)
-        if chosen != .onDevice, !(await imageServiceReachable()) {
+        if !chosen.runsLocally, !(await imageServiceReachable()) {
             throw AIClientError.serverUnavailable("Could not reach the image service — check the connection and try again.")
         }
         // DC-0075: on-device, several pins are several passes — each pin's
@@ -973,6 +1185,19 @@ public actor AIServiceClient {
                 images: [Self.delivered(frame, for: request, source: references.first)],
                 provider: .onDevice,
                 model: LocalImageEngine.model.id)   // on-device = $0
+        }
+        // DC-0138: the user's own ComfyUI — also local, also free, and the
+        // picture is whatever their workflow makes from the cloud wording.
+        if request.provider == .comfyUI {
+            let drawn: (picture: Data, model: String)
+            do {
+                drawn = try await Self.comfyImageEngine.generate(request)
+            } catch let error as ComfyError {
+                throw AIClientError.generationFailed(error.localizedDescription)
+            }
+            return ImageGenerationResponse(
+                images: [Self.delivered(drawn.picture, for: request, source: nil)],
+                provider: .comfyUI, model: drawn.model)
         }
         let url = baseURL.appendingPathComponent("generate/image")
         var urlRequest = URLRequest(url: url)
@@ -1361,41 +1586,69 @@ public actor AIServiceClient {
 
     // MARK: - Speech Generation
 
+    static let speechAttempts = 3
+
+    /// The voice models the server can be asked for by name, from its
+    /// /health answer (DC-0195), or nil when the server could not be asked:
+    /// the line is then sent and the server answers for itself. Tests put
+    /// their own in.
+    nonisolated(unsafe) public static var speechModels: @Sendable (URL, URLSession) async -> [String: [String]]? = { baseURL, session in
+        await SpeechModelsMemo.shared.models(baseURL: baseURL, session: session)
+    }
+
+    /// The server's error message when a "successful" speech answer is not
+    /// audio but a JSON failure; nil when the answer is audio.
+    static func speechFailure(in data: Data, contentType: String?) -> String? {
+        let looksLikeJSON = (contentType ?? "").lowercased().contains("json") || data.first == UInt8(ascii: "{")
+        guard looksLikeJSON else { return data.isEmpty ? "The voice service returned nothing." : nil }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "The voice service returned no audio."
+        }
+        return (object["error"] as? String) ?? "The voice service returned no audio."
+    }
+
     /// Generate speech audio from text using TTS
     public func generateSpeech(_ request: SpeechGenerationRequest) async throws -> SpeechGenerationResponse {
+        // DC-0158: a line voiced on this Mac never reaches the server and
+        // is not metered: it costs nothing.
+        if request.provider == .onDevice {
+            let audio = try await Self.onDeviceSpeechEngine.speak(request)
+            return SpeechGenerationResponse(audioData: audio, mimeType: "audio/wav")
+        }
+        // DC-0195: a line written for a model that reads inline sounds is
+        // only sent to a server that has that model. An older server would
+        // speak it with its own model, which reads the tags aloud.
+        if let model = request.model, OnlineVoiceModel.readsInlineSounds(model),
+           let known = await Self.speechModels(baseURL, session),
+           !(known[request.provider.rawValue] ?? []).contains(model) {
+            throw AIClientError.requestFailed("The server cannot speak with \(OnlineVoiceModel.displayName(model)) yet. Choose Server default as the model for Dialogue Voices in Settings › AI Services, or try again once the server has been updated.")
+        }
         let url = baseURL.appendingPathComponent("generate/speech")
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         applyAuthHeader(to: &urlRequest)
 
-        var body: [String: Any] = [
-            "text": request.text,
-            "provider": request.provider.rawValue
-        ]
-
-        if let voiceName = request.voiceName {
-            body["voice_name"] = voiceName
-        }
-        // Send composed style instruction as emotion, falling back to raw emotion
-        if let composed = request.composedStyleInstruction {
-            body["emotion"] = composed
-        } else if let emotion = request.emotion {
-            body["emotion"] = emotion
-        }
-        if let characterName = request.characterName {
-            body["character_name"] = characterName
-        }
-        // Also send structured fields for server-side fallback composition
-        if let tone = request.voiceTone { body["voice_tone"] = tone }
-        if let personality = request.voicePersonality { body["voice_personality"] = personality }
-        if let pace = request.voicePace { body["voice_pace"] = pace }
-        if let accent = request.voiceAccent { body["voice_accent"] = accent }
-        if let age = request.voiceAge { body["voice_age"] = age }
+        let body = request.wireFields
 
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, httpResponse) = try await performWithAutoRefresh(urlRequest)
+        // The server answers 200 with a JSON error when the voice model
+        // returns nothing, which it does now and then for short lines.
+        // That is never a take: ask again, then report it (DC-0147).
+        var data = Data()
+        var httpResponse = HTTPURLResponse()
+        for attempt in 1...Self.speechAttempts {
+            (data, httpResponse) = try await performWithAutoRefresh(urlRequest)
+            guard httpResponse.statusCode == 200,
+                  let problem = Self.speechFailure(in: data,
+                                                   contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"))
+            else { break }
+            if attempt == Self.speechAttempts || !problem.lowercased().contains("no audio") {
+                throw AIClientError.requestFailed(problem)
+            }
+        }
+
 
         switch httpResponse.statusCode {
         case 401:
@@ -1415,10 +1668,11 @@ public actor AIServiceClient {
         // Track usage/cost for the toolbar meter (TTS is billed per character).
         let speechChars = request.text.count
         let speechProvider = request.provider.rawValue
+        let speechModel = request.model ?? speechProvider
         await MainActor.run {
             AIUsageTracker.shared.recordSpeechUsage(
                 provider: speechProvider,
-                model: speechProvider,
+                model: speechModel,
                 characterCount: speechChars
             )
         }
@@ -1430,6 +1684,11 @@ public actor AIServiceClient {
         let audio = mimeType.contains("wav")
             ? PCMWAVWrapper.wrapIfNeeded(data)
             : data
+        // DC-0197: who spoke these bytes, for whoever keeps them as a take.
+        // A request that names no model is spoken by the server's own,
+        // which is named only when the server has said which that is.
+        let listed = OnlineVoiceModel.onTheServer
+        TakeMakers.remember(TakeMakers.online(request, serverModels: listed.isEmpty ? nil : listed), for: audio)
         return SpeechGenerationResponse(audioData: audio, mimeType: mimeType)
     }
 

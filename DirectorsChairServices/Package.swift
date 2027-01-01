@@ -29,11 +29,17 @@ let package = Package(
                 "DirectorsChairCore",
                 .product(name: "MLXLLM", package: "mlx-swift-examples"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-examples"),
-            ]
+            ],
+            // DC-0168: the user manual, shown in Help, handed to agents over
+            // MCP and published on the website from these same files.
+            resources: [.copy("Manual/Chapters"), .copy("Speech/VoiceChanger/seedvc_worker.py"), .copy("Speech/VoiceChanger/Setup")]
         ),
         .testTarget(
             name: "DirectorsChairServicesTests",
-            dependencies: ["DirectorsChairServices"]
+            dependencies: ["DirectorsChairServices"],
+            // DC-0180: the 3D models Blender wrote for the Stage readers' tests.
+            exclude: ["Stage/Fixtures/make_fixtures.py"],
+            resources: [.copy("Stage/Fixtures")]
         ),
     ]
 )

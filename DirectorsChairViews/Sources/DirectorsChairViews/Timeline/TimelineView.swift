@@ -78,6 +78,15 @@ public struct TimelineView: View {
         TimelineLayoutConstants.clampedShotLaneHeight(CGFloat(shotsTrackHeight))
     }
 
+    /// Heights the user dragged the lower tracks to, by track name, remembered across sessions
+    /// (drag the strip under a track; double-click it to reset)
+    @AppStorage(TimelineTrackHeights.storageKey) var trackHeightsText: String = ""
+
+    /// The track heights in use
+    var trackHeights: [String: CGFloat] {
+        TimelineTrackHeights.decode(trackHeightsText)
+    }
+
     // MARK: - Init
 
     public init(
@@ -191,6 +200,7 @@ public struct TimelineView: View {
     }
 
     func totalTracksContentHeight() -> CGFloat {
+        let rowHeights = trackHeights
         var seen = Set<String>()
         var order: [String] = []
         // Characters with segments
@@ -212,7 +222,7 @@ public struct TimelineView: View {
                 return TimelineLayoutConstants.collapsedRowHeight
             }
             let subLaneCount = viewModel.laneSubLaneCounts[character] ?? 1
-            return CGFloat(subLaneCount) * TimelineLayoutConstants.subLaneHeight
+            return CGFloat(subLaneCount) * TimelineTrackHeights.rowHeight(of: character, in: rowHeights)
         }
         let lanesHeight = heights.reduce(0, +)
         let gapsHeight = CGFloat(max(0, heights.count - 1)) * TimelineLayoutConstants.rowGap
@@ -220,11 +230,8 @@ public struct TimelineView: View {
         return max(TimelineLayoutConstants.minCanvasHeight, contentHeight)
     }
 
-    /// Height of the fixed header area (scope markers + ruler + ruler gap + shot lane + soundtrack lanes + lighting lane)
-    var headerHeight: CGFloat {
-        let shotLaneOffset = viewModel.showShotLabels
-            ? CGFloat(viewModel.shotLaneSubLaneCount) * shotLaneHeight
-            : 0
+    /// Height of the lanes under the Shots track (music, lighting, effects and support cues)
+    var otherHeaderLanesHeight: CGFloat {
         let soundtrackOffset: CGFloat = (viewModel.showSoundtracks && !viewModel.soundtrackTracks.isEmpty)
             ? CGFloat(viewModel.soundtrackTracks.count) * TimelineLayoutConstants.soundtrackLaneHeight
             : 0
@@ -261,14 +268,19 @@ public struct TimelineView: View {
         } else {
             supportOffset = 0
         }
-        return TimelineLayoutConstants.topMargin +
-               TimelineLayoutConstants.rulerHeight +
-               TimelineLayoutConstants.rulerGap +
-               shotLaneOffset +
-               soundtrackOffset +
-               lightingOffset +
-               sfxOffset +
-               supportOffset
+        return soundtrackOffset + lightingOffset + sfxOffset + supportOffset
+    }
+
+    /// How a panel of this height is shared between the header and the tracks (DC-0189):
+    /// the ruler is never cut off, and the Shots track gives way before the tracks vanish.
+    func panelSplit(available: CGFloat) -> TimelinePanelSplit {
+        TimelinePanelSplit.make(
+            available: available,
+            showsShots: viewModel.showShotLabels,
+            shotRows: viewModel.shotLaneSubLaneCount,
+            shotLaneHeight: shotLaneHeight,
+            otherLanes: otherHeaderLanesHeight
+        )
     }
 
     // MARK: - State
@@ -288,28 +300,34 @@ public struct TimelineView: View {
 
                 // Timeline area: fixed header + tracks canvas
                 GeometryReader { geometry in
-                    // Ensure tracks always get at least some minimum height,
-                    // capping the header when the panel is too small
-                    let minTrackHeight: CGFloat = 100
-                    let naturalHeaderHeight = headerHeight
-                    let effectiveHeaderHeight: CGFloat = geometry.size.height >= naturalHeaderHeight + minTrackHeight
-                        ? naturalHeaderHeight
-                        : max(0, geometry.size.height - minTrackHeight)
-                    let availableTrackHeight: CGFloat = geometry.size.height >= naturalHeaderHeight + minTrackHeight
-                        ? geometry.size.height - naturalHeaderHeight
-                        : min(minTrackHeight, geometry.size.height)
+                    // The ruler stays whole at every panel height; what gives way,
+                    // and in what order, is TimelinePanelSplit's rule.
+                    let split = panelSplit(available: geometry.size.height)
 
                     ScrollView(.horizontal, showsIndicators: true) {
                         VStack(spacing: 0) {
                             // Fixed header: time ruler, shot labels, scope marker labels
-                            makeHeaderCanvas(geometry: geometry)
+                            // The playhead is drawn over each canvas, and is
+                            // the only thing built again when it moves (N-055).
+                            makeHeaderCanvas(geometry: geometry, split: split)
                                 .equatable()
-                                .frame(height: effectiveHeaderHeight)
+                                .overlay(alignment: .topLeading) {
+                                    PlayheadReader(viewModel.playhead) { time in
+                                        PlayheadOverRuler(time: time, pxPerSec: viewModel.pxPerSec)
+                                    }
+                                }
+                                .offset(y: -split.topCrop)
+                                .frame(height: split.header, alignment: .top)
                                 .clipped()
 
                             // Tracks canvas with virtual vertical scrolling
                             // (no nested ScrollView — offset-based scrolling within Canvas)
-                            makeTimelineCanvas(geometry: geometry)
+                            makeTimelineCanvas(geometry: geometry, tracksHeight: split.tracks)
+                                .overlay(alignment: .topLeading) {
+                                    PlayheadReader(viewModel.playhead) { time in
+                                        PlayheadOverTracks(time: time, pxPerSec: viewModel.pxPerSec)
+                                    }
+                                }
                             .gesture(magnificationGesture)
                         }
                         .background(
@@ -325,7 +343,7 @@ public struct TimelineView: View {
                             TrackVerticalScrollHelper(
                                 verticalOffset: $tracksVerticalOffset,
                                 contentHeight: totalTracksContentHeight(),
-                                viewportHeight: availableTrackHeight
+                                viewportHeight: split.tracks
                             )
                         )
                     }
@@ -341,6 +359,11 @@ public struct TimelineView: View {
             .background(Color(hex: "#262626") ?? .black)
             .onAppear {
                 UserDefaults.standard.set(0, forKey: "NSInitialToolTipDelay")
+            }
+            // DC-0171: a take made again changes a line's length without
+            // changing the project; look once a second while on screen.
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                viewModel.redrawIfTakesChanged()
             }
             .onChange(of: viewModel.visibleSegments) { _, _ in
                 // Clamp vertical offset when content changes (e.g. scene switch)

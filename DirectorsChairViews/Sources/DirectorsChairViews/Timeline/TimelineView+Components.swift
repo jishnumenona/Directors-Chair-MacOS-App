@@ -184,16 +184,18 @@ struct TimelineControlsView: View {
                 }
 
                 // Playhead time display
-                if let _ = viewModel.playheadTime {
-                    HStack(spacing: 4) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 9))
-                            .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
-                        Text(viewModel.playheadTimeFormatted)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
+                PlayheadReader(viewModel.playhead) { playheadTime in
+                    if playheadTime != nil {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9))
+                                .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
+                            Text(viewModel.playheadTimeFormatted)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(Color(hex: TimelineDefaultColors.playheadColor))
+                        }
+                        .help("Playhead position")
                     }
-                    .help("Playhead position")
                 }
 
                 Divider()
@@ -215,11 +217,12 @@ struct TimelineControlsView: View {
                             .foregroundColor(.white)
                             .frame(width: 35, alignment: .trailing)
                     }
-                    .onChange(of: viewModel.wpm) { _, _ in
+                    .onChange(of: viewModel.wpm) { _, speed in
                         viewModel.refresh()
+                        viewModel.onReadingSpeedChanged?(speed)
                     }
                 }
-                .help("Words Per Minute - adjusts dialogue duration calculation")
+                .help("Reading speed in words a minute, saved with the project. It times lines that have no voice take and no length set by hand.")
 
                 Divider()
                     .frame(height: 20)

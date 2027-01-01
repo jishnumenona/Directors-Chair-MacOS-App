@@ -135,6 +135,19 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// scene is compared against to decide "changed this round".
     public var scriptRevisionBaseline: [String: String]
 
+    // MARK: - Timing (DC-0171)
+    /// The reading speed lines are timed at when they have no voice take
+    /// and no length set by hand, in words a minute. nil = the app's
+    /// default (150). Saved with the project so every screen and every
+    /// launch times the film the same way.
+    public var readingSpeedWPM: Int?
+
+    /// DC-0173: the look of pictures drawn on this Mac for this project,
+    /// "sketch" or "comic"; nil follows the app's setting. Saved with the
+    /// project so its pictures stay in one look whatever another project
+    /// or the app's setting is doing.
+    public var pictureLook: String?
+
     /// Next globally unique shot display number across all scenes
     public var nextShotDisplayNumber: Int {
         let allShots = sequences.flatMap { $0.scenes.flatMap { $0.shots } }
@@ -196,7 +209,9 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         overviewMoodAnalysis: [String: Double]? = nil,
         scriptRevisionColor: String? = nil,
         scriptRevisionHistory: [ScriptRevisionRound] = [],
-        scriptRevisionBaseline: [String: String] = [:]
+        scriptRevisionBaseline: [String: String] = [:],
+        readingSpeedWPM: Int? = nil,
+        pictureLook: String? = nil
     ) {
         self.name = name
         self.basePath = basePath
@@ -253,6 +268,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         self.scriptRevisionColor = scriptRevisionColor
         self.scriptRevisionHistory = scriptRevisionHistory
         self.scriptRevisionBaseline = scriptRevisionBaseline
+        self.readingSpeedWPM = readingSpeedWPM
+        self.pictureLook = pictureLook
     }
 
     enum CodingKeys: String, CodingKey {
@@ -316,6 +333,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         case scriptRevisionColor = "script_revision_color"
         case scriptRevisionHistory = "script_revision_history"
         case scriptRevisionBaseline = "script_revision_baseline"
+        case readingSpeedWPM = "reading_speed_wpm"
+        case pictureLook = "picture_look"
     }
 
     // MARK: - Custom Decoder (Python Compatibility)
@@ -421,6 +440,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         scriptRevisionColor = try container.decodeIfPresent(String.self, forKey: .scriptRevisionColor)
         scriptRevisionHistory = try container.decodeIfPresent([ScriptRevisionRound].self, forKey: .scriptRevisionHistory) ?? []
         scriptRevisionBaseline = try container.decodeIfPresent([String: String].self, forKey: .scriptRevisionBaseline) ?? [:]
+        readingSpeedWPM = try container.decodeIfPresent(Int.self, forKey: .readingSpeedWPM)
+        pictureLook = try container.decodeIfPresent(String.self, forKey: .pictureLook)
     }
 }
 

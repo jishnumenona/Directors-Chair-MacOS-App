@@ -57,6 +57,10 @@ public extension Project {
                     guard let t = notes[merged.sequences[s].scenes[c].soundNotes[i].uuid] else { continue }
                     merged.sequences[s].scenes[c].soundNotes[i].manualStartTime = t.manualStartTime
                     merged.sequences[s].scenes[c].soundNotes[i].manualDuration = t.manualDuration
+                    // DC-0190: a note moved on the Timeline is held against a line or its scene.
+                    merged.sequences[s].scenes[c].soundNotes[i].anchorId = t.anchorId
+                    merged.sequences[s].scenes[c].soundNotes[i].anchorEdge = t.anchorEdge
+                    merged.sequences[s].scenes[c].soundNotes[i].anchorOffset = t.anchorOffset
                     merged.sequences[s].scenes[c].soundNotes[i].audioFilePath = t.audioFilePath
                 }
             }

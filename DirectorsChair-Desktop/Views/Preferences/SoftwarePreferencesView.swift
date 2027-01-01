@@ -20,6 +20,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
     case timeline = "Timeline"
     case cinematography = "Cinematography"
     case ai = "AI Services"
+    case claude = "Connect to Claude"
     case export = "Export"
     case shortcuts = "Shortcuts"
     case advanced = "Advanced"
@@ -33,6 +34,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .timeline: return "timeline.selection"
         case .cinematography: return "camera.aperture"
         case .ai: return "sparkles"
+        case .claude: return "link"
         case .export: return "square.and.arrow.up"
         case .shortcuts: return "keyboard"
         case .advanced: return "wrench.and.screwdriver"
@@ -47,12 +49,16 @@ struct SoftwarePreferencesView: View {
     // DC-0056: what the server can actually serve, per /health, plus the
     // on-device insights engine's state — drives the AI Services pane.
     @StateObject private var serviceHealth = ServiceHealthModel()
+    /// DC-0138: the user's own ComfyUI — its card and its service chip share this.
+    @StateObject private var comfy = ComfySetupModel()
     @State private var selectedSection: PreferenceSection = .general
 
     /// DC-0058: a one-shot deep link — surfaces that tell the user to
     /// "change it in Settings" (the project AI panel) set this before
     /// opening the window, so they land on the right pane, not General.
     nonisolated(unsafe) static var requestedSection: PreferenceSection?
+    /// Posted after `requestedSection` is set, for a window that is already showing.
+    static let sectionRequested = Notification.Name("SoftwarePreferencesSectionRequested")
     @State private var showResetAlert = false
 
     // §2.18 remappable shortcuts.
@@ -64,13 +70,6 @@ struct SoftwarePreferencesView: View {
     /// §2.17 proxy playback — stored under ProxyPlayback.preferenceKey so
     /// the Core resolver and this toggle can never disagree.
     @AppStorage(ProxyPlayback.preferenceKey) private var useProxyMedia = true
-    /// DC-0066: the on-device look (Sketch | Comic) — same key
-    /// AIProviderSelection.visualStyle reads at generation time.
-    // DC-0093: see every image prompt before it is sent.
-    @AppStorage(AIProviderSelection.reviewImagePromptsKey) private var reviewImagePrompts = false
-    @AppStorage(AIProviderSelection.visualStyleKey)
-    private var onDeviceVisualStyle = VisualStyle.sketch.rawValue
-
     var body: some View {
         HSplitView {
             // Sidebar
@@ -78,6 +77,13 @@ struct SoftwarePreferencesView: View {
                 .frame(width: 180)
                 .onAppear {
                     // Consume a pending deep link (DC-0058).
+                    if let requested = Self.requestedSection {
+                        selectedSection = requested
+                        Self.requestedSection = nil
+                    }
+                }
+                // DC-0137: the same deep link when the window is already open.
+                .onReceive(NotificationCenter.default.publisher(for: Self.sectionRequested)) { _ in
                     if let requested = Self.requestedSection {
                         selectedSection = requested
                         Self.requestedSection = nil
@@ -181,6 +187,9 @@ struct SoftwarePreferencesView: View {
             cinematographySection
         case .ai:
             aiSection
+        case .claude:
+            // DC-0137: the Editor is operated by the Claude Code on this Mac.
+            ClaudeConnectionSettingsView()
         case .export:
             exportSection
         case .shortcuts:
@@ -398,11 +407,17 @@ struct SoftwarePreferencesView: View {
                     )
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        PrefMiniSlider(label: "Comma Pause", value: $prefs.timelineCommaPause, range: 0.1...0.5, unit: "s")
-                        PrefMiniSlider(label: "Sentence Pause", value: $prefs.timelineSentencePause, range: 0.25...1.0, unit: "s")
+                        PrefMiniSlider(label: "Comma Pause", value: $prefs.timelineCommaPause, range: 0.05...0.5, unit: "s")
+                        PrefMiniSlider(label: "Sentence Pause", value: $prefs.timelineSentencePause, range: 0.1...1.0, unit: "s")
                         PrefMiniSlider(label: "Ellipsis Pause", value: $prefs.timelineEllipsisPause, range: 0.3...1.0, unit: "s")
-                        PrefMiniSlider(label: "Action Duration", value: $prefs.timelineActionDuration, range: 1...5, unit: "s")
+                        PrefMiniSlider(label: "Shortest Action", value: $prefs.timelineActionDuration, range: 0.5...5, unit: "s")
                     }
+
+                    // DC-0171: these now drive the one clock every screen uses.
+                    Text("These time a line that has no voice take and no length set by hand. A voiced line lasts as long as its take. A project's own reading speed, set with WPM on the Timeline, is used in place of Words Per Minute. An action lasts as long as its description takes to read, never less than Shortest Action.")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     PrefSliderRow(
                         label: "Sound Note Duration",
@@ -581,352 +596,10 @@ struct SoftwarePreferencesView: View {
     // MARK: - 5. AI SERVICES
     // =========================================================================
 
-    /// The preferences field each AI function's choice lives in. The keys
-    /// are asserted equal in tests — the pane and AIProviderSelection must
-    /// read the same storage or a choice here would silently not apply.
-    private func providerBinding(for function: AIFunction) -> Binding<String> {
-        switch function {
-        case .chat: return $prefs.aiChatProvider
-        case .text: return $prefs.aiTextProvider
-        case .image: return $prefs.aiImageProvider
-        case .video: return $prefs.aiVideoProvider
-        case .speech: return $prefs.aiSpeechProvider
-        case .voiceReplies: return $prefs.voiceReplyEngine
-        }
-    }
-
-    private var serviceHealthStatusRow: some View {
-        HStack(spacing: 8) {
-            switch serviceHealth.state {
-            case .unchecked, .checking:
-                ProgressView().controlSize(.mini)
-                Text("Checking which services the server can offer…")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            case .checked(let health):
-                Image(systemName: "checkmark.circle")
-                    .font(.system(size: 10))
-                    .foregroundColor(.green)
-                Text("Availability checked \(health.checkedAt.formatted(date: .omitted, time: .shortened)) — greyed services aren't enabled on the server")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            case .unreachable:
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 10))
-                    .foregroundColor(.orange)
-                Text("Couldn't reach the server — availability unknown, choices still save")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            Button("Refresh") {
-                Task { await serviceHealth.refresh() }
-            }
-            .font(.system(size: 10))
-            .buttonStyle(.link)
-            .accessibilityIdentifier("ai-services-refresh")
-        }
-    }
-
-    /// The LOCAL model itself (DC-0059): which bundled model serves every
-    /// on-device function (insights, on-device text, on-device chat), its
-    /// per-option download state, and an inline download for the selected
-    /// one — the pane is now a complete home for local AI, not a pointer.
-    private var insightsEngineRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "brain")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                Text("Local Model")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text(insightsStateText)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 6)],
-                      alignment: .leading, spacing: 6) {
-                ForEach(LocalModelCatalog.options) { option in
-                    let selected = serviceHealth.selectedLocalModelId == option.id
-                    let downloaded = serviceHealth.downloadedLocalModels.contains(option.id)
-                    Button {
-                        UserDefaults.standard.set(option.id,
-                                                  forKey: LocalModelCatalog.preferenceKey)
-                        Task { await serviceHealth.refresh() }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(downloaded ? Color.green : Color.secondary.opacity(0.4))
-                                .frame(width: 5, height: 5)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(option.displayName)
-                                    .font(.system(size: 10,
-                                                  weight: selected ? .semibold : .regular))
-                                Text(downloaded ? option.detail
-                                     : "\(ByteCountFormatter.string(fromByteCount: option.approxBytes, countStyle: .file)) download")
-                                    .font(.system(size: 8))
-                                    .opacity(0.75)
-                            }
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selected ? Color.accentColor : Color(nsColor: .quaternarySystemFill)))
-                        .foregroundColor(selected ? .white : .primary)
-                    }
-                    .buttonStyle(.plain)
-                    .help(option.detail)
-                    .accessibilityIdentifier("local-model-\(option.id)")
-                }
-            }
-
-            if case .needsDownload(let bytes) = serviceHealth.insightsAvailability {
-                Button {
-                    Task { await serviceHealth.downloadLocalModel() }
-                } label: {
-                    Label("Download \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) — runs on this Mac, free",
-                          systemImage: "arrow.down.circle")
-                        .font(.system(size: 10))
-                }
-                .accessibilityIdentifier("local-model-download")
-            }
-        }
-    }
-
-    private var insightsStateText: String {
-        switch serviceHealth.insightsAvailability {
-        case .ready: return "Local model ready — runs on this Mac, free on every plan"
-        case .needsDownload: return "Selected model not downloaded yet"
-        case .downloading(let progress): return "Downloading local model… \(Int(progress * 100))%"
-        case .unavailable(let reason): return reason
-        case nil: return "Checking…"
-        }
-    }
-
-    /// The STORYBOARD model (DC-0063): the on-device image engine that
-    /// draws sketch storyboard frames for scenes & shots. Same consent
-    /// contract as the local text model — a multi-GB download never starts
-    /// silently — plus the disk preflight surfaced as a readable refusal
-    /// instead of a mid-download failure.
-    private var storyboardEngineRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "pencil.and.outline")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                Text("Storyboard Model")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text(storyboardStateText)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(serviceHealth.storyboardAvailability == .ready
-                          ? Color.green : Color.secondary.opacity(0.4))
-                    .frame(width: 5, height: 5)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(LocalImageEngine.model.displayName)
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(LocalImageEngine.model.detail)
-                        .font(.system(size: 8))
-                        .opacity(0.75)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .quaternarySystemFill)))
-            .accessibilityIdentifier("storyboard-model-\(LocalImageEngine.model.id)")
-
-            // DC-0066: the look every on-device drawing uses — two looks,
-            // one switch, read at generation time (no relaunch).
-            HStack(spacing: 8) {
-                Text("Look")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                Picker("Look", selection: $onDeviceVisualStyle) {
-                    ForEach(VisualStyle.allCases, id: \.rawValue) { style in
-                        Text(style.displayName).tag(style.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(maxWidth: 160)
-                .accessibilityIdentifier("storyboard-visual-style")
-                Spacer()
-            }
-            Text(VisualStyle(rawValue: onDeviceVisualStyle)?.detail ?? "")
-                .font(.system(size: 9))
-                .foregroundColor(.secondary)
-
-            // DC-0093: the prompt review gate — every picture surface.
-            PrefToggle(label: "Review each image prompt before it is sent", icon: "text.magnifyingglass",
-                       isOn: $reviewImagePrompts)
-                .accessibilityIdentifier("pref-review-image-prompts")
-            Text("Shows exactly what will be sent for every generated picture — shots, scenes, locations, characters, costumes, props — and lets you change or cancel it.")
-                .font(.system(size: 9))
-                .foregroundColor(.secondary)
-                .accessibilityIdentifier("storyboard-visual-style-detail")
-
-            if case .downloading(let progress) = serviceHealth.storyboardAvailability {
-                ProgressView(value: progress)
-                    .progressViewStyle(.linear)
-                    .controlSize(.small)
-            }
-
-            if case .needsDownload(let bytes) = serviceHealth.storyboardAvailability {
-                Button {
-                    Task { await serviceHealth.downloadStoryboardModel() }
-                } label: {
-                    Label("Download \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) — draws storyboard frames on this Mac, free",
-                          systemImage: "arrow.down.circle")
-                        .font(.system(size: 10))
-                }
-                .accessibilityIdentifier("storyboard-model-download")
-            }
-
-            if let error = serviceHealth.storyboardDownloadError {
-                Label(error, systemImage: "externaldrive.badge.exclamationmark")
-                    .font(.system(size: 10))
-                    .foregroundColor(.orange)
-                    .accessibilityIdentifier("storyboard-model-error")
-            }
-        }
-    }
-
-    private var storyboardStateText: String {
-        switch serviceHealth.storyboardAvailability {
-        case .ready: return "Storyboard model ready — draws frames on this Mac, free on every plan"
-        case .needsDownload: return "Not downloaded yet"
-        case .downloading(let progress): return "Downloading… \(Int(progress * 100))%"
-        case .unavailable(let reason): return reason
-        case nil: return "Checking…"
-        }
-    }
-
+    // DC-0140: the pane lives in AIServicesPane.swift — tasks first (this
+    // Mac or online, service, model), then the local engines, then the server.
     private var aiSection: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            sectionHeader("AI Services", subtitle: "Connection, provider defaults, and generation parameters")
-
-            // Connection
-            PrefCard(title: "CONNECTION", icon: "network") {
-                VStack(alignment: .leading, spacing: 12) {
-                    PrefTextField(label: "Proxy Server URL", icon: "link", placeholder: "http://...", text: $prefs.aiProxyURL)
-
-                    PrefSliderRow(
-                        label: "Connection Timeout",
-                        icon: "clock",
-                        value: $prefs.aiTimeout,
-                        range: 30...300,
-                        step: 10,
-                        unit: "s",
-                        formatter: { "\(Int($0))" }
-                    )
-                }
-            }
-
-            // Services by function (DC-0056): every AI function lists the
-            // services that can genuinely do it (AIProviderCatalog — the
-            // same table the generation calls resolve through), and each
-            // chip wears the server's live availability from /health. The
-            // old hardcoded lists offered providers the wire had dropped.
-            PrefCard(title: "SERVICES BY FUNCTION", icon: "cpu") {
-                VStack(alignment: .leading, spacing: 14) {
-                    serviceHealthStatusRow
-
-                    ForEach(AIFunction.allCases) { function in
-                        PrefServiceRow(
-                            function: function,
-                            health: serviceHealth.health,
-                            localModel: serviceHealth.insightsAvailability,
-                            storyboardModel: serviceHealth.storyboardGenerationAvailability,
-                            selection: providerBinding(for: function)
-                        )
-                    }
-
-                    Divider().opacity(0.5)
-                    insightsEngineRow
-                }
-            }
-            .task { await serviceHealth.refreshIfNeeded() }
-
-            // Storyboard model (DC-0063): the on-device image engine —
-            // its own card because it is its own engine, not a provider
-            // choice; scene/shot surfaces deep-link here for consent.
-            PrefCard(title: "STORYBOARD MODEL", icon: "pencil.and.outline") {
-                storyboardEngineRow
-            }
-
-            // Generation Parameters
-            PrefCard(title: "GENERATION PARAMETERS", icon: "slider.horizontal.3") {
-                VStack(alignment: .leading, spacing: 12) {
-                    PrefSliderRow(
-                        label: "Temperature (creativity)",
-                        icon: "thermometer.medium",
-                        value: $prefs.aiTemperature,
-                        range: 0.0...1.0,
-                        step: 0.05,
-                        unit: "",
-                        formatter: { String(format: "%.2f", $0) }
-                    )
-
-                    PrefSliderRow(
-                        label: "Max Tokens (Chat)",
-                        icon: "number",
-                        value: Binding(
-                            get: { Double(prefs.aiMaxTokensChat) },
-                            set: { prefs.aiMaxTokensChat = Int($0) }
-                        ),
-                        range: 500...8000,
-                        step: 500,
-                        unit: "tokens",
-                        formatter: { "\(Int($0))" }
-                    )
-
-                    PrefSliderRow(
-                        label: "Max Tokens (Import)",
-                        icon: "doc.text.magnifyingglass",
-                        value: Binding(
-                            get: { Double(prefs.aiMaxTokensImport) },
-                            set: { prefs.aiMaxTokensImport = Int($0) }
-                        ),
-                        range: 1000...65000,
-                        step: 1000,
-                        unit: "tokens",
-                        formatter: { "\(Int($0))" }
-                    )
-                }
-            }
-
-            // Usage & Cost
-            PrefCard(title: "USAGE & COST", icon: "dollarsign.circle") {
-                VStack(alignment: .leading, spacing: 12) {
-                    PrefToggle(label: "Show cost estimates before AI requests", icon: "exclamationmark.bubble", isOn: $prefs.aiShowCostEstimates)
-
-                    PrefSliderRow(
-                        label: "Monthly Budget Alert",
-                        icon: "bell.badge",
-                        value: $prefs.aiMonthlyBudget,
-                        range: 0...100,
-                        step: 5,
-                        unit: "$",
-                        formatter: { $0 == 0 ? "Off" : String(format: "$%.0f", $0) }
-                    )
-                }
-            }
-        }
+        AIServicesPane(prefs: prefs, health: serviceHealth, comfy: comfy)
     }
 
     // =========================================================================
@@ -1274,7 +947,7 @@ struct SoftwarePreferencesView: View {
 
 // MARK: - Preference Card
 
-private struct PrefCard<Content: View>: View {
+struct PrefCard<Content: View>: View {
     let title: String
     let icon: String
     @ViewBuilder let content: () -> Content
@@ -1308,7 +981,7 @@ private struct PrefCard<Content: View>: View {
 
 // MARK: - Preference Toggle
 
-private struct PrefToggle: View {
+struct PrefToggle: View {
     let label: String
     let icon: String
     @Binding var isOn: Bool
@@ -1363,6 +1036,15 @@ final class ServiceHealthModel: ObservableObject {
     /// core) — what the Image Generation on-device chip gates on.
     @Published private(set) var storyboardGenerationAvailability: InsightAvailability?
 
+    /// DC-0158: each downloadable voice model's state, the last download
+    /// problem for each, and which one speaks lines either could.
+    @Published private(set) var voiceStates: [String: InsightAvailability] = [:]
+    @Published private(set) var voiceErrors: [String: String] = [:]
+    @Published private(set) var selectedVoiceModelId: String = LocalVoiceCatalog.selected().id
+
+    /// Whether any voice model can speak right now.
+    var voicesReady: Bool { voiceStates.values.contains(.ready) }
+
     var health: AIProviderHealth? {
         if case .checked(let health) = state { return health }
         return nil
@@ -1375,6 +1057,7 @@ final class ServiceHealthModel: ObservableObject {
     func refresh() async {
         state = .checking
         refreshLocalModels()
+        refreshVoiceModels()
         insightsAvailability = await MLXInsightEngine.shared.availability()
         storyboardAvailability = await LocalImageEngine.shared.availability()
         storyboardGenerationAvailability = await LocalImageEngine.shared.generationAvailability()
@@ -1390,6 +1073,55 @@ final class ServiceHealthModel: ObservableObject {
         downloadedLocalModels = Set(LocalModelCatalog.options
             .filter { MLXInsightEngine.shared.isModelDownloaded($0.id) }
             .map(\.id))
+    }
+
+    func refreshVoiceModels() {
+        selectedVoiceModelId = LocalVoiceCatalog.selected().id
+        for model in LocalVoiceCatalog.downloads {
+            voiceStates[model.id] = LocalVoiceEngine.shared.availability(of: model)
+        }
+    }
+
+    func chooseVoiceModel(_ model: LocalVoiceModel) {
+        UserDefaults.standard.set(model.id, forKey: LocalVoiceCatalog.preferenceKey)
+        selectedVoiceModelId = model.id
+    }
+
+    /// Downloads a voice model, started by the user from its row. The
+    /// problem, if any, stays on the row as guidance.
+    func downloadVoiceModel(_ model: LocalVoiceModel) async {
+        voiceErrors[model.id] = nil
+        voiceStates[model.id] = .downloading(progress: 0)
+        let poll = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                let current = LocalVoiceEngine.shared.availability(of: model)
+                await MainActor.run { [weak self] in
+                    if case .downloading = current { self?.voiceStates[model.id] = current }
+                }
+            }
+        }
+        defer { poll.cancel() }
+        do {
+            try await LocalVoiceEngine.shared.prepare(model)
+        } catch StoryboardEngineError.cancelled {
+            voiceErrors[model.id] = nil
+        } catch let error as StoryboardEngineError {
+            voiceErrors[model.id] = Self.storyboardErrorText(error)
+        } catch {
+            voiceErrors[model.id] = "Download failed — \(error.localizedDescription)"
+        }
+        refreshVoiceModels()
+    }
+
+    func cancelVoiceDownload(_ model: LocalVoiceModel) {
+        LocalVoiceEngine.shared.cancelDownload(of: model)
+    }
+
+    func removeVoiceModel(_ model: LocalVoiceModel) async {
+        await LocalVoiceEngine.shared.remove(model)
+        voiceErrors[model.id] = nil
+        refreshVoiceModels()
     }
 
     /// Consent-gated download of the SELECTED local model, with progress
@@ -1455,204 +1187,6 @@ final class ServiceHealthModel: ObservableObject {
     }
 }
 
-// MARK: - AI service row (DC-0056)
-
-/// PrefChipRow's availability-aware sibling: chips come from the catalog
-/// (never hand-listed), unavailable services stay VISIBLE but disabled —
-/// a hidden option looks like a removed feature, a greyed one explains
-/// itself — and a selected-but-unavailable service warns inline.
-private struct PrefServiceRow: View {
-    let function: AIFunction
-    let health: AIProviderHealth?
-    /// The local model's state (DC-0057) — gates requiresLocalModel options.
-    var localModel: InsightAvailability?
-    /// The storyboard engine's DRAWING state (DC-0065) — gates
-    /// requiresStoryboardModel options on can-actually-render, not on
-    /// the download alone.
-    var storyboardModel: InsightAvailability?
-    @Binding var selection: String
-
-    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 6)]
-
-    private var options: [AIServiceOption] {
-        AIProviderCatalog.options(for: function)
-    }
-
-    private func isAvailable(_ option: AIServiceOption) -> Bool {
-        if option.requiresStoryboardModel {
-            // Selectable only when the sketch engine can genuinely draw.
-            if case .ready = storyboardModel { return true }
-            return false
-        }
-        if option.requiresLocalModel {
-            // The local model is selectable only when genuinely READY —
-            // "unknown" here means not downloaded, not "assume fine".
-            if case .ready = localModel { return true }
-            return false
-        }
-        guard let health else { return true }   // unknown = don't block choosing
-        return health.isAvailable(option)
-    }
-
-    private func unavailableHint(_ option: AIServiceOption) -> String {
-        if option.requiresStoryboardModel {
-            switch storyboardModel {
-            case .needsDownload:
-                return "Local image model not downloaded yet — get it in the Storyboard Model card below (\(ByteCountFormatter.string(fromByteCount: LocalImageEngine.model.approxBytes, countStyle: .file)), free)"
-            case .downloading(let progress):
-                return "Storyboard model downloading… \(Int(progress * 100))%"
-            case .unavailable(let reason):
-                return reason
-            default:
-                return "The sketch engine isn't ready yet"
-            }
-        }
-        guard option.requiresLocalModel else {
-            return "\(option.displayName) isn't enabled on the server right now"
-        }
-        switch localModel {
-        case .needsDownload:
-            return "Local model not downloaded yet — start it from any project's Overview"
-        case .downloading(let progress):
-            return "Local model downloading… \(Int(progress * 100))%"
-        case .unavailable(let reason):
-            return reason
-        default:
-            return "Local model isn't ready yet"
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
-                Image(systemName: function.systemImage)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                Text(function.title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                ForEach(options) { option in
-                    let available = isAvailable(option)
-                    let selected = selection == option.wireId
-                    Button {
-                        selection = option.wireId
-                    } label: {
-                        HStack(spacing: 4) {
-                            if health != nil || option.requiresLocalModel {
-                                Circle()
-                                    .fill(available ? Color.green : Color.secondary.opacity(0.4))
-                                    .frame(width: 5, height: 5)
-                            }
-                            Text(option.displayName)
-                                .font(.system(size: 10, weight: selected ? .semibold : .regular))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selected ? Color.accentColor : Color(nsColor: .quaternarySystemFill))
-                        )
-                        .foregroundColor(selected ? .white : .primary)
-                        .opacity(available ? 1 : 0.45)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!available && !selected)
-                    .help(available ? option.displayName : unavailableHint(option))
-                    .accessibilityIdentifier("ai-service-\(function.rawValue)-\(option.wireId)")
-                }
-            }
-
-            // DC-0059: model choice for the selected service, where the
-            // server genuinely honors one (video's adapter ignores request
-            // models, so no picker pretends otherwise).
-            if AIModelCatalog.hasChoice(for: function, wireId: selection) {
-                PrefModelPicker(function: function, wireId: selection)
-                    .id(function.rawValue + selection)
-            }
-
-            if let chosen = options.first(where: { $0.wireId == selection }),
-               !isAvailable(chosen) {
-                Label("\(chosen.displayName) is currently unavailable — \(unavailableHint(chosen)). Calls will fail until then; pick another service to keep working.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 10))
-                    .foregroundColor(.orange)
-            }
-        }
-    }
-}
-
-// MARK: - Model picker (DC-0059)
-
-/// The model choice for one (function, service) pairing. @AppStorage can't
-/// take a dynamic key, so the row syncs a local copy against UserDefaults;
-/// "" = Server default (the request omits the field). Custom entries are
-/// power-user wire ids forwarded verbatim.
-private struct PrefModelPicker: View {
-    let function: AIFunction
-    let wireId: String
-
-    @State private var value: String = ""
-    @State private var customMode = false
-
-    private static let customTag = "__custom__"
-
-    private var key: String {
-        AIProviderSelection.modelKey(function: function, wireId: wireId)
-    }
-    private var options: [AIModelOption] {
-        AIModelCatalog.options(for: function, wireId: wireId)
-    }
-    private var valueIsCustom: Bool {
-        !value.isEmpty && !options.contains { $0.id == value }
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Model")
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-            Picker("", selection: Binding(
-                get: { customMode || valueIsCustom ? Self.customTag : value },
-                set: { picked in
-                    if picked == Self.customTag {
-                        customMode = true
-                    } else {
-                        customMode = false
-                        value = picked
-                        UserDefaults.standard.set(picked, forKey: key)
-                    }
-                })) {
-                ForEach(options) { option in
-                    Text(option.displayName).tag(option.id)
-                }
-                Text("Custom…").tag(Self.customTag)
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(maxWidth: 260, alignment: .leading)
-            .accessibilityIdentifier("ai-model-\(function.rawValue)-\(wireId)")
-
-            if customMode || valueIsCustom {
-                TextField("model id", text: Binding(
-                    get: { value },
-                    set: { typed in
-                        value = typed
-                        UserDefaults.standard.set(typed, forKey: key)
-                    }))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 10, design: .monospaced))
-                    .frame(maxWidth: 220)
-            }
-            Spacer()
-        }
-        .onAppear { value = UserDefaults.standard.string(forKey: key) ?? "" }
-    }
-}
-
 private struct PrefChipRow: View {
     let label: String
     let icon: String
@@ -1698,7 +1232,7 @@ private struct PrefChipRow: View {
 
 // MARK: - Preference Slider Row
 
-private struct PrefSliderRow: View {
+struct PrefSliderRow: View {
     let label: String
     let icon: String
     @Binding var value: Double
@@ -1763,7 +1297,7 @@ private struct PrefMiniSlider: View {
 
 // MARK: - Preference Text Field
 
-private struct PrefTextField: View {
+struct PrefTextField: View {
     let label: String
     let icon: String
     let placeholder: String

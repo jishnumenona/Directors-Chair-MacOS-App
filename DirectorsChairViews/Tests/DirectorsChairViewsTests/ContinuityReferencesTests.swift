@@ -39,8 +39,9 @@ final class ContinuityReferencesTests: XCTestCase {
     func testMergedPutsContinuityFirstWithinTheProviderBudget() {
         let cont = (1...3).map { ReferenceImage(base64: "c\($0)", mimeType: "image/png", label: "shot:Shot #\($0)") }
         let others = (1...4).map { ReferenceImage(base64: "o\($0)", mimeType: "image/png", label: "character:C\($0)") }
+        // DC-0173: the on-device engine is handed the whole list and chooses its own four.
         let onDevice = ContinuityReferences.merged(continuity: cont, others: others, onDevice: true)
-        XCTAssertEqual(onDevice.count, ContinuityReferences.onDeviceBudget)
+        XCTAssertEqual(onDevice.count, 7)
         XCTAssertEqual(onDevice.prefix(3).map(\.label), cont.map(\.label))
         let cloud = ContinuityReferences.merged(continuity: cont, others: others, onDevice: false)
         XCTAssertEqual(cloud.count, 7)

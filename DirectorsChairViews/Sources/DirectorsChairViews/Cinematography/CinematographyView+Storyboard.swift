@@ -28,10 +28,12 @@ struct StoryboardCard: View {
 
     @State private var thumbnail: NSImage?
 
-    /// The sketch leads; the cloud previz is the fallback so the grid
-    /// stays useful for projects made before DC-0064.
+    /// DC-0173: the shot's picture leads. It is the one made with the
+    /// project's reference pictures and the one every other screen shows;
+    /// the quick text-only sketch is shown only while a shot has no picture.
     private var thumbnailRelativePath: String? {
-        shot.storyboardImage ?? shot.previewImage
+        if let preview = shot.previewImage, !preview.isEmpty { return preview }
+        return shot.storyboardImage
     }
 
     var body: some View {

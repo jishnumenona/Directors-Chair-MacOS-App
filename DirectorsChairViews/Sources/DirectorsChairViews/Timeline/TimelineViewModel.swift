@@ -6,6 +6,7 @@ import Foundation
 import SwiftUI
 import Combine
 import DirectorsChairCore
+import DirectorsChairServices
 
 // Note: DCScene typealias is defined in SceneListSidebar.swift
 // Using DirectorsChairCore.Sequence for Sequence disambiguation
@@ -98,6 +99,13 @@ public class TimelineViewModel: ObservableObject {
     /// Callback when the user clicks "Import Audio" in the controls
     public var onImportSoundtrack: (() -> Void)?
 
+    /// DC-0190: the person asked, from a right-click on the Timeline, to add
+    /// a sound effect at that second of the film (the app asks for the file)
+    public var onAddSoundEffect: ((Double) -> Void)?
+
+    /// DC-0190: the same for a background score (a music track) starting there
+    public var onAddScore: ((Double) -> Void)?
+
     // MARK: - Light Cues
 
     /// Light cues for the lighting lane
@@ -177,12 +185,27 @@ public class TimelineViewModel: ObservableObject {
     /// Whether the playhead is active (following cursor)
     @Published public var playheadActive: Bool = false
 
-    /// Playhead position in seconds (nil = no playhead placed yet)
-    @Published public var playheadTime: CGFloat? = nil
+    /// Playhead position in seconds (nil = no playhead placed yet).
+    /// Kept on a clock of its own (N-055): moving the playhead does not
+    /// announce a change of this model, so a film that plays does not make
+    /// every view that observes the timeline work itself out again at
+    /// every frame. A view that draws the playhead observes `playhead`.
+    public var playheadTime: CGFloat? {
+        get { playhead.time }
+        set { if playhead.time != newValue { playhead.time = newValue } }
+    }
+
+    /// Where the playhead is, for the views that draw it.
+    public let playhead = PlayheadClock()
 
     /// Called when the user clicks/drags the ruler to seek the playhead.
     /// External consumers (e.g. PlaybackView) set this to react to user seeks.
     public var onPlayheadSeeked: ((CGFloat) -> Void)?
+
+    /// N-047: every time the user puts the playhead somewhere (a click or a
+    /// drag on the ruler, or choosing a shot or a line in a view). Unlike
+    /// `onPlayheadSeeked`, which one consumer owns, anybody can listen.
+    public let playheadSeeks = PassthroughSubject<CGFloat, Never>()
 
     /// Called when the user clicks the Analyze button in the timeline controls.
     public var onAnalyzeTimelineRequested: (() -> Void)?
@@ -213,6 +236,16 @@ public class TimelineViewModel: ObservableObject {
             }
         }
     }
+
+    /// The project's folder, where its voice takes are: a line with a take
+    /// lasts as long as the take (DC-0171).
+    var projectFolder: URL? { projectFilePath?.deletingLastPathComponent() }
+    /// What the voice takes looked like at the last look (see `redrawIfTakesChanged`).
+    var takesStamp: Int?
+
+    /// Called when the reading speed is changed here, so it is saved with
+    /// the project and every other screen times the film the same way.
+    public var onReadingSpeedChanged: ((Int) -> Void)?
 
     /// Computed shot-dialogue connections for drawing connection lines
     @Published public internal(set) var shotDialogueConnections: [ShotDialogueConnection] = []

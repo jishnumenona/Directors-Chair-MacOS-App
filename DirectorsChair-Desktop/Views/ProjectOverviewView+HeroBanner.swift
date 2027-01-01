@@ -427,7 +427,7 @@ struct OverviewHeroBanner: View {
                 // Owner 2026-08-29: the poster is drawn from the film's own frames —
                 // every shot picture rides along as a reference (4 on-device, 8 cloud).
                 let provider = AIProviderSelection.shared.provider(for: .image)
-                let frames = posterReferences(limit: provider == .onDevice ? 4 : 8)
+                let frames = posterReferences(limit: provider.runsLocally ? 4 : 8)
                 let finalPrompt = frames.isEmpty ? basePrompt : posterReferencePrefix(for: frames) + basePrompt
 
                 let request = ImageGenerationRequest(

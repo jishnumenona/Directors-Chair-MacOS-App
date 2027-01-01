@@ -308,24 +308,37 @@ extension BubbleView {
         playingDialogueId = nil
     }
 
-    func generateAndPlayDialogue(_ dialogue: Dialogue) async {
-        let dialogueId = dialogue.id
+    /// What the voice is told about how a line is spoken: the character's
+    /// voice style, then the line's direction; a line with no direction
+    /// falls back to its tags.
+    static func voiceEmotion(style: String?, tags: [String], delivery: String?) -> String? {
+        var parts: [String] = []
+        if let style, !style.isEmpty { parts.append(style) }
+        let direction = (delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if direction.isEmpty { parts.append(contentsOf: tags) } else { parts.append(direction) }
+        return parts.isEmpty ? nil : "Say \(parts.joined(separator: ", "))"
+    }
+
+    func generateAndPlayDialogue(_ original: Dialogue) async {
+        let dialogueId = original.id
         generatingAudioIds.insert(dialogueId)
+        // DC-0153: a line with no direction gets its emotion from the scene first.
+        var dialogue = original
+        if (dialogue.delivery ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let written = await directLine?(dialogue), !written.isEmpty {
+            dialogue.delivery = written
+        }
 
         do {
             // Look up character voice
             let character = cachedCharacterMap[dialogue.character]
-            let voiceName = character?.voice ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
+            // No cast voice: the one the project-wide rule gives this
+            // character (DC-0147), the same the Timeline and Playback use.
+            let cast = character.flatMap { VoiceCasting.isCast($0) ? $0.voice : nil }
+            let voiceName = cast
+                ?? character.flatMap { VoiceCasting.assignments(for: project.characters)[$0.characterId] }
+                ?? (character?.gender.lowercased() == "female" ? "Kore" : "Charon")
 
-            // Build emotion from voiceStyle + tags
-            var emotionParts: [String] = []
-            if let style = character?.voiceStyle, !style.isEmpty {
-                emotionParts.append(style)
-            }
-            if !dialogue.tags.isEmpty {
-                emotionParts.append(contentsOf: dialogue.tags)
-            }
-            let emotion = emotionParts.isEmpty ? nil : "Say \(emotionParts.joined(separator: ", "))"
 
             // Strip HTML from dialogue text
             var text = dialogue.text
@@ -339,18 +352,10 @@ extension BubbleView {
                 }
             }
 
-            let request = SpeechGenerationRequest(
-                text: text,
-                provider: AIProviderSelection.shared.provider(for: .speech),
-                voiceName: voiceName,
-                emotion: emotion,
-                characterName: dialogue.character,
-                voiceTone: character?.voiceTone,
-                voicePersonality: character?.voicePersonality,
-                voicePace: character?.voicePace,
-                voiceAccent: character?.voiceAccent,
-                voiceAge: character?.voiceAge
-            )
+            let request = SpeechGenerationRequest.line(
+                text: text, characterName: dialogue.character, character: character, tags: dialogue.tags,
+                delivery: dialogue.delivery, provider: AIProviderSelection.shared.provider(for: .speech),
+                suggestedVoice: voiceName)
 
             let response = try await AIServiceClient.shared.generateSpeech(request)
 
@@ -366,6 +371,8 @@ extension BubbleView {
                 // Update dialogue with audio path
                 var updated = dialogue
                 updated.audioFilePath = "assets/audio/dialogues/\(fileName)"
+                // DC-0197: who made it is written beside the sound.
+                TakeMakers.record(soundAt: "assets/audio/dialogues/\(fileName)", line: dialogueId, projectFolder: basePath)
                 updateDialogue(updated)
             }
 

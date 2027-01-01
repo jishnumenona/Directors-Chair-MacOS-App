@@ -277,8 +277,9 @@ extension TimelineCanvas {
             let laneHeight = laneHeights[index]
             if character == segment.character {
                 let subLane = subLaneAssignments[segment.id] ?? 0
-                let subLaneY = yCursor + CGFloat(subLane) * TimelineLayoutConstants.subLaneHeight
-                return subLaneY + TimelineLayoutConstants.subLaneHeight / 2
+                let rowHeight = rowHeight(for: character)
+                let subLaneY = yCursor + CGFloat(subLane) * rowHeight
+                return subLaneY + rowHeight / 2
             }
             yCursor += laneHeight + TimelineLayoutConstants.rowGap
         }

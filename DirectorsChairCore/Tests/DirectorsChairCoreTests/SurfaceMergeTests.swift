@@ -69,6 +69,28 @@ final class SurfaceMergeTests: XCTestCase {
         XCTAssertEqual(scene.actions[0].description, "She runs, fast.", "the script edit survives")
     }
 
+    /// DC-0190: a sound note moved on the Timeline is held against a line,
+    /// and that comes back with the timeline's other edits.
+    func testTimelineMergeCarriesWhereASoundNoteIsHeld() {
+        var live = fixture()
+        var pinned = SoundNote(uuid: "s-1", description: "Wind", chronologyNumber: 4)
+        pinned.manualStartTime = 7
+        live.sequences[0].scenes[0].soundNotes = [pinned]
+        var timelineCopy = live
+        timelineCopy.sequences[0].scenes[0].soundNotes[0].manualStartTime = nil
+        timelineCopy.sequences[0].scenes[0].soundNotes[0].anchorId = "line-1"
+        timelineCopy.sequences[0].scenes[0].soundNotes[0].anchorEdge = "start"
+        timelineCopy.sequences[0].scenes[0].soundNotes[0].anchorOffset = 1.25
+        live.sequences[0].scenes[0].soundNotes[0].description = "Wind, rising"   // edited elsewhere meanwhile
+
+        let note = live.adoptingTimelineEdits(from: timelineCopy).sequences[0].scenes[0].soundNotes[0]
+        XCTAssertEqual(note.anchorId, "line-1")
+        XCTAssertEqual(note.anchorEdge, "start")
+        XCTAssertEqual(note.anchorOffset, 1.25)
+        XCTAssertNil(note.manualStartTime, "the pin it replaced is gone")
+        XCTAssertEqual(note.description, "Wind, rising", "the edit made elsewhere survives")
+    }
+
     func testTimelineMergeIgnoresScenesAndRowsThatNoLongerExist() {
         let live0 = fixture()
         var timelineCopy = live0

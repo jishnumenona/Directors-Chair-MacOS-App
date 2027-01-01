@@ -19,6 +19,7 @@ extension TimelineCanvas {
         for (index, character) in charactersInOrder.enumerated() {
             let laneHeight = laneHeights[index]
             let laneY = yCursor
+            let rowHeight = rowHeight(for: character)
 
             guard let characterSegments = segmentsByCharacter[character],
                   !hiddenTracks.contains(character) else {
@@ -62,13 +63,13 @@ extension TimelineCanvas {
                 }
 
                 let subLane = subLaneAssignments[segment.id] ?? 0
-                let subLaneY = laneY + CGFloat(subLane) * TimelineLayoutConstants.subLaneHeight
+                let subLaneY = laneY + CGFloat(subLane) * rowHeight
 
                 let bubbleRect = CGRect(
                     x: rx + TimelineLayoutConstants.tailWidth,
                     y: subLaneY + 6,
                     width: bubbleWidth - TimelineLayoutConstants.tailWidth,
-                    height: TimelineLayoutConstants.subLaneHeight - 12
+                    height: rowHeight - 12
                 )
 
                 drawBubble(
@@ -129,12 +130,15 @@ extension TimelineCanvas {
         let hasRoomForAvatar = rect.width >= TimelineLayoutConstants.avatarSize + TimelineLayoutConstants.contentPadding * 2
         let showAvatar = showThumbs && hasRoomForAvatar
             && (segment.contentType == .dialogue || segment.parentCharacterName != nil)
+        // A track dragged shorter than the default gets a smaller avatar, centred in the block
+        let avatarFits = rect.height >= TimelineLayoutConstants.avatarSize + TimelineLayoutConstants.contentPadding
+        let avatarSize = avatarFits ? TimelineLayoutConstants.avatarSize : max(12, rect.height - 8)
         if showAvatar {
             let avatarRect = CGRect(
                 x: contentLeft,
-                y: rect.minY + TimelineLayoutConstants.contentPadding,
-                width: TimelineLayoutConstants.avatarSize,
-                height: TimelineLayoutConstants.avatarSize
+                y: avatarFits ? rect.minY + TimelineLayoutConstants.contentPadding : rect.midY - avatarSize / 2,
+                width: avatarSize,
+                height: avatarSize
             )
 
             if let cachedImage = imageCache[avatarName] {
@@ -169,7 +173,7 @@ extension TimelineCanvas {
                 )
             }
 
-            textLeft = contentLeft + TimelineLayoutConstants.avatarSize + TimelineLayoutConstants.avatarGap
+            textLeft = contentLeft + avatarSize + TimelineLayoutConstants.avatarGap
         }
 
         let maxTextWidth = rect.width - (textLeft - rect.minX) - TimelineLayoutConstants.contentPadding
@@ -182,29 +186,39 @@ extension TimelineCanvas {
                 displayText = String(displayText.prefix(TimelineLayoutConstants.maxTextDisplayLength)) + "..."
             }
 
-            let approximateCharWidth: CGFloat = 6.5
-            let maxChars = Int(maxTextWidth / approximateCharWidth)
+            // A track dragged taller shows its text on as many whole lines as fit
+            let drewWrapped = rect.height >= TimelineLayoutConstants.wrappedTextRowHeight - 12
+                && drawWrappedText(
+                    displayText, context: context, rect: rect, textLeft: textLeft, maxTextWidth: maxTextWidth,
+                    color: segment.textFillColor,
+                    keepsClearOfBadge: segment.chronologyNumber > 0 && !showAvatar
+                )
 
-            if displayText.count > maxChars && maxChars > 3 {
-                displayText = String(displayText.prefix(maxChars - 3)) + "..."
+            if !drewWrapped {
+                let approximateCharWidth: CGFloat = 6.5
+                let maxChars = Int(maxTextWidth / approximateCharWidth)
+
+                if displayText.count > maxChars && maxChars > 3 {
+                    displayText = String(displayText.prefix(maxChars - 3)) + "..."
+                }
+
+                var clippedContext = context
+                let clipRect = CGRect(
+                    x: textLeft,
+                    y: rect.minY,
+                    width: maxTextWidth,
+                    height: rect.height
+                )
+                clippedContext.clip(to: Path(clipRect))
+
+                clippedContext.draw(
+                    Text(displayText)
+                        .font(.system(size: 11))
+                        .foregroundColor(segment.textFillColor),
+                    at: CGPoint(x: textLeft, y: rect.minY + rect.height / 2),
+                    anchor: .leading
+                )
             }
-
-            var clippedContext = context
-            let clipRect = CGRect(
-                x: textLeft,
-                y: rect.minY,
-                width: maxTextWidth,
-                height: rect.height
-            )
-            clippedContext.clip(to: Path(clipRect))
-
-            clippedContext.draw(
-                Text(displayText)
-                    .font(.system(size: 11))
-                    .foregroundColor(segment.textFillColor),
-                at: CGPoint(x: textLeft, y: rect.minY + rect.height / 2),
-                anchor: .leading
-            )
         }
 
         if segment.chronologyNumber > 0 {
@@ -224,6 +238,17 @@ extension TimelineCanvas {
                     .font(.system(size: 9, weight: .medium))
                     .foregroundColor(.white),
                 at: CGPoint(x: badgeRect.midX, y: badgeRect.midY),
+                anchor: .center
+            )
+        }
+
+        // A sound note with a sound file: it is heard in Playback (DC-0190)
+        if segment.contentType == .soundNote, segment.hasAudio, rect.width >= 30 {
+            context.draw(
+                Text(Image(systemName: "speaker.fill"))
+                    .font(.system(size: 9))
+                    .foregroundColor(.white.opacity(0.75)),
+                at: CGPoint(x: rect.maxX - 9, y: rect.minY + 9),
                 anchor: .center
             )
         }
@@ -265,6 +290,38 @@ extension TimelineCanvas {
                 }
             }
         }
+    }
+
+    /// Draws a block's text wrapped onto whole lines inside a tall block.
+    /// Returns false, drawing nothing, when only one line fits: the caller
+    /// then draws the usual single line.
+    func drawWrappedText(
+        _ text: String,
+        context: GraphicsContext,
+        rect: CGRect,
+        textLeft: CGFloat,
+        maxTextWidth: CGFloat,
+        color: Color,
+        keepsClearOfBadge: Bool
+    ) -> Bool {
+        let resolved = context.resolve(Text(text).font(.system(size: 11)).foregroundColor(color))
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        let lineHeight = max(1, resolved.measure(in: unbounded).height)
+        // The "#n" badge sits in the bottom-left corner of a block with no avatar
+        let area = keepsClearOfBadge
+            ? CGRect(x: textLeft, y: rect.minY + 4, width: maxTextWidth, height: rect.height - 24)
+            : CGRect(x: textLeft, y: rect.minY + 5, width: maxTextWidth, height: rect.height - 10)
+        let lines = Int(area.height / lineHeight)
+        guard lines > 1 else { return false }
+
+        let wrapped = resolved.measure(in: CGSize(width: maxTextWidth, height: CGFloat.greatestFiniteMagnitude))
+        let shownHeight = min(wrapped.height, CGFloat(lines) * lineHeight)
+        let box = CGRect(x: area.minX, y: area.midY - shownHeight / 2, width: area.width, height: shownHeight)
+
+        var clipped = context
+        clipped.clip(to: Path(box))
+        clipped.draw(resolved, in: CGRect(x: box.minX, y: box.minY, width: box.width, height: max(wrapped.height, shownHeight)))
+        return true
     }
 
     /// Draw the speech bubble tail (pointer)

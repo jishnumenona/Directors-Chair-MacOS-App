@@ -22,10 +22,19 @@ struct CentralViewRouter: View {
         CentralViewStack()
     }
 }
+/// The timeline's markers, for the one view here that shows them.
+private struct TimelineMarkersReader<Content: View>: View {
+    @EnvironmentObject private var timelineViewModel: TimelineViewModel
+    @ViewBuilder let content: ([TimelineMarker]) -> Content
+
+    var body: some View { content(timelineViewModel.userMarkers) }
+}
+
 struct CentralViewStack: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @EnvironmentObject var projectViewModel: ProjectViewModel
-    @EnvironmentObject var timelineViewModel: TimelineViewModel
+    /// N-047: what the timeline's playhead is over.
+    private var playheadFollower: PlayheadFollower { coordinator.playheadFollower }
 
     /// Incremented on each projectChanged event to trigger BubbleView cache refresh
     @State private var bubbleRefreshTrigger = 0
@@ -64,7 +73,8 @@ struct CentralViewStack: View {
 
         ZStack {
             ForEach(AppView.allCases) { view in
-                if aliveViews.contains(view) || view == currentView {
+                if aliveViews.contains(view) || view == currentView
+                    || coordinator.transportViews.contains(view) {
                     gatedContent(for: view)
                         .opacity(view == currentView ? 1 : 0)
                         .allowsHitTesting(view == currentView)
@@ -74,6 +84,11 @@ struct CentralViewStack: View {
         }
         .onChange(of: currentView) { oldView, newView in
             aliveViews = oldView == newView ? [newView] : [oldView, newView]
+            // N-047: a view that has just come on screen shows what the playhead is over now.
+            showUnderPlayhead(playheadFollower.moment, in: newView)
+        }
+        .onPlayheadMoment { moment in
+            showUnderPlayhead(moment, in: coordinator.selectedView)
         }
         .onAppear {
             aliveViews = [currentView]
@@ -105,6 +120,38 @@ struct CentralViewStack: View {
     /// a destination above the session tier renders the upgrade placeholder
     /// instead of its content — still reachable from the toolbar (lock
     /// badge, never hidden — Product-Versions §5.3).
+    // (the doc comment above belongs to gatedContent, below)
+
+    /// N-047: shows what the timeline's playhead is over in the view on
+    /// screen, for the views that take their place from the coordinator:
+    /// Bubbles (the scene, and the line, action or narration lit and brought
+    /// into view), Script (scrolled to it) and Scenes (that scene's page,
+    /// and in Connections the item and the shot). The Shot List and Sound
+    /// do the same from the follower themselves. Nothing here moves the
+    /// playhead, so following can never fight it.
+    private func showUnderPlayhead(_ moment: PlayheadMoment, in view: AppView) {
+        // The bubble lit for the playhead goes out when the playhead leaves it.
+        if let held = coordinator.heldBubbleHighlight, view != .bubble || moment.itemId != held {
+            coordinator.heldBubbleHighlight = nil
+            if coordinator.highlightedBubbleItem?.id == held { coordinator.highlightedBubbleItem = nil }
+        }
+        guard !moment.isEmpty else { return }
+        let scene = moment.sceneId.flatMap { id in projectViewModel.allScenes.first { $0.uuid == id } }
+        switch view {
+        case .bubble:
+            // Not while a bubble is being written in: the scene would change under the words.
+            guard !PlayheadFollower.userIsTyping else { return }
+            if let scene, coordinator.selectedScene?.id != scene.id { coordinator.selectScene(scene) }
+            if let scene, let id = moment.itemId, let kind = moment.itemKind, coordinator.highlightedBubbleItem?.id != id {
+                coordinator.highlightBubbleItem(id: id, type: kind.rawValue, sceneName: scene.name, hold: true)
+            }
+        case .script:
+            if let id = moment.itemId { coordinator.scrollToScriptItemId = id }
+        default:
+            break   // The Shot List, Sound and Scenes follow from the follower themselves.
+        }
+    }
+
     @ViewBuilder
     private func gatedContent(for view: AppView) -> some View {
         if view.requiredTier > productTier {
@@ -136,10 +183,21 @@ struct CentralViewStack: View {
                     projectViewModel.isDirty = true
                     coordinator.notifyProjectChanged()
                 },
+                // A line voiced from Bubble gets its emotion from the scene first (DC-0153).
+                directLine: { line in
+                    await DialogueVoicer.directIfNeeded([line.uuid], in: projectViewModel)
+                    return DialogueVoicingBatch.locate(uuid: line.uuid, in: projectViewModel.project)
+                        .flatMap { projectViewModel.project.sequences[$0.sequence].scenes[$0.scene].dialogues[$0.dialogue].delivery }
+                },
                 externalSelectedSceneId: coordinator.selectedScene?.id,
                 externalRefreshTrigger: bubbleRefreshTrigger,
                 onDialogueSelected: { dialogue in
                     coordinator.chatContextDialogue = dialogue
+                    // N-047: a line chosen here moves the playhead to it.
+                    if let id = dialogue?.uuid, coordinator.selectedView == .bubble,
+                       id != playheadFollower.moment.itemId {
+                        playheadFollower.seek(toItem: id)
+                    }
                 },
                 onNavigateToCharacter: { character in
                     coordinator.selectCharacter(character)
@@ -212,66 +270,79 @@ struct CentralViewStack: View {
             )
             .onAppear { debugLog("📱 ProductionContainer appeared") }
         case .storyDesign:
-            StoryDesignView(
-                project: $projectViewModel.project,
-                projectBasePath: projectViewModel.projectPath?.deletingLastPathComponent(),
-                initialCharacterId: coordinator.selectedCharacter?.id,
-                initialLocationId: coordinator.selectedLocation?.id,
-                preferredMode: coordinator.preferredStoryDesignMode,
-                initialLightCueId: coordinator.selectedLightCueId,
-                initialSFXCueId: coordinator.selectedSFXCueId,
-                initialSupportCueId: coordinator.selectedSupportCueId,
-                markers: timelineViewModel.userMarkers,
-                traitAnalysisProgress: aiProgress.traitAnalysis,
-                biographyProgress: aiProgress.biography,
-                onGenerateImage: { character, angle, prompt, progressHandler in
-                    Task {
-                        await generateCharacterImage(character: character, angle: angle, prompt: prompt, progressHandler: progressHandler)
-                    }
-                },
-                onAnalyzeTraits: { character in
-                    Task {
-                        await analyzeCharacterTraits(character: character)
-                    }
-                },
-                onGenerateBiography: { character in
-                    Task {
-                        await generateCharacterBiography(character: character)
-                    }
-                },
-                onGenerateLocationImage: { location, variation, prompt, progressHandler in
-                    Task {
-                        await generateLocationImage(location: location, variation: variation, prompt: prompt, progressHandler: progressHandler)
-                    }
-                },
-                onUploadReferenceImage: { character, imageData, progressHandler in
-                    Task {
-                        await analyzeCharacterReferenceImage(character: character, imageData: imageData, progressHandler: progressHandler)
-                    }
-                },
-                // DC-0092: come back to the same tab, character and location.
-                remembered: StoryDesignSelection(mode: coordinator.surfaceMemory.storyDesignMode,
-                                                 tab: coordinator.surfaceMemory.designTab,
-                                                 propId: coordinator.surfaceMemory.propId),
-                onSelectionChanged: { selection in
-                    coordinator.surfaceMemory.storyDesignMode = selection.mode
-                    coordinator.surfaceMemory.designTab = selection.tab
-                    if let propId = selection.propId { coordinator.surfaceMemory.propId = propId }
-                    if let id = selection.characterId, coordinator.selectedCharacter?.id != id {
-                        coordinator.selectedCharacter = projectViewModel.project.characters.first { $0.id == id }
-                    }
-                    if let id = selection.locationId, coordinator.selectedLocation?.id != id {
-                        coordinator.selectedLocation = projectViewModel.project.locations.first { $0.id == id }
-                    }
-                },
-                // DC-0096: prop page jumps to a scene or a shot.
-                onOpenScene: { scene in
-                    coordinator.selectScene(scene)
-                    coordinator.navigateTo(.scenes)
-                },
-                onOpenShot: { shot, _ in coordinator.selectShot(shot) }
-            )
+            // Story Design shows the timeline's markers. Only it is worked
+            // out again when the timeline changes, not every view here (N-055).
+            TimelineMarkersReader { markers in
+                StoryDesignView(
+                    project: $projectViewModel.project,
+                    projectBasePath: projectViewModel.projectPath?.deletingLastPathComponent(),
+                    initialCharacterId: coordinator.selectedCharacter?.id,
+                    initialLocationId: coordinator.selectedLocation?.id,
+                    preferredMode: coordinator.preferredStoryDesignMode,
+                    initialLightCueId: coordinator.selectedLightCueId,
+                    initialSFXCueId: coordinator.selectedSFXCueId,
+                    initialSupportCueId: coordinator.selectedSupportCueId,
+                    markers: markers,
+                    traitAnalysisProgress: aiProgress.traitAnalysis,
+                    biographyProgress: aiProgress.biography,
+                    onGenerateImage: { character, angle, prompt, progressHandler in
+                        Task {
+                            await generateCharacterImage(character: character, angle: angle, prompt: prompt, progressHandler: progressHandler)
+                        }
+                    },
+                    onAnalyzeTraits: { character in
+                        Task {
+                            await analyzeCharacterTraits(character: character)
+                        }
+                    },
+                    onGenerateBiography: { character in
+                        Task {
+                            await generateCharacterBiography(character: character)
+                        }
+                    },
+                    onGenerateLocationImage: { location, variation, prompt, progressHandler in
+                        Task {
+                            await generateLocationImage(location: location, variation: variation, prompt: prompt, progressHandler: progressHandler)
+                        }
+                    },
+                    onUploadReferenceImage: { character, imageData, progressHandler in
+                        Task {
+                            await analyzeCharacterReferenceImage(character: character, imageData: imageData, progressHandler: progressHandler)
+                        }
+                    },
+                    // DC-0092: come back to the same tab, character and location.
+                    remembered: StoryDesignSelection(mode: coordinator.surfaceMemory.storyDesignMode,
+                                                     tab: coordinator.surfaceMemory.designTab,
+                                                     propId: coordinator.surfaceMemory.propId),
+                    onSelectionChanged: { selection in
+                        coordinator.surfaceMemory.storyDesignMode = selection.mode
+                        coordinator.surfaceMemory.designTab = selection.tab
+                        if let propId = selection.propId { coordinator.surfaceMemory.propId = propId }
+                        if let id = selection.characterId, coordinator.selectedCharacter?.id != id {
+                            coordinator.selectedCharacter = projectViewModel.project.characters.first { $0.id == id }
+                        }
+                        if let id = selection.locationId, coordinator.selectedLocation?.id != id {
+                            coordinator.selectedLocation = projectViewModel.project.locations.first { $0.id == id }
+                        }
+                    },
+                    // DC-0096: prop page jumps to a scene or a shot.
+                    onOpenScene: { scene in
+                        coordinator.selectScene(scene)
+                        coordinator.navigateTo(.scenes)
+                    },
+                    onOpenShot: { shot, _ in coordinator.selectShot(shot) }
+                )
+            }
             .onAppear { debugLog("📱 StoryDesignView appeared") }
+        case .stage:
+            StageView()
+                .onAppear { debugLog("📱 StageView appeared") }
+        case .sound:
+            SoundView()
+                .onAppear { debugLog("📱 SoundView appeared") }
+        case .editor:
+            EditorContainer()
+                .onAppear { debugLog("📱 EditorView appeared") }
         case .curation:
             ProductionViewWrapper(
                 project: projectViewModel.project,
@@ -1254,6 +1325,8 @@ struct CentralViewStack: View {
 struct CinematographyViewAdapter: View {
     @EnvironmentObject var projectViewModel: ProjectViewModel
     @EnvironmentObject var coordinator: AppCoordinator
+    /// N-047: the shot the timeline's playhead is over.
+    @State private var playheadShotId: String?
     @State private var shotsAdapter: ShotsAdapter?
 
     var body: some View {
@@ -1324,8 +1397,14 @@ struct CinematographyViewAdapter: View {
                                 break
                             }
                         }
-                    }
+                    },
+                    // N-047: the shot under the timeline's playhead, while
+                    // this is the view on screen; and a shot chosen here
+                    // moves the playhead to it.
+                    playheadShotId: coordinator.selectedView == .shotList ? playheadShotId : nil,
+                    onSeekToShot: { [weak coordinator] shotId in coordinator?.playheadFollower.seek(toShot: shotId) }
                 )
+                .onPlayheadMoment { playheadShotId = $0.shotId }
             } else {
                 ProgressView("Loading...")
             }

@@ -140,9 +140,19 @@ extension ProjectsExplorerView {
                         Text("Your Projects")
                             .font(.system(size: 28, weight: .bold))
 
-                        Text("\(projects.count) project\(projects.count == 1 ? "" : "s") in ~/Directors Chair/")
+                        Text(ProjectShelf.summary(local: projects.count, cloudOnly: cloudOnlyProjects.count, state: cloudState))
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
+                            .accessibilityIdentifier("projects-summary")
+
+                        Picker("Show", selection: $shelfFilter) {
+                            ForEach(ProjectShelfFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 300)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("projects-filter")
                     }
 
                     Spacer()
@@ -162,18 +172,6 @@ extension ProjectsExplorerView {
                         // New Project affordance is findable in either state.
                         .accessibilityIdentifier("new-project-button")
 
-                        Button(action: { showingCloudPicker = true }) {
-                            Label("Open from Cloud", systemImage: "icloud.and.arrow.down")
-                                .font(.system(size: 12, weight: .medium))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(Color(nsColor: .controlBackgroundColor))
-                                .overlay(Capsule().stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 1))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("open-from-cloud-button")
-
                         Button(action: { showingImportPicker = true }) {
                             Label("Import", systemImage: "doc.text")
                                 .font(.system(size: 12, weight: .medium))
@@ -186,7 +184,7 @@ extension ProjectsExplorerView {
                         .buttonStyle(.plain)
                         .disabled(isImporting)
 
-                        Button(action: discoverProjects) {
+                        Button(action: refreshProjects) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 12, weight: .medium))
                                 .padding(7)
@@ -203,7 +201,7 @@ extension ProjectsExplorerView {
 
                 // Projects Grid
                 LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(projects) { project in
+                    ForEach(projects.filter { shelfFilter.showsLocal(synced: $0.cloudProjectID != nil) }) { project in
                         ProjectCard(
                             project: project,
                             isHovered: hoveredProjectId == project.id,
@@ -229,8 +227,35 @@ extension ProjectsExplorerView {
                             }
                         }
                     }
+
+                    // Projects that are only in the cloud: a click downloads and opens.
+                    if shelfFilter.showsCloudOnly {
+                        ForEach(cloudOnlyProjects) { entry in
+                            CloudProjectCard(
+                                entry: entry,
+                                isHovered: hoveredCloudProjectID == entry.id,
+                                isBusy: busyCloudProjectID == entry.id,
+                                onOpen: { Task { await openCloudProject(entry) } }
+                            )
+                            .disabled(busyCloudProjectID != nil)
+                            .accessibilityIdentifier("cloud-project-card-\(entry.project.name)")
+                            .onHover { hovering in
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    hoveredCloudProjectID = hovering ? entry.id : nil
+                                }
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 24)
+
+                if case .failed(let message) = cloudState {
+                    Label(message, systemImage: "xmark.icloud")
+                        .font(.system(size: 11))
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 24)
+                        .accessibilityIdentifier("projects-cloud-problem")
+                }
 
                 // Example Projects section (only if some are uninstalled)
                 if !uninstalledExamples.isEmpty {

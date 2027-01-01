@@ -4,6 +4,7 @@
 
 import Foundation
 import AppKit
+import DirectorsChairServices
 
 /// Utility for estimating dialogue duration based on text and WPM
 public struct DurationEstimator {
@@ -94,39 +95,8 @@ public struct DurationEstimator {
     ///   - wpm: Words per minute
     /// - Returns: Estimated duration in seconds
     public static func estimateDialogueDuration(text: String?, wpm: Int) -> CGFloat {
-        let plainText = htmlToPlainText(text)
-
-        guard !plainText.isEmpty else {
-            return TimelineWPMConstants.minDuration
-        }
-
-        let effectiveWPM = max(1, wpm)
-        let range = NSRange(location: 0, length: plainText.utf16.count)
-
-        // Count words
-        let wordMatches = wordPattern.matches(in: plainText, options: [], range: range)
-        let wordCount = wordMatches.count
-
-        // Base duration from word count
-        var duration = (CGFloat(wordCount) / CGFloat(effectiveWPM)) * 60.0
-
-        // Add pause bonuses
-        let commaCount = commaPausePattern.numberOfMatches(in: plainText, options: [], range: range)
-        duration += CGFloat(commaCount) * TimelineWPMConstants.commaPause
-
-        let sentenceCount = sentencePausePattern.numberOfMatches(in: plainText, options: [], range: range)
-        duration += CGFloat(sentenceCount) * TimelineWPMConstants.sentencePause
-
-        let ellipsisCount = ellipsisPausePattern.numberOfMatches(in: plainText, options: [], range: range)
-        duration += CGFloat(ellipsisCount) * TimelineWPMConstants.ellipsisPause
-
-        // Stage direction bonus
-        let stageDirectionCount = stageDirectionPattern.numberOfMatches(in: plainText, options: [], range: range)
-        if stageDirectionCount > 0 {
-            duration += TimelineWPMConstants.stageDirectionPause
-        }
-
-        return max(TimelineWPMConstants.minDuration, duration)
+        // DC-0171: the rule lives in FilmClock, so every screen agrees.
+        CGFloat(FilmClock.spokenSeconds(of: text, wpm: wpm))
     }
 
     /// Get effective dialogue duration, prioritizing manual duration > audio duration > WPM estimate

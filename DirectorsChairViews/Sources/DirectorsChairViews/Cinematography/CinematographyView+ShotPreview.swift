@@ -468,7 +468,7 @@ struct ShotPreviewSection: View {
             forShot: shot, in: scene, characters: characters, locations: locations, props: props, projectDirectory: projDir)
         let continuity = ContinuityReferences.referenceImages(for: shot, allShots: allShots, projectDirectory: projDir)
         refs = ContinuityReferences.merged(continuity: continuity, others: refs,
-                                           onDevice: AIProviderSelection.shared.provider(for: .image) == .onDevice)
+                                           onDevice: AIProviderSelection.shared.provider(for: .image).runsLocally)
         return refs.compactMap { ref in
             guard let data = Data(base64Encoded: ref.base64), let image = NSImage(data: data) else { return nil }
             let parts = ref.label.split(separator: ":", maxSplits: 1).map(String.init)
@@ -1224,122 +1224,20 @@ struct ShotPreviewSection: View {
 
         Task {
             do {
-                let aiClient = AIServiceClient.shared
-
-                guard await aiClient.imageServiceReachable() else {
-                    await MainActor.run {
-                        errorMessage = "Could not connect to AI server. Please ensure the AI Proxy server is running."
-                        showingError = true
-                        isGenerating = false
-                    }
-                    return
-                }
-
-                // Collect all reference images (location, characters, costumes)
-                var refs: [ReferenceImage] = []
-                if let scene = scene, let projDir = projectBasePath?.deletingLastPathComponent() {
-                    refs = CharacterReferenceHelper.collectReferenceImages(
-                        forShot: shot, in: scene,
-                        characters: characters,
-                        locations: locations,
-                        props: props,
-                        projectDirectory: projDir
-                    )
-                }
-
-                // DC-0091: other shots' finished frames come first, within
-                // the provider's reference budget.
-                if let projDir = projectBasePath?.deletingLastPathComponent() {
-                    let continuity = ContinuityReferences.referenceImages(for: shot, allShots: allShots, projectDirectory: projDir)
-                    refs = ContinuityReferences.merged(
-                        continuity: continuity, others: refs,
-                        onDevice: AIProviderSelection.shared.provider(for: .image) == .onDevice)
-                }
-
-                // Prepend reference image instructions to the prompt
-                let fullPrompt: String
-                if !refs.isEmpty {
-                    let prefix = CharacterReferenceHelper.buildReferenceImagePromptPrefix(for: refs)
-                    fullPrompt = prefix + prompt
-                } else {
-                    fullPrompt = prompt
-                }
-
-                // DC-0066: the on-device engine draws from the shot's own
-                // facts (or the user's edited prompt, cleaned), never from
-                // the photoreal wording above.
-                let onDeviceSubject = prompt == buildPrompt()
-                    ? StoryboardSubjects.subject(for: shot, in: scene,
-                                                 locations: locations, characters: characters)
-                    : StoryboardSubjects.plainSubject(from: prompt)
-                let request = ImageGenerationRequest(
-                    prompt: fullPrompt,
-                    provider: AIProviderSelection.shared.provider(for: .image),
-                    aspectRatio: "16:9",
-                    numberOfImages: 1,
-                    referenceImages: refs.isEmpty ? nil : refs,
-                    brief: VisualBrief(purpose: .shot, subject: onDeviceSubject,
-                                       framing: StoryboardSubjects.notes(for: shot)),
-                    targetSize: .projectPreview   // DC-0090: the project's preview size
-                )
-
-                let response = try await aiClient.generateImage(request)
-
-                guard let imageData = response.images.first else {
-                    throw AIClientError.invalidResponse("No image generated")
-                }
-
-                // Save to project directory with proper structure
-                guard let basePath = projectBasePath else {
+                guard let projectFile = projectBasePath else {
                     throw AIClientError.invalidResponse("No project path")
                 }
-
-                let projectDir = basePath.deletingLastPathComponent()
-
-                // Create shot-specific directory: assets/shots/shot_{id}/
-                let shotDir = projectDir
-                    .appendingPathComponent("assets")
-                    .appendingPathComponent("shots")
-                    .appendingPathComponent("shot_\(shot.shotId)")
-
-                if !FileManager.default.fileExists(atPath: shotDir.path) {
-                    try FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
-                }
-
-                // Generate timestamped filename
-                let dateFormatter = DateFormatter()
-                dateFormatter.dateFormat = "yyyyMMdd_HHmmss"
-                let timestamp = dateFormatter.string(from: Date())
-                let imageFilename = "preview_\(timestamp).png"
-                let promptFilename = "prompt.txt"
-
-                // Save the image
-                let imagePath = shotDir.appendingPathComponent(imageFilename)
-                try imageData.write(to: imagePath)
-
-                // Save the prompt
-                let promptPath = shotDir.appendingPathComponent(promptFilename)
-                try prompt.write(to: promptPath, atomically: true, encoding: .utf8)
-
-                // Also save prompt history
-                let historyFilename = "prompt_\(timestamp).txt"
-                let historyPath = shotDir.appendingPathComponent(historyFilename)
-                try prompt.write(to: historyPath, atomically: true, encoding: .utf8)
-
-                // Update the "current" symlink/reference (save as latest.png too)
-                let latestPath = shotDir.appendingPathComponent("latest.png")
-                if FileManager.default.fileExists(atPath: latestPath.path) {
-                    try FileManager.default.removeItem(at: latestPath)
-                }
-                try imageData.write(to: latestPath)
-
-                let relativePath = "assets/shots/shot_\(shot.shotId)/latest.png"
+                // DC-0173: one maker for this screen, the Storyboard grid's
+                // "make the missing pictures" and the agent tool.
+                let made = try await ShotPictureMaker.make(
+                    shot, in: scene, characters: characters, locations: locations, props: props, allShots: allShots,
+                    projectFile: projectFile, prompt: prompt == buildPrompt() ? nil : prompt)
 
                 await MainActor.run {
-                    if let image = NSImage(data: imageData) {
+                    if let image = NSImage(data: made.png) {
                         previewImage = image
                     }
-                    onPreviewGenerated(relativePath)
+                    onPreviewGenerated(made.path)
                     isGenerating = false
                     discoverPreviewImages()
                 }

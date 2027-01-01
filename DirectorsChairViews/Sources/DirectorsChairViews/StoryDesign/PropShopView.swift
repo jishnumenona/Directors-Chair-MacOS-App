@@ -743,12 +743,8 @@ struct PropShopView: View {
 
     /// The concept prompt from the prop's identity — shown in "Edit prompt".
     private func conceptPrompt(for snapshot: Prop) -> String {
-        var parts = ["Professional film-production prop concept image: \(snapshot.name)."]
-        if !snapshot.description.isEmpty { parts.append(snapshot.description) }
-        if !snapshot.category.isEmpty { parts.append("Prop category: \(snapshot.category).") }
-        if !snapshot.detailedSpecs.isEmpty { parts.append("Specifications: \(snapshot.detailedSpecs)") }
-        parts.append("Studio product photography on a neutral dark background, high detail, realistic materials, no people, no text.")
-        return parts.joined(separator: " ")
+        // One wording for this page and for an agent's tool (DC-0174).
+        ReferencePictureMaker.propPrompt(for: snapshot)
     }
 
     private func propImageURL(_ prop: Prop) -> URL? {

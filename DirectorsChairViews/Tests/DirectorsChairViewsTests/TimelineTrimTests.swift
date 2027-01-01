@@ -283,15 +283,15 @@ final class TimelineTrimPersistenceTests: XCTestCase {
         let seg = segment("a-1")
         let end = seg.end
 
-        viewModel.trimSegment(id: seg.id, newStart: end - 1.5, newDuration: 1.5)
+        viewModel.trimSegment(id: seg.id, newStart: end - 1.0, newDuration: 1.0)
 
-        XCTAssertEqual(scene().actions[0].manualDuration, 1.5)
-        XCTAssertEqual(scene().actions[0].manualStartTime ?? -1, Double(end - 1.5), accuracy: 1e-6)
+        XCTAssertEqual(scene().actions[0].manualDuration, 1.0)
+        XCTAssertEqual(scene().actions[0].manualStartTime ?? -1, Double(end - 1.0), accuracy: 1e-6)
 
         viewModel.setProject(viewModel.getProject()!)
         viewModel.refresh()
-        XCTAssertEqual(segment("a-1").start, end - 1.5, accuracy: 1e-6)
-        XCTAssertEqual(segment("a-1").duration, 1.5, accuracy: 1e-6)
+        XCTAssertEqual(segment("a-1").start, end - 1.0, accuracy: 1e-6)
+        XCTAssertEqual(segment("a-1").duration, 1.0, accuracy: 1e-6)
         XCTAssertEqual(segment("a-1").end, end, accuracy: 1e-6, "the end stayed put")
     }
 

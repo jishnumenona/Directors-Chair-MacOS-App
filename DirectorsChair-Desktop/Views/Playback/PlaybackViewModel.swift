@@ -13,11 +13,13 @@
 //  normal playback. See StorytellerTimeline.swift for the pure math.
 //
 
+import QuartzCore
 import Foundation
 import SwiftUI
 import Combine
 import DirectorsChairCore
 import DirectorsChairViews
+import DirectorsChairServices
 
 // MARK: - Playback Data Types
 
@@ -162,11 +164,14 @@ class PlaybackViewModel: ObservableObject {
     // MARK: - Private
     private var timer: Timer?
     private var internalTime: CGFloat = 0  // High-frequency internal clock (not @Published)
-    private var tickCount: Int = 0
+    /// The film's exact moment. `currentTime` is the same clock, published
+    /// a few times a second for the screen.
+    var filmTime: CGFloat { internalTime }
     private var projectRef: Project?
     private var basePath: URL?
     private var allScenes: [DirectorsChairCore.Scene] = []
-    private let wpm = TimelineWPMConstants.defaultWPM
+    /// The project's reading speed (DC-0171), read when the playlist is built.
+    private var wpm = TimelineWPMConstants.defaultWPM
 
     // Audio engine
     var audioEngine = PlaybackAudioEngine()
@@ -183,13 +188,29 @@ class PlaybackViewModel: ObservableObject {
         narrationPlayer.volumeProvider = { [weak self] in self?.effectiveVolume ?? 1.0 }
         narrationPlayer.onStoryFinished = { [weak self] in self?.storytellerStoryFinished() }
         narrationPlayer.onChunksChanged = { [weak self] in self?.retimeStorytellerPlaylist() }
+        // N-047: Playback and Sound each play the film with a player of
+        // their own, and both now move the one playhead in the timeline.
+        // When one starts, the other stops.
+        yielding = NotificationCenter.default.addObserver(forName: .filmPlayerDidStart, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, (note.object as AnyObject?) !== self else { return }
+                self.yielded = true
+                if self.isPlaying { self.pause() }
+            }
+        }
     }
+
+    private var yielding: NSObjectProtocol?
+    /// Another player of the film started after this one. Until this one
+    /// plays again it is not "the film that is on", however far in it is.
+    private(set) var yielded = false
 
     // MARK: - Playlist Building
 
     func buildPlaylist(from project: Project, basePath: URL?) {
         self.projectRef = project
         self.basePath = basePath
+        wpm = FilmClock.wpm(of: project)
 
         var items: [PlaybackItem] = []
         var cues: [AudioCue] = []
@@ -206,6 +227,8 @@ class PlaybackViewModel: ObservableObject {
 
                 // Build dialogue timing map (mirrors rebuildForGlobal)
                 var dialogueTiming: [String: (start: CGFloat, duration: CGFloat, character: String)] = [:]
+                // When each line, action and narration plays: what places the shots (DC-0171).
+                var itemSpans: [String: FilmClock.Span] = [:]
 
                 enum TimelineItem {
                     case dialogue(Dialogue)
@@ -237,12 +260,10 @@ class PlaybackViewModel: ObservableObject {
                 for item in allTimelineItems {
                     switch item {
                     case .dialogue(let dialogue):
-                        let duration = DurationEstimator.getEffectiveDuration(
-                            manualDuration: dialogue.manualDuration,
-                            text: dialogue.text,
-                            wpm: wpm
-                        )
+                        // DC-0171: the one clock — by hand, else the take's length, else the words.
+                        let duration = CGFloat(FilmClock.seconds(of: dialogue, wpm: wpm, folder: basePath))
                         dialogueTiming[dialogue.id] = (start: t, duration: duration, character: dialogue.character)
+                        itemSpans[dialogue.id] = FilmClock.Span(start: Double(t), duration: Double(duration))
 
                         // Build subtitle cue for ALL dialogues
                         let plainText = DurationEstimator.htmlToPlainText(dialogue.text)
@@ -272,55 +293,26 @@ class PlaybackViewModel: ObservableObject {
 
                     case .action(let action):
                         // A block trimmed on the timeline keeps its dragged size here too
-                        let actionDuration = DurationEstimator.effectiveDuration(
-                            manualDuration: action.manualDuration,
-                            fallback: TimelineWPMConstants.actionDuration
-                        )
-                        t += actionDuration
+                        let actionSeconds = FilmClock.seconds(of: action)
+                        itemSpans[action.id] = FilmClock.Span(start: Double(t), duration: actionSeconds)
+                        t += CGFloat(actionSeconds)
 
                     case .narration(let narration):
-                        let estimatedDuration = DurationEstimator.effectiveDuration(
-                            manualDuration: narration.manualDuration,
-                            fallback: max(
-                                TimelineWPMConstants.actionDuration,
-                                DurationEstimator.estimateDialogueDuration(text: narration.text, wpm: wpm)
-                            )
-                        )
-                        t += estimatedDuration
+                        let narrationSeconds = FilmClock.seconds(of: narration, wpm: wpm)
+                        itemSpans[narration.id] = FilmClock.Span(start: Double(t), duration: narrationSeconds)
+                        t += CGFloat(narrationSeconds)
                     }
                 }
 
                 // Build PlaybackItems from shots
                 let sceneStartTime = boundaries.last?.time ?? 0
-                let sceneShotCount = scene.shots.count
+                let sceneLength = max(t - sceneStartTime, TimelineWPMConstants.minSceneDuration)
+                let shotSpans = FilmClock.shotSpans(for: scene.shots, sceneStart: Double(sceneStartTime),
+                                                    sceneLength: Double(sceneLength), items: itemSpans)
 
                 for (index, shot) in scene.shots.enumerated() {
-                    var earliestStart: CGFloat = .infinity
-                    var latestEnd: CGFloat = 0
-                    var foundTime = false
-
-                    for dialogueId in shot.linkedDialogueIds {
-                        if let timing = dialogueTiming[dialogueId] {
-                            earliestStart = min(earliestStart, timing.start)
-                            latestEnd = max(latestEnd, timing.start + timing.duration)
-                            foundTime = true
-                        }
-                    }
-
-                    let shotTime: CGFloat
-                    let shotDuration: CGFloat
-
-                    if foundTime {
-                        shotTime = earliestStart
-                        shotDuration = latestEnd - earliestStart
-                    } else if sceneShotCount > 0 {
-                        let sceneDuration = max(t - sceneStartTime, TimelineWPMConstants.minSceneDuration)
-                        shotTime = sceneStartTime + sceneDuration * CGFloat(index) / CGFloat(max(sceneShotCount, 1))
-                        shotDuration = shot.duration.map { CGFloat($0) } ?? max(sceneDuration / CGFloat(sceneShotCount), 2.0)
-                    } else {
-                        shotTime = sceneStartTime
-                        shotDuration = shot.duration.map { CGFloat($0) } ?? 3.0
-                    }
+                    let shotTime = CGFloat(shotSpans[index].start)
+                    let shotDuration = CGFloat(shotSpans[index].duration)
 
                     items.append(PlaybackItem(
                         id: UUID(),
@@ -416,8 +408,10 @@ class PlaybackViewModel: ObservableObject {
         // Preload audio
         audioEngine.preloadAudio(cues: cues, basePath: basePath)
 
-        // Preload soundtrack audio
-        audioEngine.preloadSoundtracks(tracks: project.soundtracks, basePath: basePath)
+        // Preload the music tracks and the sound notes that have a file:
+        // each is heard where FilmSound places it, which is where the
+        // Timeline draws it (DC-0190).
+        audioEngine.preloadSounds(FilmSound.sounds(of: project, folder: basePath), basePath: basePath)
 
         // Set initial item
         if !storytellerActive, let first = items.first {
@@ -429,12 +423,36 @@ class PlaybackViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Sounds placed while the film is open (DC-0190)
+
+    /// Takes in the film's music and sound notes as they are now, without
+    /// rebuilding the playlist: a sound placed by an agent, from the
+    /// Timeline or in the Sound section is heard the next time the film
+    /// passes it, and the film stays where it is. Does nothing when what
+    /// would be played has not changed. Returns whether it changed.
+    @discardableResult
+    func refreshSounds(from project: Project, basePath: URL?) -> Bool {
+        guard !storytellerActive else { return false }
+        let sounds = FilmSound.sounds(of: project, folder: basePath)
+        guard PlaybackAudioEngine.played(sounds) != audioEngine.soundsLaid else { return false }
+        audioEngine.preloadSounds(sounds, basePath: basePath)
+        // Paused: place what sounds at this moment, silently, so Play goes
+        // on with it. Playing: the next sync starts whatever is due.
+        if !isPlaying {
+            audioEngine.seekSoundtracks(to: internalTime, speed: playbackSpeed, volume: effectiveVolume)
+            audioEngine.pauseAllSoundtracks()
+        }
+        return true
+    }
+
     // MARK: - Playback Controls
 
     func play() {
         if storytellerActive {
             // The narration is the player — the normal dialogue/soundtrack
             // engines must never start while the mode is active.
+            NotificationCenter.default.post(name: .filmPlayerDidStart, object: self)
+            yielded = false
             isPlaying = true
             narrationPlayer.rate = Float(playbackSpeed)
             // Pressing play at the story's end restarts the telling.
@@ -450,6 +468,11 @@ class PlaybackViewModel: ObservableObject {
             return
         }
         guard !playlistItems.isEmpty else { return }
+        NotificationCenter.default.post(name: .filmPlayerDidStart, object: self)
+        yielded = false
+        // Pressing play at the film's end starts it again (it used to do
+        // nothing: the first tick found the end and paused).
+        if totalDuration > 0, internalTime >= totalDuration - 0.01 { seekTo(time: 0) }
         isPlaying = true
         audioEngine.resumeAll(speed: playbackSpeed)
         audioEngine.resumeAllSoundtracks(speed: playbackSpeed)
@@ -502,6 +525,20 @@ class PlaybackViewModel: ObservableObject {
             // Use seek (stop-then-restart) only on explicit user scrub
             audioEngine.seek(to: t, speed: playbackSpeed, volume: effectiveVolume)
             audioEngine.seekSoundtracks(to: t, speed: playbackSpeed, volume: effectiveVolume)
+            // The sound starts from here now: so does the clock's next
+            // frame, or the film would be ahead of it by the time since
+            // the last one.
+            if lastFrameAt != nil { lastFrameAt = now() }
+            // N-047: moving the playhead while paused is silent. The players
+            // are left paused at the new place, so Play goes on from there.
+            // (It used to start the line under the playhead, which then ran
+            // to its end with the film standing still; now that choosing a
+            // shot or a line in any view moves the playhead, that would
+            // speak on every click.)
+            if !isPlaying {
+                audioEngine.pauseAll()
+                audioEngine.pauseAllSoundtracks()
+            }
         }
         refreshDerivedState()
         // Scroll timeline to keep playhead visible
@@ -587,10 +624,24 @@ class PlaybackViewModel: ObservableObject {
 
     // MARK: - Timer
 
+    /// One frame of the clock when nothing holds it up.
+    static let frame: TimeInterval = 1.0 / 60.0
+
+    /// Real time, in seconds. A test puts its own clock here.
+    var now: () -> TimeInterval = { CACurrentMediaTime() }
+    /// When the clock's timer last fired.
+    private var lastFrameAt: TimeInterval?
+
     private func startTimer() {
+        // Already running (Play pressed while the film plays): the clock
+        // goes on from its last frame. Starting it afresh would drop the
+        // real time since that frame, and the film would fall that far
+        // behind its sound.
+        if timer != nil, lastFrameAt != nil { return }
         stopTimer()
+        lastFrameAt = now()
         // Timer fires on main run loop — no Task { @MainActor } needed
-        timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        timer = Timer(timeInterval: Self.frame, repeats: true) { [weak self] _ in
             self?.tick()
         }
         RunLoop.main.add(timer!, forMode: .common)
@@ -599,18 +650,43 @@ class PlaybackViewModel: ObservableObject {
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
+        lastFrameAt = nil
     }
 
     private nonisolated func tick() {
-        MainActor.assumeIsolated { performTick() }
+        MainActor.assumeIsolated { timerFired() }
     }
 
-    /// One clock frame. Internal (not private) so tests can drive the clock
+    /// The clock's timer fired: the film moves on by the real time since it
+    /// last did (N-055). It used to move one sixtieth of a second for every
+    /// firing, and a repeating timer skips the firings the main thread was
+    /// too busy for, so the film ran slower than real time whenever the
+    /// screen was busy drawing (measured: see docs/perf). The sound files
+    /// play in real time whatever the screen does, so a score ran out
+    /// before the film reached its end and the rest of its place was
+    /// silent, and every voice line drifted ahead of its picture.
+    func timerFired() {
+        let moment = now()
+        let elapsed = max(0, moment - (lastFrameAt ?? moment - Self.frame))
+        lastFrameAt = moment
+        PerfCounters.shared.record(name: "playback.frame", nanoseconds: UInt64(elapsed * 1_000_000_000))
+        performTick(elapsed: elapsed)
+    }
+
+    /// One clock frame, taking the film forward by `elapsed` real seconds.
+    /// Internal (not private) so tests can drive the clock
     /// deterministically without the runloop timer.
-    func performTick() {
+    func performTick(elapsed: TimeInterval = PlaybackViewModel.frame) {
         guard isPlaying else { return }
 
-        tickCount += 1
+        // What is done a few times a second is counted in real time, not
+        // in frames: on a busy screen the frames come seldom, and the
+        // timecode, the subtitle and the sound must not come seldom with
+        // them (N-055). At sixty frames a second these are every 4th,
+        // 5th and 15th frame, as they always were.
+        sinceSoundSync += elapsed
+        sincePublish += elapsed
+        sinceFollow += elapsed
 
         if storytellerActive {
             // The narration AVAudioPlayer is the master clock: read it,
@@ -620,7 +696,7 @@ class PlaybackViewModel: ObservableObject {
             // because the total grows as chunk audio lands.
             internalTime = CGFloat(narrationPlayer.narrationTime)
         } else {
-            internalTime += CGFloat(1.0 / 60.0) * CGFloat(playbackSpeed)
+            internalTime += CGFloat(elapsed * playbackSpeed)
 
             if internalTime >= totalDuration {
                 internalTime = totalDuration
@@ -631,26 +707,13 @@ class PlaybackViewModel: ObservableObject {
             }
         }
 
-        // Cue windows + the edit-timeline playhead live in WPM time; the
-        // storyteller clock maps onto it linearly per scene.
-        let cueTime = cueEvaluationTime(for: internalTime)
-
-        // Update timeline playhead directly (just sets a CGFloat, very cheap)
-        timelineViewModel?.playheadTime = cueTime
-
-        // Throttle @Published currentTime to ~12fps (every 5th frame)
-        // Prevents SwiftUI re-diffing the view tree 60x/sec
-        if tickCount % 5 == 0 {
-            currentTime = internalTime
-        }
-
-        // Update current item (only fires when crossing shot boundaries)
-        updateCurrentItem()
-
-        // Throttle audio sync to ~15fps (every 4th frame). The normal
+        // Sound first, while the film's moment is fresh: everything below
+        // can make the screen work, and a sound started after that work
+        // would start late by as long as it took (N-055). The normal
         // dialogue/soundtrack engines NEVER run while the narration owns
         // the clock — only its volume is refreshed.
-        if tickCount % 4 == 0 {
+        if sinceSoundSync >= Self.soundSyncEvery - Self.frameSlack {
+            sinceSoundSync = 0
             if storytellerActive {
                 narrationPlayer.refreshVolume()
             } else {
@@ -659,8 +722,26 @@ class PlaybackViewModel: ObservableObject {
             }
         }
 
-        // Update subtitle and light cues (throttled to ~12fps with currentTime)
-        if tickCount % 5 == 0 {
+        // Cue windows + the edit-timeline playhead live in WPM time; the
+        // storyteller clock maps onto it linearly per scene.
+        let cueTime = cueEvaluationTime(for: internalTime)
+
+        // Update timeline playhead directly (just sets a CGFloat, very cheap)
+        timelineViewModel?.playheadTime = cueTime
+
+        // Throttle @Published currentTime to ~12 times a second.
+        // Prevents SwiftUI re-diffing the view tree 60x/sec
+        let publish = sincePublish >= Self.publishEvery - Self.frameSlack
+        if publish {
+            sincePublish = 0
+            currentTime = internalTime
+        }
+
+        // Update current item (only fires when crossing shot boundaries)
+        updateCurrentItem()
+
+        // Update subtitle and light cues (throttled with currentTime)
+        if publish {
             updateSubtitle(at: cueTime)
             updateActiveLightCues(at: cueTime)
             updateActiveSFXCues(at: cueTime)
@@ -668,11 +749,24 @@ class PlaybackViewModel: ObservableObject {
             if storytellerActive { updateStorytellerSlide() }
         }
 
-        // Auto-scroll timeline to follow playhead (~4fps, every 15th frame)
-        if tickCount % 15 == 0 {
+        // Auto-scroll timeline to follow playhead (~4 times a second)
+        if sinceFollow >= Self.followEvery - Self.frameSlack {
+            sinceFollow = 0
             timelineViewModel?.followPlayheadIfNeeded()
         }
     }
+
+    /// How often, in real seconds, the sound is matched to the film, the
+    /// timecode and subtitle are published, and the timeline is scrolled
+    /// to the playhead.
+    static let soundSyncEvery: TimeInterval = 4.0 / 60.0
+    static let publishEvery: TimeInterval = 5.0 / 60.0
+    static let followEvery: TimeInterval = 15.0 / 60.0
+    /// Rounding in a sum of frames must not put any of them a frame late.
+    private static let frameSlack: TimeInterval = 0.0001
+    private var sinceSoundSync: TimeInterval = 0
+    private var sincePublish: TimeInterval = 0
+    private var sinceFollow: TimeInterval = 0
 
     // MARK: - Storyteller Mode
 
@@ -1014,5 +1108,11 @@ class PlaybackViewModel: ObservableObject {
 
     deinit {
         timer?.invalidate()
+        if let yielding { NotificationCenter.default.removeObserver(yielding) }
     }
+}
+
+extension Notification.Name {
+    /// N-047: a player of the film started (the object is its PlaybackViewModel).
+    static let filmPlayerDidStart = Notification.Name("filmPlayerDidStart")
 }

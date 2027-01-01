@@ -17,6 +17,10 @@ public struct SoundtrackTrack: Codable, Identifiable, Hashable, Sendable {
     public var isMuted: Bool
     public var waveformSamples: [Float]     // downsampled amplitude data (~4096 floats)
     public var sortOrder: Int
+    /// DC-0190: seconds the track takes to come up to its level, and to go
+    /// down to silence at its end. 0 = it starts and stops at once.
+    public var fadeIn: Double
+    public var fadeOut: Double
 
     public init(
         id: String = UUID().uuidString,
@@ -28,7 +32,9 @@ public struct SoundtrackTrack: Codable, Identifiable, Hashable, Sendable {
         color: String = "#00BCD4",
         isMuted: Bool = false,
         waveformSamples: [Float] = [],
-        sortOrder: Int = 0
+        sortOrder: Int = 0,
+        fadeIn: Double = 0,
+        fadeOut: Double = 0
     ) {
         self.id = id
         self.name = name
@@ -40,6 +46,8 @@ public struct SoundtrackTrack: Codable, Identifiable, Hashable, Sendable {
         self.isMuted = isMuted
         self.waveformSamples = waveformSamples
         self.sortOrder = sortOrder
+        self.fadeIn = max(0, fadeIn)
+        self.fadeOut = max(0, fadeOut)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -53,6 +61,8 @@ public struct SoundtrackTrack: Codable, Identifiable, Hashable, Sendable {
         case isMuted = "is_muted"
         case waveformSamples = "waveform_samples"
         case sortOrder = "sort_order"
+        case fadeIn = "fade_in"
+        case fadeOut = "fade_out"
     }
 
     public init(from decoder: Decoder) throws {
@@ -67,5 +77,8 @@ public struct SoundtrackTrack: Codable, Identifiable, Hashable, Sendable {
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         waveformSamples = try container.decodeIfPresent([Float].self, forKey: .waveformSamples) ?? []
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        // Additive (sound on the timeline, 2026-12-29): absent or malformed → no fade.
+        fadeIn = max(0, ((try? container.decodeIfPresent(Double.self, forKey: .fadeIn)) ?? nil) ?? 0)
+        fadeOut = max(0, ((try? container.decodeIfPresent(Double.self, forKey: .fadeOut)) ?? nil) ?? 0)
     }
 }

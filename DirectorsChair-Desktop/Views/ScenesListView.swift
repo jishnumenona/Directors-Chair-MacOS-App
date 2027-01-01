@@ -27,6 +27,10 @@ enum SceneViewTab: String, CaseIterable {
 struct ScenesListView: View {
     @EnvironmentObject var coordinator: AppCoordinator
     @EnvironmentObject var projectViewModel: ProjectViewModel
+    /// N-047: what the timeline's playhead is over.
+    private var playheadFollower: PlayheadFollower { coordinator.playheadFollower }
+    /// The scene the playhead is in, ringed on the wall of scene cards.
+    @State private var playheadSceneId: String?
 
     @State private var searchText = ""
     @State private var selectedSequenceFilter: String? = nil
@@ -108,6 +112,34 @@ struct ScenesListView: View {
                 detailScene = newScene
             }
         }
+        // N-047: the scene (and in Connections the line and the shot) the
+        // timeline's playhead is over.
+        .onPlayheadMoment { moment in followPlayhead(moment) }
+        .onChange(of: coordinator.selectedView) { _, view in
+            if view == .scenes { followPlayhead(playheadFollower.moment) }
+        }
+    }
+
+    /// N-047: on the wall of cards the playhead's scene is ringed and
+    /// brought into view (its page is not opened for you); on a scene's
+    /// page the page becomes that scene's; in Connections the scene is
+    /// shown with the line and the shot marked.
+    private func followPlayhead(_ moment: PlayheadMoment) {
+        guard coordinator.selectedView == .scenes, !PlayheadFollower.userIsTyping else { return }
+        playheadSceneId = moment.sceneId
+        guard let id = moment.sceneId,
+              let scene = projectViewModel.allScenes.first(where: { $0.uuid == id }) else { return }
+        switch selectedTab {
+        case .scenes:
+            if let open = detailScene, open.id != scene.id {
+                detailScene = scene
+                coordinator.selectScene(scene)
+            }
+        case .connections:
+            if coordinator.selectedScene?.id != scene.id { coordinator.selectScene(scene) }
+            if let item = moment.itemId, coordinator.connectionsHighlightItemId != item { coordinator.connectionsHighlightItemId = item }
+            if let shot = moment.shotId, coordinator.connectionsHighlightShotId != shot { coordinator.connectionsHighlightShotId = shot }
+        }
     }
 
     // MARK: - Tab Picker
@@ -162,6 +194,7 @@ struct ScenesListView: View {
             if filteredScenes.isEmpty {
                 EmptySceneListView()
             } else {
+                ScrollViewReader { wall in
                 ScrollView {
                     LazyVGrid(
                         columns: [GridItem(.adaptive(minimum: 300), spacing: 16)],
@@ -180,18 +213,30 @@ struct ScenesListView: View {
                                 }
                             )
                             .contentShape(Rectangle())
+                            // N-047: the scene the playhead is in.
+                            .overlay(RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.accentColor, lineWidth: scene.uuid == playheadSceneId ? 2 : 0)
+                                .padding(-3)
+                                .allowsHitTesting(false))
+                            .id(scene.uuid)
                             .onTapGesture {
                                 if NSEvent.modifierFlags.contains(.option) {
                                     coordinator.jumpToScriptElement(itemId: scene.id, itemType: "scene")
                                 } else {
                                     detailScene = scene
                                     coordinator.selectScene(scene)
+                                    // N-047: opening a scene moves the playhead to it.
+                                    if playheadFollower.moment.sceneId != scene.uuid { playheadFollower.seek(toScene: scene.uuid) }
                                 }
                             }
                         }
                     }
                     .padding(16)
                 }
+                .onChange(of: playheadSceneId) { _, id in
+                    if let id { withAnimation(.easeInOut(duration: 0.25)) { wall.scrollTo(id, anchor: .center) } }
+                }
+                } // ScrollViewReader (N-047)
             }
         }
     }

@@ -10,15 +10,26 @@ final class OnboardingFlowTests: XCTestCase {
 
     // MARK: - Setup / Teardown
 
+    /// The flag as it stood before the test. These tests run inside the
+    /// real app, so `UserDefaults.standard` is the person's own settings:
+    /// removing the flag and leaving it removed showed the first-run
+    /// screens again after every test run, and kept a project from opening
+    /// at launch (seen twice on 28 Dec 2026). It is put back afterwards.
+    private var flagBefore: Any?
+
     override func setUp() {
         super.setUp()
+        flagBefore = UserDefaults.standard.object(forKey: "hasCompletedOnboarding")
         // Clear the onboarding flag before each test to ensure a clean state
         UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
     }
 
     override func tearDown() {
-        // Clean up after tests
-        UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
+        if let flagBefore {
+            UserDefaults.standard.set(flagBefore, forKey: "hasCompletedOnboarding")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
+        }
         super.tearDown()
     }
 

@@ -73,6 +73,10 @@ struct ProjectSettingsView: View {
 
     // Generated previews (DC-0090)
     @State var previewResolution: PreviewResolution = .default
+    /// DC-0173: "" follows the app's setting.
+    @State var pictureLook: String = ""
+    /// N-046: the ComfyUI model that would draw a Realistic picture, nil when there is none.
+    @State var comfyPictureModel: String? = nil
 
     // Cinematography Presets
     @State var customPresets: [CameraPreset] = []
@@ -152,5 +156,6 @@ struct ProjectSettingsView: View {
         .onChange(of: defaultExpenseDepartment) { _ in checkForChanges() }
         .onChange(of: defaultExpenseAccountCode) { _ in checkForChanges() }
         .onChange(of: previewResolution) { _ in checkForChanges() }
+        .onChange(of: pictureLook) { _ in checkForChanges() }
     }
 }

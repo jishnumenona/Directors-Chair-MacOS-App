@@ -1,0 +1,90 @@
+{
+  "appVersion" : "3.13.0",
+  "counters" : {
+    "body.CentralViewStack" : {
+      "count" : 40,
+      "maxNs" : 0,
+      "totalNs" : 0
+    },
+    "clock.playback.counted" : {
+      "count" : 1,
+      "maxNs" : 17250000000,
+      "totalNs" : 17250000000
+    },
+    "clock.playback.real" : {
+      "count" : 1,
+      "maxNs" : 20216831151,
+      "totalNs" : 20216831151
+    },
+    "clock.script.counted" : {
+      "count" : 1,
+      "maxNs" : 8199999999,
+      "totalNs" : 8199999999
+    },
+    "clock.script.real" : {
+      "count" : 1,
+      "maxNs" : 12066200349,
+      "totalNs" : 12066200349
+    },
+    "clock.shotlist.counted" : {
+      "count" : 1,
+      "maxNs" : 6283333333,
+      "totalNs" : 6283333333
+    },
+    "clock.shotlist.real" : {
+      "count" : 1,
+      "maxNs" : 12106621302,
+      "totalNs" : 12106621302
+    },
+    "editor.incrementalSync" : {
+      "count" : 2,
+      "maxNs" : 6820666,
+      "totalNs" : 7000958
+    },
+    "editor.rebuildAttributedString" : {
+      "count" : 3,
+      "maxNs" : 9345833,
+      "totalNs" : 16328958
+    },
+    "event.TimelineContainer.refresh" : {
+      "count" : 1,
+      "maxNs" : 0,
+      "totalNs" : 0
+    },
+    "playback.frame" : {
+      "count" : 1958,
+      "maxNs" : 2568442750,
+      "totalNs" : 47795874940
+    },
+    "playback.sound.apart" : {
+      "count" : 1357,
+      "maxNs" : 156486333,
+      "totalNs" : 69913764002
+    },
+    "playback.sound.apartOver150ms" : {
+      "count" : 81,
+      "maxNs" : 0,
+      "totalNs" : 0
+    },
+    "project.load" : {
+      "count" : 1,
+      "maxNs" : 143555125,
+      "totalNs" : 143555125
+    },
+    "timeline.rebuild" : {
+      "count" : 2,
+      "maxNs" : 25601584,
+      "totalNs" : 38235293
+    }
+  },
+  "date" : "2026-12-30T09:52:09Z",
+  "scenario" : "playback",
+  "scenarioDurationMs" : 51801.10975,
+  "watchdog" : {
+    "hangs100ms" : 151,
+    "hitches16ms" : 338,
+    "samples" : 986,
+    "totalStallMs" : 114450.88186699999,
+    "worstMs" : 2433.84925
+  }
+}

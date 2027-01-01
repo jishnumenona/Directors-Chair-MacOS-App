@@ -61,6 +61,13 @@ public struct CinematographyView: View {
     public var onNavigateToProp: ((Prop) -> Void)?
     /// The user reordered shots in the list — the host renumbers them.
     public var onShotsReordered: (() -> Void)?
+    /// N-047: the shot the timeline's playhead is over (its id), while this
+    /// view is the one on screen; nil when it is not, or nothing is under it.
+    /// The list and the storyboard select that shot and bring it into view.
+    public var playheadShotId: String?
+    /// N-047, the other way round: the user chose a shot that is not the
+    /// one under the playhead, so the host moves the playhead to it.
+    public var onSeekToShot: ((String) -> Void)?
     public var onNavigateToStoryDesign: (() -> Void)?
     public var onNavigateToCuration: ((Shot) -> Void)?
 
@@ -82,6 +89,8 @@ public struct CinematographyView: View {
     @State private var showingDeleteAlert: Bool = false
     @State private var shotToDelete: String?
     @State private var lastAppliedShotId: Int?
+    /// N-047: the shot to bring into view because the playhead reached it.
+    @State private var playheadReveal: String?
     @State private var isShotListCollapsed: Bool = true
 
     // On-device storyboard (DC-0064): one engine-state read for the whole
@@ -89,6 +98,12 @@ public struct CinematographyView: View {
     @State private var storyboardEngineReady: Bool = false
     @State private var generatingStoryboardShotIds: Set<String> = []
     @State private var storyboardError: String?
+    // DC-0173: making the pictures of every shot that has none, one after another.
+    @State private var picturesRun: Task<Void, Never>?
+    @State private var picturesDone = 0
+    @State private var picturesTotal = 0
+    @State private var picturesFailed = 0
+    @State private var picturesProblem: String?
 
     // MARK: - Init
 
@@ -115,7 +130,9 @@ public struct CinematographyView: View {
         onNavigateToStoryDesign: (() -> Void)? = nil,
         onNavigateToCuration: ((Shot) -> Void)? = nil,
         onOpenConnections: ((Shot, String?) -> Void)? = nil,
-        onSceneUpdated: ((DCScene) -> Void)? = nil
+        onSceneUpdated: ((DCScene) -> Void)? = nil,
+        playheadShotId: String? = nil,
+        onSeekToShot: ((String) -> Void)? = nil
     ) {
         self._viewModel = StateObject(wrappedValue: CinematographyViewModel(shots: shots))
         self.shots = shots
@@ -128,6 +145,8 @@ public struct CinematographyView: View {
         self.defaultFilmStyleId = defaultFilmStyleId
         self.props = props
         self.initialSelectedShotId = initialSelectedShotId
+        self.playheadShotId = playheadShotId
+        self.onSeekToShot = onSeekToShot
         self._scrollToShotSection = scrollToShotSection
         self.onShotsChanged = onShotsChanged
         self.onJumpToScriptElement = onJumpToScriptElement
@@ -198,6 +217,7 @@ public struct CinematographyView: View {
         .onAppear {
             viewModel.onShotsChanged = onShotsChanged
             applyInitialSelection()
+            followPlayhead(to: playheadShotId)
         }
         .onChange(of: shotsRevision) { _, _ in
             // Cheap path: the host bumps one Int when shots really
@@ -214,9 +234,25 @@ public struct CinematographyView: View {
         .onChange(of: initialSelectedShotId) { _, newValue in
             applyInitialSelection()
         }
-        .onChange(of: viewModel.selectedShotId) { _, newValue in
+        .onChange(of: viewModel.selectedShotId) { oldValue, newValue in
             if let newValue { onShotSelected?(newValue) }
+            // N-047: choosing a shot moves the playhead to it. Not when the
+            // selection only followed the playhead (it is already there),
+            // and not for the first shot the list selects by itself.
+            if let newValue, oldValue != nil, newValue != playheadShotId { onSeekToShot?(newValue) }
         }
+        .onChange(of: playheadShotId) { _, shotId in followPlayhead(to: shotId) }
+    }
+
+    /// N-047: select the shot under the playhead and bring it into view.
+    private func followPlayhead(to shotId: String?) {
+        guard let shotId, viewModel.shots.contains(where: { $0.id == shotId }),
+              !PlayheadFollower.userIsTyping else { return }
+        if viewModel.selectedShotId != shotId {
+            viewModel.selectedShotId = shotId
+            viewModel.revealSection(containing: shotId, scenes: scenes)
+        }
+        playheadReveal = shotId
     }
 
     /// Apply initial shot selection if it's different from the last applied
@@ -360,6 +396,7 @@ public struct CinematographyView: View {
             // a scene still works; the flat single-band path (no scenes:
             // previews, tests) keeps cross-list onMove.
             let sections = viewModel.sections(scenes: scenes)
+            ScrollViewReader { listProxy in
             List(selection: $viewModel.selectedShotId) {
                 ForEach(sections) { section in
                     if sections.count > 1 {
@@ -385,6 +422,10 @@ public struct CinematographyView: View {
                     onOptionClickShot?(shot)
                 }
             }
+            .onChange(of: playheadReveal) { _, shotId in
+                if let shotId { withAnimation(.easeInOut(duration: 0.2)) { listProxy.scrollTo(shotId, anchor: .center) } }
+            }
+            } // ScrollViewReader (N-047)
         }
     }
 
@@ -982,9 +1023,90 @@ public struct CinematographyView: View {
 
     // MARK: - Storyboard View
 
+    /// The strip above the Storyboard grid: how many shots have a picture,
+    /// and one button that makes the rest with the image service in use.
+    @ViewBuilder
+    private var storyboardPicturesBar: some View {
+        let shots = viewModel.filteredShots
+        let missing = ShotPictureMaker.missing(in: shots, projectFile: projectBasePath)
+        HStack(spacing: 12) {
+            if picturesRun != nil {
+                ProgressView(value: Double(picturesDone), total: Double(max(1, picturesTotal)))
+                    .progressViewStyle(.linear)
+                    .frame(width: 160)
+                Text("Making picture \(min(picturesDone + 1, picturesTotal)) of \(picturesTotal)")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundColor(.secondary)
+                Button("Stop") { picturesRun?.cancel() }
+                    .controlSize(.small)
+                    .help("Stops after the picture being made now. Pictures already made are kept.")
+                    .accessibilityIdentifier("storyboard-pictures-stop")
+            } else {
+                Text(missing.isEmpty ? "Every shot here has a picture" : "\(shots.count - missing.count) of \(shots.count) shots have a picture")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                if !missing.isEmpty {
+                    Button {
+                        makeMissingPictures(missing)
+                    } label: {
+                        Label("Make the \(missing.count) missing picture\(missing.count == 1 ? "" : "s")", systemImage: "wand.and.stars")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .controlSize(.small)
+                    .requiresTier(.creator, feature: "AI shot images")
+                    .help("Makes each shot's picture in turn, with the project's pictures of the place, the people and the props, using the image service chosen in Settings › AI Services")
+                    .accessibilityIdentifier("storyboard-pictures-make")
+                }
+                if let problem = picturesProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(.orange)
+                        .lineLimit(2)
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal)
+        .padding(.top, 10)
+    }
+
+    /// Makes the pictures in shot order, one at a time, each the same way
+    /// the shot's own Generate does. A failure is counted and the run goes on.
+    private func makeMissingPictures(_ shots: [Shot]) {
+        guard picturesRun == nil, let projectFile = projectBasePath else { return }
+        picturesDone = 0
+        picturesFailed = 0
+        picturesTotal = shots.count
+        picturesProblem = nil
+        picturesRun = Task { @MainActor in
+            var lastProblem: String?
+            for shot in shots {
+                if Task.isCancelled { break }
+                // The shot as it is now: an earlier picture may be a continuity reference for this one.
+                let current = viewModel.shots.first { $0.id == shot.id } ?? shot
+                do {
+                    let made = try await ShotPictureMaker.make(
+                        current, in: sceneForShot(current), characters: characters, locations: locations, props: props,
+                        allShots: viewModel.shots, projectFile: projectFile)
+                    updateShotField(current) { $0.previewImage = made.path }
+                } catch {
+                    picturesFailed += 1
+                    lastProblem = error.localizedDescription
+                }
+                picturesDone += 1
+            }
+            if picturesFailed > 0 {
+                picturesProblem = "\(picturesFailed) of \(picturesDone) could not be made. \(lastProblem ?? "")"
+            }
+            picturesRun = nil
+        }
+    }
+
     @ViewBuilder
     private var storyboardView: some View {
+        ScrollViewReader { boardProxy in
         ScrollView {
+            storyboardPicturesBar
             LazyVGrid(columns: [
                 GridItem(.adaptive(minimum: 200, maximum: 280))
             ], spacing: 16) {
@@ -1009,6 +1131,11 @@ public struct CinematographyView: View {
             }
             .padding()
         }
+        .onChange(of: playheadReveal) { _, shotId in
+            if let shotId { withAnimation(.easeInOut(duration: 0.2)) { boardProxy.scrollTo(shotId, anchor: .center) } }
+        }
+        .onAppear { if let shotId = playheadReveal { boardProxy.scrollTo(shotId, anchor: .center) } }
+        } // ScrollViewReader (N-047)
         .task { storyboardEngineReady = await LocalImageEngine.shared.availability() == .ready }
         .alert("Storyboard sketch failed", isPresented: Binding(
             get: { storyboardError != nil },
