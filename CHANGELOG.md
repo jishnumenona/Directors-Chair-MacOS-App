@@ -9,6 +9,89 @@ release-notes history, so write entries for users, not for git archaeologists.
 
 ## [Unreleased]
 
+## [3.14.0] — 2027-01-01
+
+### Added
+- **The Editor.** A new section that cuts the project's pictures, takes and
+  sound into a movie. It is built to be driven by an AI agent: press
+  **Connect to Claude** and an agent such as Claude Code can build the
+  timeline, add titles, transitions, colour, speed ramps, reverse,
+  stabilisation and music, look at its own work, and export the film. You
+  watch every change as it happens and can undo it.
+- **The Sound section.** One place for the film's voices, music and sound.
+  **Score** shows the whole film in time, **Cast** gives every character a
+  voice, and **Table Read** plays a scene aloud. Each line shows its emotion
+  and can be directed, voiced, and voiced again; earlier takes are kept.
+- **Sound effects and scores on the timeline.** Place an effect against a
+  line, an action or a shot and it moves with the story; lay a score under
+  a scene with its own level and fades. Playback plays them with the
+  dialogue.
+- **Record your own voice.** **Record a Take…** on a line opens a recording
+  screen: choose the microphone, watch the level and the waveform, read the
+  line from the screen, then listen to your takes and approve one.
+- **Shape the sound of a take.** Seven one-click sounds (Clean voice, Warm
+  narrator, Small room, Large hall, Telephone, Radio, Echo) made on your
+  Mac. The take as recorded is always kept.
+- **A waveform editor** for any sound in the project: double-click a sound
+  to trim it, fade it, change its level, or have a phrase performed again.
+- **Voices made on this Mac, free.** Two downloadable models voice dialogue
+  without an internet connection: one builds a voice from the character's
+  description, one speaks Indian languages. A third copies a voice from a
+  short recording of an actor, so a character sounds like one person on
+  every line.
+- **The voice changer.** Change takes that are already voiced into a
+  character's reference voice, keeping the words and the timing. It is a
+  download in Settings.
+- **Google's Gemini 3.8 voices**, in over 130 languages, with a direction
+  for how each line is spoken and sounds such as a sigh or a laugh marked
+  inside the line.
+- **Use a sound file as a line's take**, and see on every take which voice
+  service or model made it.
+- **Stage, a 3D viewer.** Bring in 3D models of your sets, props and
+  figures from Blender and other tools (GLB, glTF, USD, OBJ, STL, PLY,
+  Alembic, and .blend or FBX files when Blender is installed). Look at them
+  at real size in four looks and four views, read their parts, and fix a
+  model that is the wrong size or off the floor with one click. This first
+  version shows models; it does not build them yet.
+- **Your own ComfyUI as a picture service.** Point the app at a ComfyUI on
+  your Mac and use the models you installed there, with a Realistic look
+  for photographs.
+- **The user manual, inside the app.** **Help** opens a searchable manual
+  with a chapter for every section. AI agents can read the same manual.
+- **Tools for AI agents.** An agent connected to the app can read and
+  change the open project, make reference pictures and shot pictures, work
+  on the sound, read and measure 3D models, and run the Assistant's tools:
+  145 tools in all.
+- **A character's Voice page** is the one place where a voice is defined:
+  who speaks, with which model, and what the model is told.
+- **One playhead for every view.** As the timeline plays, the Shot List,
+  Sound and the other sections follow to what is under the playhead.
+
+### Changed
+- **Timing follows speech.** A line lasts as long as it takes to say, and
+  as long as its voiced take once it has one, so Playback no longer drags.
+- **Your Projects shows cloud and local projects in one grid.** Projects
+  made while signed out stay in the grid after you sign in.
+- **AI Services in Settings is arranged by task**: text, pictures, video
+  and speech each choose their own service and model.
+- The timeline keeps its ruler's readings on screen, and every track can
+  be resized.
+- Sound's tabs look like the tabs of every other section.
+
+### Fixed
+- In Playback the film keeps real time, and a score is heard to its end
+  instead of going silent part-way.
+- A one-word line is spoken instead of coming out with no sound.
+- A voice answer that failed is never saved as a take.
+- Pictures made with several reference pictures on ComfyUI no longer run
+  the Mac out of memory.
+
+### Known limits
+- Nobody outside development has yet used the recording screen or the
+  Stage view; please report what you find.
+- The voice changer, the on-device voices and the picture models are large
+  downloads and need an Apple Silicon Mac with enough memory.
+
 ## [3.13.0] — 2026-09-07
 
 ### Added
