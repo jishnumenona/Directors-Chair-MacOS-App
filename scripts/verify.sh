@@ -51,7 +51,13 @@ for p in $PACKAGES; do
   # Build errors = ANY compiler "error:" line that is not an XCTest failure
   # marker ("error: -["). The old keyword allowlist missed messages like
   # "error: type 'X' has no member 'y'" and reported a false green.
-  builderr=$(echo "$out" | grep -E " error: |^error: |Compilation failed" | grep -cv "error: -\[")
+  # Not build errors: what a system framework logs while the tests run.
+  # On macOS 27 the media frameworks ask the Contacts service for something
+  # a test runner may not have, and Core Data logs each refusal as
+  # "CoreData: error: ..." (14 lines a time, hundreds in a run). The tests
+  # run and pass; counting those lines reported "build errors: 154 -- suite
+  # did not run" for a suite that ran 848 tests with no failure.
+  builderr=$(echo "$out" | grep -E " error: |^error: |Compilation failed" | grep -v "^CoreData: " | grep -cv "error: -\[")
   testfail=$(echo "$out" | grep -c "error: -\[")
   tests=$(echo "$out" | grep -oE "Executed [0-9]+ tests" | grep -oE "[0-9]+" | sort -rn | head -1)
   # Completeness: serial XCTest always closes with "Test Suite 'All tests'".

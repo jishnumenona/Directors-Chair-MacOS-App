@@ -9,6 +9,7 @@
 import AVFoundation
 import VideoToolbox
 import CoreImage
+import CoreText
 import DirectorsChairCore
 import Foundation
 import ImageIO

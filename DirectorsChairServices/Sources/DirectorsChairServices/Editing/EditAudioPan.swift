@@ -95,13 +95,22 @@ enum EditAudioPan {
                     }
                 }
             })
+        // The macOS 27 SDK hands the tap back already managed; earlier SDKs hand it back unmanaged and retained.
+        #if compiler(>=6.4)
+        var tap: MTAudioProcessingTap?
+        #else
         var tap: Unmanaged<MTAudioProcessingTap>?
+        #endif
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
         guard status == noErr, let tap else {
             Unmanaged<EditPanEnvelope>.fromOpaque(callbacks.clientInfo!).release()
             return nil
         }
+        #if compiler(>=6.4)
+        return tap
+        #else
         return tap.takeRetainedValue()
+        #endif
     }
 
     private static func gainsAt(_ envelope: EditPanEnvelope, _ seconds: Double) -> (left: Float, right: Float) {

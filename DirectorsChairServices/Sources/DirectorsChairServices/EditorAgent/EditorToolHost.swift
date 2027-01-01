@@ -8,6 +8,7 @@
 // Live tab can show what the agent is doing as it does it.
 
 import AVFoundation
+import CoreText
 import DirectorsChairCore
 import Foundation
 
